@@ -1,0 +1,23 @@
+{
+  "moduleKey": "pattern-mind",
+  "slug": "pattern-mind",
+  "title": "Pattern Mind",
+  "shortDescription": "Crack 12 fresh pattern puzzles against the clock: number sequences, 3x3 shape grids and odd-one-out rounds.",
+  "description": "A fast pattern-recognition challenge with a brand-new set of puzzles every run. Each of the 12 rounds is one of three types: find the next number in a sequence, pick the tile that completes a 3x3 shape grid, or spot the one item that breaks the rule. Every puzzle is generated on the fly and checked so that exactly one answer fits, and after each answer a short explanation shows the rule behind it. Higher difficulties mix more rules into each grid, use bigger numbers and give you less time. It is a puzzle game for fun and practice, not a test of intelligence.",
+  "instructions": "Each round shows a puzzle and a timer. Number sequence: choose the number that comes next. Shape matrix: every row follows the same rule (turning, dots, colours, sizes or shapes) — choose the tile that completes the grid. Odd one out: choose the single item that breaks the rule the others share. Answer with keys 1–6 (or A–F), arrow keys + Enter, or by clicking / tapping. After each answer, read the rule and press Enter or Next to continue. A correct answer scores 100 × difficulty tier (Easy 1, Normal 2, Hard 3) plus a speed bonus of up to 100, multiplied by your streak: ×1.25 at 3 in a row, ×1.5 at 5, ×2 at 8 or more. Get at least 9 of 12 right to clear the run. Timer per round: 30 s on Easy, 25 s on Normal, 20 s on Hard.",
+  "controls": [
+    { "action": "Choose an answer", "keys": "1–6 or A–F / click or tap an option" },
+    { "action": "Move between options", "keys": "Arrow keys, then Enter" },
+    { "action": "Next round", "keys": "Enter / Space / Next button" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["brain", "logic", "educational"],
+  "difficulty": "NORMAL",
+  "accentColor": "#805CFF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 7600,
+  "maxScorePerSecond": 450,
+  "minSessionSec": 15,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6, "fluid": true }
+}

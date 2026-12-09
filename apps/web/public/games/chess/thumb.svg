@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Nexus Chess">
+  <defs>
+    <radialGradient id="bg" cx="0.62" cy="0.45" r="0.8"><stop offset="0" stop-color="#211c52"/><stop offset="1" stop-color="#090B14"/></radialGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C6CFF"/><stop offset="1" stop-color="#38C8FF"/></linearGradient>
+    <linearGradient id="wp" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C3CAEA"/></linearGradient>
+    <linearGradient id="bp" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#4B5180"/><stop offset="1" stop-color="#141729"/></linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <pattern id="sq" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#7179BE"/><rect width="20" height="20" fill="#DCE1F5"/><rect x="20" y="20" width="20" height="20" fill="#DCE1F5"/></pattern>
+    <clipPath id="bd"><rect x="150" y="20" width="160" height="160" rx="8"/></clipPath>
+  </defs>
+  <rect width="320" height="200" fill="url(#bg)"/>
+  <rect x="146" y="16" width="168" height="168" rx="11" fill="url(#frame)" filter="url(#glow)"/>
+  <g clip-path="url(#bd)">
+    <rect x="150" y="20" width="160" height="160" fill="url(#sq)"/>
+    <rect x="230" y="80" width="20" height="20" fill="#FFC454" fill-opacity="0.5"/>
+    <rect x="270" y="40" width="20" height="20" fill="#FFC454" fill-opacity="0.5"/>
+    <circle cx="200" cy="130" r="22" fill="#FF3C5A" fill-opacity="0.45"/>
+    <g fill="#281C6E" fill-opacity="0.42"><circle cx="220" cy="70" r="3.5"/><circle cx="200" cy="90" r="3.5"/><circle cx="180" cy="110" r="3.5"/></g>
+  </g>
+  <!-- black king in check -->
+  <g transform="translate(200,130) scale(0.36)" stroke="#06070D" stroke-width="3" stroke-linejoin="round">
+    <path d="M-20 28Q-12 2 -13 -9L13 -9Q12 2 20 28Z" fill="url(#bp)"/>
+    <path d="M-17 -11Q-21 -29 -6 -29L6 -29Q21 -29 17 -11Z" fill="url(#bp)"/>
+    <rect x="-3.5" y="-46" width="7" height="18" rx="2" fill="url(#bp)"/><rect x="-9" y="-41" width="18" height="6.5" rx="2" fill="url(#bp)"/>
+    <ellipse cx="0" cy="-10" rx="16" ry="4.5" fill="#3CCBFF"/>
+    <rect x="-29" y="26" width="58" height="12" rx="5" fill="url(#bp)"/>
+  </g>
+  <!-- white queen delivering -->
+  <g transform="translate(240,90) scale(0.36)" stroke="#1C2036" stroke-width="3" stroke-linejoin="round">
+    <path d="M-20 28Q-12 4 -12 -8L12 -8Q12 4 20 28Z" fill="url(#wp)"/>
+    <path d="M-15 -10L-25 -31L-10 -21L0 -37L10 -21L25 -31L15 -10Z" fill="url(#wp)"/>
+    <g fill="#8A76FF"><circle cx="-25" cy="-33" r="4.2"/><circle cx="0" cy="-40" r="4.2"/><circle cx="25" cy="-33" r="4.2"/></g>
+    <ellipse cx="0" cy="-9" rx="15" ry="4.5" fill="#8A76FF"/>
+    <rect x="-29" y="26" width="58" height="12" rx="5" fill="url(#wp)"/>
+  </g>
+  <!-- big white knight hero -->
+  <g transform="translate(78,104) scale(1.25)" stroke="#1C2036" stroke-width="3" stroke-linejoin="round" filter="url(#glow)">
+    <path d="M20 28C26 8 22 -14 8 -27L6 -39L-2 -31C-12 -29 -22 -18 -29 -5Q-33 2 -29 7L-21 10Q-14 4 -6 5C-10 13 -16 20 -17 28Z" fill="url(#wp)"/>
+    <path d="M15 18C19 2 15 -14 5 -24" fill="none" stroke="#8A76FF" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="-12" cy="-15" rx="3.2" ry="2.4" transform="rotate(-29 -12 -15)" fill="#1C2036" stroke="none"/>
+    <rect x="-27" y="26" width="54" height="12" rx="5" fill="url(#wp)"/>
+  </g>
+  <text x="78" y="178" text-anchor="middle" font-family="system-ui,Segoe UI,Arial,sans-serif" font-weight="900" font-size="22" fill="#F7F8FC" letter-spacing="1">NEXUS</text>
+  <text x="78" y="194" text-anchor="middle" font-family="system-ui,Segoe UI,Arial,sans-serif" font-weight="800" font-size="11" fill="#38C8FF" letter-spacing="5">CHESS</text>
+</svg>

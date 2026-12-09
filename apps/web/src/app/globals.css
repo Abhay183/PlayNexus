@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #090b14;
+  --color-bg-2: #101525;
+  --color-card: #171d2e;
+  --color-card-hover: #1d2438;
+  --color-line: #252d44;
+  --color-violet: #805cff;
+  --color-violet-soft: #9b80ff;
+  --color-cyan: #00d4ff;
+  --color-success: #22c98a;
+  --color-danger: #ff4d6d;
+  --color-warning: #ffb547;
+  --color-fg: #f7f8fc;
+  --color-muted: #969eb3;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-gaming: var(--font-rajdhani), var(--font-jakarta), sans-serif;
+
+  --tracking-tight: -0.02em;
+  --radius-card: 14px;
+  --shadow-glow: 0 0 0 1px rgb(128 92 255 / 0.35), 0 8px 30px -8px rgb(128 92 255 / 0.45);
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-pop: pop 0.28s cubic-bezier(.2,1.4,.4,1);
+  --animate-rise: rise 0.45s cubic-bezier(.2,.8,.2,1) both;
+  --animate-fade: fade 0.3s ease-out both;
+  --animate-zoom: zoom 0.35s cubic-bezier(.2,1.2,.4,1) both;
+  --animate-count: count 0.7s cubic-bezier(.2,.9,.3,1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-glow: glow 2.4s ease-in-out infinite;
+
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes zoom { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+  @keyframes count { 0% { opacity: 0; transform: scale(2.2); filter: blur(6px); } 35% { opacity: 1; transform: scale(1); filter: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(.7); } }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(128 92 255 / .55); } 50% { box-shadow: 0 0 0 10px rgb(128 92 255 / 0); } }
+
+  @keyframes c4drop { from { transform: translateY(var(--drop, -300%)); } to { transform: none; } }
+  @keyframes fadeout { to { opacity: 0; visibility: hidden; } }
+  @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes shimmer {
+    from { background-position: -400px 0; }
+    to { background-position: 400px 0; }
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgb(128 92 255 / 0.12), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgb(0 212 255 / 0.07), transparent 60%),
+    var(--color-bg);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, h4 { text-wrap: balance; }
+p { text-wrap: pretty; }
+
+::selection { background: rgb(128 92 255 / 0.45); }
+
+:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Thin, unobtrusive scrollbars for horizontal rails */
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+.glass {
+  background: rgb(23 29 46 / 0.6);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+.text-gradient {
+  background: linear-gradient(90deg, var(--color-violet-soft), var(--color-cyan));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #171d2e 0px, #222a40 200px, #171d2e 400px);
+  background-size: 800px 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* Reduced motion: the OS setting applies unless the player explicitly chose full motion on /preferences
+   (data-motion="full"); data-motion="reduce" applies it regardless of the OS. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+  html:not([data-motion="full"]) { scroll-behavior: auto; }
+  html:not([data-motion="full"]) .skeleton { animation: none; }
+}
+html[data-motion="reduce"] { scroll-behavior: auto; }
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+html[data-motion="reduce"] .skeleton { animation: none; }
+
+/* ---------- Comfort preferences (lib/preferences.ts writes these attributes on <html>) ---------- */
+
+/* Text size: Tailwind sizes and spacing are rem-based, so scaling the root scales the whole UI. */
+html[data-text="112"] { font-size: 112.5%; }
+html[data-text="125"] { font-size: 125%; }
+
+/* Reduced visual effects (also implied by Performance quality): no backdrop blur, no blurred
+   decorative backdrops, no drop shadows (rings are kept), no ambient looping decoration. */
+html[data-effects="reduced"] *, html[data-effects="reduced"] *::before, html[data-effects="reduced"] *::after {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; --tw-shadow: 0 0 #0000 !important; text-shadow: none !important;
+}
+html[data-effects="reduced"] img[class*="blur-"] { display: none !important; }
+html[data-effects="reduced"] .glass { background: rgb(23 29 46 / 0.94); }
+html[data-effects="reduced"] body { background: var(--color-bg); background-attachment: scroll; }
+html[data-effects="reduced"] .animate-float, html[data-effects="reduced"] .animate-glow,
+html[data-effects="reduced"] .mascot-wave, html[data-effects="reduced"] .mascot-blink,
+html[data-effects="reduced"] .mascot-pulse, html[data-effects="reduced"] .mascot-z { animation: none !important; }
+
+/* Low bandwidth: decorative blurred image backdrops are hidden (lazy images that are display:none are
+   not fetched by Chromium/Firefox); anything marked data-decorative-media too. */
+html[data-bandwidth="low"] img[class*="blur-"], html[data-bandwidth="low"] [data-decorative-media] { display: none !important; }
+
+/* Lightweight tooltip: <button data-tip="Pause (Esc)"> */
+[data-tip] { position: relative; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; left: 50%; top: calc(100% + 8px); transform: translate(-50%, -4px);
+  white-space: nowrap; pointer-events: none; opacity: 0; z-index: 60;
+  padding: 5px 9px; border-radius: 8px; font-size: 12px; font-weight: 500; line-height: 1.2;
+  color: var(--color-fg); background: #1f2740; border: 1px solid var(--color-line);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / .6);
+  transition: opacity .15s ease, transform .15s ease;
+}
+[data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+/* Edge-aligned variants so tooltips never clip at a container edge. */
+[data-tip][data-tip-align="start"]::after { left: 0; transform: translate(0, -4px); }
+[data-tip][data-tip-align="end"]::after { left: auto; right: 0; transform: translate(0, -4px); }
+[data-tip][data-tip-align="start"]:hover::after, [data-tip][data-tip-align="start"]:focus-visible::after,
+[data-tip][data-tip-align="end"]:hover::after, [data-tip][data-tip-align="end"]:focus-visible::after { transform: translate(0, 0); }
+@media (hover: none) { [data-tip]::after { display: none; } }
+
+/* Confetti pieces for celebrations (positions/colours set inline). */
+.confetti-piece {
+  position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0;
+  animation: confetti-fall var(--dur, 1.8s) cubic-bezier(.25,.6,.5,1) var(--delay, 0s) forwards;
+}
+@keyframes confetti-fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate3d(var(--dx, 0), var(--dy, 420px), 0) rotate(var(--rot, 540deg)); }
+}
+
+/* Mascot micro-animations (respect reduced-motion via the global rule above). */
+.mascot-wave { animation: mascot-wave 2.2s ease-in-out infinite; }
+@keyframes mascot-wave { 0%, 60%, 100% { transform: rotate(0); } 15%, 45% { transform: rotate(-14deg); } 30% { transform: rotate(10deg); } }
+.mascot-blink { animation: mascot-blink 4.5s infinite; }
+@keyframes mascot-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.mascot-pulse { animation: mascot-pulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes mascot-pulse { 0%, 100% { opacity: .55; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.08); } }
+.mascot-z { animation: mascot-z 2.4s ease-in-out infinite; }
+@keyframes mascot-z { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+
+/* Launcher toolbar icon button */
+.launcher-btn {
+  display: grid; place-items: center; height: 38px; width: 38px; border-radius: 10px;
+  color: var(--color-muted); transition: background-color .15s, color .15s, transform .1s;
+}
+.launcher-btn:hover { background: rgb(255 255 255 / .08); color: var(--color-fg); }
+.launcher-btn:active { transform: scale(.94); }
+.launcher-btn:disabled { opacity: .35; pointer-events: none; }
+
+/* Games manage their own focus; the page-level focus ring would frame the whole play area. */
+[data-game-stage] :focus, [data-game-stage] :focus-visible { outline: none; }

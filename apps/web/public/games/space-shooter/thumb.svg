@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Nova Strike">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120d30"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <radialGradient id="neb" cx="0.75" cy="0.3" r="0.5"><stop offset="0" stop-color="#805CFF" stop-opacity="0.35"/><stop offset="1" stop-color="#805CFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ship" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7F8FC"/><stop offset="1" stop-color="#805CFF"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#neb)"/>
+  <g fill="#F7F8FC" opacity="0.7"><circle cx="40" cy="30" r="1.5"/><circle cx="120" cy="90" r="1"/><circle cx="210" cy="40" r="1.8"/><circle cx="560" cy="200" r="1.4"/><circle cx="600" cy="60" r="1"/><circle cx="80" cy="250" r="1.6"/><circle cx="480" cy="320" r="1.2"/><circle cx="380" cy="20" r="1.3"/><circle cx="160" cy="320" r="1"/><circle cx="520" cy="130" r="1.8"/></g>
+  <g filter="url(#glow)">
+    <path d="M200 70 l22 -28 h20 l22 28 -32 26z" fill="#FF4D6D"/>
+    <path d="M400 60 l22 -28 h20 l22 28 -32 26z" fill="#FF4D6D"/>
+    <path d="M300 120 l14 -24 26 -20 -40 14 -40 -14 26 20z" fill="#FFB547" transform="translate(0 10)"/>
+    <polygon points="500,150 512,138 524,150 536,142 532,158 540,170 524,170 512,182 504,170 488,170 496,158 488,142" fill="#FF7AD9"/>
+    <circle cx="300" cy="200" r="5" fill="#FF8FA3"/><circle cx="470" cy="190" r="5" fill="#FF8FA3"/><circle cx="520" cy="200" r="5" fill="#FF8FA3"/>
+    <rect x="318" y="150" width="5" height="18" rx="2" fill="#00D4FF"/><rect x="318" y="200" width="5" height="18" rx="2" fill="#00D4FF"/><rect x="290" y="210" width="5" height="18" rx="2" fill="#00D4FF" transform="rotate(-12 292 219)"/><rect x="346" y="210" width="5" height="18" rx="2" fill="#00D4FF" transform="rotate(12 348 219)"/>
+    <ellipse cx="320" cy="320" rx="8" ry="16" fill="#00D4FF"/>
+    <path d="M320 240 l12 28 18 24 -12 -2 -4 12 h-28 l-4 -12 -12 2 18 -24z" fill="url(#ship)"/>
+  </g>
+  <circle cx="320" cy="278" r="44" fill="none" stroke="#00D4FF" stroke-opacity="0.6" stroke-width="3" filter="url(#glow)"/>
+</svg>

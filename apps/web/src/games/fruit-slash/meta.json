@@ -1,0 +1,23 @@
+{
+  "moduleKey": "fruit-slash",
+  "slug": "fruit-slash",
+  "title": "Fruit Slash",
+  "shortDescription": "Swipe to slice juicy fruit flying through the air, chain combos and steer clear of bombs.",
+  "description": "A satisfying slicing game. Fruit is tossed up from below and you swipe through it with a glowing blade. Cut three or more in one swipe for a combo bonus. Watch out for bombs: slicing one ends the run instantly. Let three fruits fall unsliced and it is game over too. The action gets busier the longer you last.",
+  "instructions": "Swipe across fruit to slice it (+10 each). Slicing 3 or more fruits in a single swipe earns a combo bonus of 10 points per fruit in the combo. Never slice a bomb; it ends the run. Each fruit that falls back down unsliced is a miss, and 3 misses end the run.",
+  "controls": [
+    { "action": "Slice (mouse)", "keys": "Hold the mouse button and drag" },
+    { "action": "Slice (touch)", "keys": "Swipe across the screen" },
+    { "action": "Slice (keyboard)", "keys": "Arrow keys move the blade, hold Space to cut" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["casual", "arcade", "hypercasual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FFB547",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 180,
+  "minSessionSec": 3,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.3333 }
+}

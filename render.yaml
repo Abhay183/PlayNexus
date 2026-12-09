@@ -1,0 +1,28 @@
+# Render Blueprint – PlayNexus API (NestJS) on a Neon Postgres database.
+# Render dashboard -> New -> Blueprint -> pick this repo. Secrets are entered in the dashboard (sync: false), never committed.
+services:
+  - type: web
+    name: playnexus-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL        # Neon POOLED string (-pooler host) + &pgbouncer=true
+        sync: false
+      - key: DIRECT_URL          # Neon DIRECT string (no -pooler) – used by prisma migrate deploy on start
+        sync: false
+      - key: JWT_SECRET          # >= 32 random characters
+        sync: false
+      - key: WEB_ORIGIN          # https://<your-app>.vercel.app (comma-separate extra domains)
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY         # browser -> Vercel rewrite -> Render router -> API
+        value: "2"
+      - key: SMTP_URL            # optional (password-reset mail)
+        sync: false

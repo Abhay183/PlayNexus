@@ -1,0 +1,23 @@
+{
+  "moduleKey": "math-sprint",
+  "slug": "math-sprint",
+  "title": "Math Sprint",
+  "shortDescription": "Sixty seconds, endless sums. Solve mental arithmetic as fast as you can, build combos and beat the target score.",
+  "description": "A 60-second mental arithmetic sprint. Problems are generated fresh every run and get gradually tougher as you go: start with quick sums and work up to times tables, exact division, squares, percentages and two-step expressions. Correct answers lock in the instant you type them, and a streak of right answers builds a combo bonus. A wrong answer costs a second of the clock, so speed and accuracy both matter. Reach the target score for your difficulty to win the sprint.",
+  "instructions": "Solve each problem by typing the answer on the on-screen keypad or your keyboard. The moment the typed number matches the answer it is accepted automatically; press Enter or the check button to submit early. A wrong answer costs 1 second, resets your combo and shows the correct answer. Each correct answer scores 10 points per problem level (1 to 3, rising during the run) plus a combo bonus of +2 for every consecutive correct answer, up to +20. Reach the target (Easy 700, Normal 550, Hard 350) before the 60 seconds run out to win. Easy: adding and taking away within 20 and times tables to 5. Normal: within 100, times tables to 12 and exact division. Hard: bigger numbers, squares up to 20, percentages and two-step problems.",
+  "controls": [
+    { "action": "Type answer", "keys": "Tap the keypad or press 0-9" },
+    { "action": "Delete digit", "keys": "Keypad back key or Backspace" },
+    { "action": "Submit answer", "keys": "Check key or Enter" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["educational", "brain", "hypercasual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 5000,
+  "maxScorePerSecond": 84,
+  "minSessionSec": 10,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6, "fluid": true }
+}

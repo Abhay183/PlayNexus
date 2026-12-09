@@ -1,0 +1,25 @@
+{
+  "moduleKey": "code-breaker",
+  "slug": "cipher-crack",
+  "title": "Cipher Crack",
+  "shortDescription": "Crack three vault codes by pure deduction. Every guess tells you how many symbols are exact and how many are in the wrong slot.",
+  "description": "Cipher Crack is a code-breaking deduction game set at a futuristic vault terminal. Each vault is sealed by a secret sequence of glyphs. Enter a guess and the terminal reports how many symbols are exactly right and how many are right but in the wrong slot, never which ones. Narrow down the possibilities and crack all three vaults within ten attempts each. Easy uses 4 slots and 6 symbols with no repeats and shows how many codes still fit your clues; Normal allows repeated symbols; Hard uses 5 slots and 8 symbols. Every symbol has its own shape as well as its own colour.",
+  "instructions": "Each vault hides a code of symbols. Fill the active row and submit it. EXACT counts symbols that are right and in the right slot; PARTIAL counts symbols that are in the code but in a different slot. The counts are totals and do not tell you which slots they refer to. Use the clues to deduce the code within 10 attempts. Easy: 4 slots, 6 symbols, no repeats, plus a counter of codes that still fit every clue. Normal: 4 slots, 6 symbols, repeats allowed. Hard: 5 slots, 8 symbols, repeats allowed. Score per cracked vault = (attempts left + 1) x 100 x difficulty factor (1 / 1.5 / 2) plus a time bonus of up to 200 that fades over 3 minutes. A vault you fail to crack reveals its code and scores 0. Crack all 3 vaults to win.",
+  "controls": [
+    { "action": "Place symbol", "keys": "Click / tap a symbol key, or 1–6 (1–8 on Hard)" },
+    { "action": "Clear a slot", "keys": "Click / tap a filled slot in the active row" },
+    { "action": "Clear last symbol", "keys": "Backspace, or the CLEAR button" },
+    { "action": "Submit guess", "keys": "Enter, or SUBMIT when the row is full" },
+    { "action": "Next vault", "keys": "Enter / Space or tap after the door animation" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["logic", "brain", "puzzle"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 6600,
+  "maxScorePerSecond": 300,
+  "minSessionSec": 6,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

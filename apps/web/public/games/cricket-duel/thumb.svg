@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Cricket Duel">
+  <defs>
+    <radialGradient id="sky" cx="0.5" cy="0.1" r="1"><stop offset="0" stop-color="#16324a"/><stop offset="1" stop-color="#070b14"/></radialGradient>
+    <linearGradient id="pitch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f6b49"/><stop offset="1" stop-color="#063a28"/></linearGradient>
+    <radialGradient id="light" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <circle cx="90" cy="40" r="60" fill="url(#light)"/><circle cx="550" cy="40" r="60" fill="url(#light)"/>
+  <ellipse cx="320" cy="330" rx="420" ry="130" fill="url(#pitch)"/>
+  <path d="M286 360 L304 200 H336 L354 360Z" fill="#c9b27a" fill-opacity="0.85"/>
+  <g fill="#f3ead2" stroke="#7a5b2e" stroke-width="2"><rect x="310" y="168" width="5" height="40" rx="2"/><rect x="318" y="168" width="5" height="40" rx="2"/><rect x="326" y="168" width="5" height="40" rx="2"/></g>
+  <rect x="308" y="165" width="25" height="4" rx="2" fill="#f3ead2"/>
+  <circle cx="420" cy="140" r="13" fill="#e2384d" filter="url(#glow)"/><path d="M410 134 Q420 140 430 146" stroke="#fff" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+  <path d="M408 150 Q360 190 336 200" stroke="#e2384d" stroke-opacity="0.4" stroke-width="3" stroke-dasharray="6 8" fill="none"/>
+  <g font-family="Arial Black, Arial, sans-serif" font-weight="900" text-anchor="middle">
+    <rect x="40" y="70" width="150" height="86" rx="14" fill="#0b1220" fill-opacity="0.85" stroke="#22C98A" stroke-opacity="0.6"/>
+    <text x="115" y="104" font-size="18" fill="#22C98A">YOU</text><text x="115" y="140" font-size="30" fill="#fff">46/1</text>
+    <rect x="450" y="70" width="150" height="86" rx="14" fill="#0b1220" fill-opacity="0.85" stroke="#805CFF" stroke-opacity="0.6"/>
+    <text x="525" y="104" font-size="18" fill="#9B80FF">RIVAL</text><text x="525" y="140" font-size="30" fill="#fff">41/2</text>
+  </g>
+  <g font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="22" text-anchor="middle">
+    <circle cx="200" cy="288" r="24" fill="#171d2e" stroke="#969EB3" stroke-opacity="0.5"/><text x="200" y="296" fill="#fff">1</text>
+    <circle cx="260" cy="300" r="24" fill="#171d2e" stroke="#969EB3" stroke-opacity="0.5"/><text x="260" y="308" fill="#fff">2</text>
+    <circle cx="380" cy="300" r="24" fill="#171d2e" stroke="#969EB3" stroke-opacity="0.5"/><text x="380" y="308" fill="#fff">4</text>
+    <circle cx="440" cy="288" r="26" fill="#22C98A" filter="url(#glow)"/><text x="440" y="296" fill="#05140d">6</text>
+  </g>
+</svg>

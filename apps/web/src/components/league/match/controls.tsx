@@ -1,0 +1,171 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { DELIVERY_LABELS, INPUT_LINES, type DeliveryKind, type Direction, type Hand, type InputLine, type Shot } from "@/league/engine";
+import { DockAction, GroupLabel, Segmented } from "./match-ui";
+import { cn } from "@/lib/format";
+
+export const SHOTS: { id: Shot; label: string; hint: string; key: string }[] = [
+  { id: "defend", label: "Defend", hint: "Safe, few runs", key: "1" },
+  { id: "ground", label: "Ground", hint: "Placed along the turf", key: "2" },
+  { id: "loft", label: "Loft", hint: "Big hit, risky", key: "3" },
+];
+
+/** Directions in screen order (left → right). Behind a right-hander the off side is on the right. */
+export function directionOrder(hand: Hand): Direction[] {
+  return hand === "R" ? ["leg", "straight", "off"] : ["off", "straight", "leg"];
+}
+export type BatPhase = "ready" | "incoming" | "sent";
+
+/** One-word labels for the dock (the engine's SHOT_LABELS stay the long names used in text). */
+export const SHOT_SHORT: Record<Shot, string> = { defend: "Defend", ground: "Push", drive: "Drive", loft: "Loft", cut: "Cut", pull: "Pull", sweep: "Sweep" };
+export const DIR_SHORT: Record<Direction, string> = { off: "Off", straight: "Straight", leg: "Leg" };
+const ARROWS = ["←", "↑", "→"];
+
+/** Shot tile grid: one row of 7 on phones, 4 + 3 (full rows, no hole) from sm up. Key hint pinned top-right. */
+function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Shot) => void; ids: { id: Shot; key: string; hint: string }[]; disabled?: boolean }) {
+  const n = ids.length;
+  return (
+    <div role="radiogroup" aria-label="Shot" aria-describedby="shot-hint" className={cn("grid gap-1 rounded-xl border border-line bg-bg/60 p-1", n === 7 ? "grid-cols-7 sm:grid-cols-12" : "grid-cols-3")}>
+      {ids.map((s, i) => {
+        const on = shot === s.id;
+        return (
+          <button
+            key={s.id} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onShot(s.id)}
+            className={cn(
+              "relative flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-0.5 text-[12px] font-semibold transition-colors touch-manipulation disabled:opacity-40 sm:text-[13px]",
+              n === 7 && (i < 4 ? "sm:col-span-3" : "sm:col-span-4"),
+              on ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/[0.05] hover:text-fg",
+            )}
+          >
+            {SHOT_SHORT[s.id]}
+            <span aria-hidden className={cn("pointer-events-none absolute right-1 top-1 hidden h-3.5 min-w-3.5 place-items-center rounded-[4px] border px-0.5 font-sans text-[9px] font-bold leading-none lg:grid", on ? "border-white/30 text-white/80" : "border-white/10 text-muted/80")}>{s.key}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Batting dock: shot, direction, the one primary action, and a single helper line. */
+export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, shots, fixedDirection, longLabel }: {
+  hand: Hand; shot: Shot; dir: Direction; phase: BatPhase; wide: boolean;
+  onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void;
+  shots: { id: Shot; key: string; hint: string }[]; fixedDirection?: Direction; longLabel: string;
+}) {
+  const dirs = directionOrder(hand);
+  const hint = shots.find((s) => s.id === shot)?.hint;
+  return (
+    <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
+      <div>
+        <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"}>Shot</GroupLabel>
+        <ShotGrid shot={shot} onShot={onShot} ids={shots} />
+        <p id="shot-hint" className="mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted" aria-live="polite" title={`${longLabel}: ${hint}`}>
+          <b className="font-semibold text-fg">{longLabel}</b> · {hint}
+        </p>
+      </div>
+      <div>
+        <GroupLabel keys="← ↑ →">{fixedDirection ? `Direction · fixed for this shot` : "Direction"}</GroupLabel>
+        <Segmented
+          label="Direction" value={fixedDirection ?? dir} onChange={onDir}
+          options={dirs.map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ARROWS[i], disabled: !!fixedDirection && fixedDirection !== d }))}
+        />
+      </div>
+      {phase === "ready" ? (
+        <DockAction onClick={onFace} kbd="Space">Face the ball</DockAction>
+      ) : (
+        <DockAction
+          tone={phase === "incoming" ? "swing" : "idle"}
+          onPointerDown={(e) => { e.preventDefault(); if (phase === "incoming") onSwing(); }}
+          disabled={phase !== "incoming"}
+          kbd={phase === "incoming" ? "Space" : undefined}
+        >
+          {phase === "incoming" ? "SWING!" : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
+        </DockAction>
+      )}
+      <p className="text-center text-[11px] leading-4 text-muted [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
+        {wide ? "It's drifting wide – any shot, it won't count." : phase === "incoming" ? "Swing as the ball reaches the bat – tap the pitch, Space or the button." : "Read the length and line, then swing as the ball arrives."}
+      </p>
+    </div>
+  );
+}
+
+/** Classic (engine v1 / v2) batting: three shots. */
+export function BatControls({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide }: {
+  hand: Hand; shot: Shot; dir: Direction; phase: BatPhase; wide: boolean;
+  onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void;
+}) {
+  const s = SHOTS.find((x) => x.id === shot) ?? SHOTS[0];
+  return <BatDock hand={hand} shot={shot} dir={dir} phase={phase} wide={wide} onShot={onShot} onDir={onDir} onFace={onFace} onSwing={onSwing} shots={SHOTS} longLabel={s.label} />;
+}
+
+/* ------------------------------------------------------------------ bowling */
+
+const LINE_LABEL: Record<InputLine, string> = { "wide-off": "Wide off", off: "Off stump", middle: "Middle", leg: "Leg stump" };
+const LINE_SHORT: Record<InputLine, string> = { "wide-off": "Wide off", off: "Off", middle: "Middle", leg: "Leg" };
+
+export function lineOrder(hand: Hand): InputLine[] {
+  // Bowler's-end camera: a right-hander's off side is on screen-left.
+  return hand === "R" ? [...INPUT_LINES] : [...INPUT_LINES].reverse();
+}
+
+export function BowlControls({ options, delivery, line, hand, bouncerUsed, freeHit, metering, onDelivery, onLine, onStart, onLock, sent }: {
+  options: DeliveryKind[]; delivery: DeliveryKind; line: InputLine; hand: Hand; bouncerUsed: boolean; freeHit: boolean; metering: boolean; sent: boolean;
+  onDelivery: (k: DeliveryKind) => void; onLine: (l: InputLine) => void; onStart: () => void; onLock: (accuracy: number) => void;
+}) {
+  const forcedWide = delivery === "wide_yorker";
+  const note = freeHit ? { warn: true, text: "Free hit: the batter can only be run out." }
+    : delivery === "bouncer" && bouncerUsed ? { warn: true, text: "Second bouncer this over = no-ball (+1, free hit)." }
+    : { warn: false, text: `${DELIVERY_LABELS[delivery]} · ${LINE_LABEL[forcedWide ? "wide-off" : line].toLowerCase()}` };
+  return (
+    <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
+      <div>
+        <GroupLabel keys={`1–${options.length}`}>Delivery</GroupLabel>
+        <Segmented label="Delivery" value={delivery} onChange={onDelivery} disabled={metering || sent} cols={options.length > 3 ? "grid-cols-3" : undefined} size="sm"
+          options={options.map((k, i) => ({ id: k, label: DELIVERY_LABELS[k], kbd: String(i + 1) }))} />
+      </div>
+      <div>
+        <GroupLabel keys="← →">Line</GroupLabel>
+        <Segmented label="Line" value={forcedWide ? "wide-off" : line} onChange={onLine} disabled={metering || sent}
+          options={lineOrder(hand).map((l) => ({ id: l, label: LINE_SHORT[l], disabled: forcedWide && l !== "wide-off" }))} />
+      </div>
+      {metering ? <SkillMeter onLock={onLock} /> : (
+        <DockAction onClick={onStart} disabled={sent} kbd={sent ? undefined : "Space"}>
+          {sent ? <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Bowling…</span> : "Run in & bowl"}
+        </DockAction>
+      )}
+      <p className={cn("min-h-4 truncate text-center text-[11px] leading-4", note.warn ? "font-semibold text-warning" : "text-muted")} role={note.warn ? "alert" : undefined}>{note.text}</p>
+    </div>
+  );
+}
+
+/** Oscillating accuracy meter: lock it in the centre for a perfect delivery (accuracy 1). */
+export function SkillMeter({ onLock }: { onLock: (accuracy: number) => void }) {
+  const [pos, setPos] = useState(0);
+  const posRef = useRef(0);
+  const locked = useRef(false);
+  useEffect(() => {
+    const start = performance.now();
+    let raf = 0;
+    const tick = (t: number) => {
+      const p = (1 - Math.cos(((t - start) / 1300) * Math.PI * 2)) / 2; // 0..1..0 every 1.3 s
+      posRef.current = p;
+      setPos(p);
+      if (!locked.current) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const key = (e: KeyboardEvent) => { if (e.code === "Space" || e.key === "Enter") { e.preventDefault(); if (!e.repeat) lock(); } }; // a held key must not release the ball
+    const lock = () => { if (locked.current) return; locked.current = true; onLock(Math.max(0, Math.min(1, 1 - Math.abs(posRef.current - 0.5) * 2))); };
+    window.addEventListener("keydown", key);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", key); };
+  }, [onLock]);
+  const lock = () => { if (locked.current) return; locked.current = true; onLock(Math.max(0, Math.min(1, 1 - Math.abs(posRef.current - 0.5) * 2))); };
+  return (
+    <button type="button" onPointerDown={(e) => { e.preventDefault(); lock(); }} className="block h-14 w-full touch-manipulation select-none rounded-2xl border border-white/10 bg-[#070a14] px-3 py-2 text-left shadow-inner [@media(orientation:landscape)_and_(max-height:520px)]:h-12" aria-label="Accuracy meter – tap or press Space to release the ball">
+      <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em]"><span className="text-warning">Release</span><span className="text-muted">Stop in the green · Space / tap</span></div>
+      <div className="relative h-4 overflow-hidden rounded-full bg-[linear-gradient(90deg,#FF4D6D,#FFB547_30%,#22C98A_46%,#22C98A_54%,#FFB547_70%,#FF4D6D)]">
+        <div className="absolute inset-y-0 left-1/2 w-[8%] -translate-x-1/2 border-x-2 border-white/80" aria-hidden />
+        <div className="absolute inset-y-[-2px] w-1.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_10px_white]" style={{ left: `${pos * 100}%` }} aria-hidden />
+      </div>
+    </button>
+  );
+}

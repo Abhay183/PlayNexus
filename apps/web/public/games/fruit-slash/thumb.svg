@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Fruit Slash">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.4" r="0.7"><stop offset="0" stop-color="#1c1840"/><stop offset="1" stop-color="#090B14"/></radialGradient>
+    <radialGradient id="orange" cx="0.32" cy="0.32" r="0.7"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.18" stop-color="#FFB547"/><stop offset="1" stop-color="#C46A12"/></radialGradient>
+    <radialGradient id="melon" cx="0.32" cy="0.32" r="0.7"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.18" stop-color="#22C98A"/><stop offset="1" stop-color="#0E6B48"/></radialGradient>
+    <radialGradient id="plum" cx="0.32" cy="0.32" r="0.7"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.18" stop-color="#805CFF"/><stop offset="1" stop-color="#3F2A99"/></radialGradient>
+    <linearGradient id="blade" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#C8F5FF" stop-opacity="0"/><stop offset="1" stop-color="#C8F5FF"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <g stroke="#805CFF" stroke-opacity="0.08"><line x1="80" y1="0" x2="80" y2="360"/><line x1="160" y1="0" x2="160" y2="360"/><line x1="240" y1="0" x2="240" y2="360"/><line x1="320" y1="0" x2="320" y2="360"/><line x1="400" y1="0" x2="400" y2="360"/><line x1="480" y1="0" x2="480" y2="360"/><line x1="560" y1="0" x2="560" y2="360"/></g>
+  <g filter="url(#glow)">
+    <circle cx="150" cy="210" r="40" fill="url(#orange)"/>
+    <circle cx="470" cy="120" r="34" fill="url(#plum)"/>
+    <g transform="translate(310 170) rotate(-30)"><path d="M-52 -6 A52 52 0 0 1 52 -6z" fill="#0E6B48" transform="translate(-6 -14)"/><ellipse cx="-6" cy="-20" rx="46" ry="11" fill="#FF4D6D" transform="translate(0 0)"/><path d="M-52 6 A52 52 0 0 0 52 6z" fill="#0E6B48" transform="translate(10 16)"/><ellipse cx="10" cy="22" rx="46" ry="11" fill="#FF4D6D"/></g>
+    <g fill="#FF4D6D"><circle cx="260" cy="120" r="4"/><circle cx="360" cy="110" r="3"/><circle cx="380" cy="220" r="4"/><circle cx="250" cy="230" r="3"/></g>
+  </g>
+  <ellipse cx="160" cy="172" rx="13" ry="5" fill="#22C98A" transform="rotate(-28 160 172)"/>
+  <path d="M120 320 Q300 200 560 60" fill="none" stroke="url(#blade)" stroke-width="8" stroke-linecap="round" filter="url(#glow)"/>
+  <g transform="translate(540 270)">
+    <circle r="26" fill="#1b1f2e" filter="url(#glow)"/>
+    <circle r="16" fill="none" stroke="#FF4D6D" stroke-width="3"/>
+    <path d="M-7 -7 L7 7 M7 -7 L-7 7" stroke="#FF4D6D" stroke-width="3"/>
+    <path d="M0 -26 Q9 -38 16 -33" fill="none" stroke="#969EB3" stroke-width="3"/>
+    <circle cx="16" cy="-33" r="5" fill="#FFB547" filter="url(#glow)"/>
+  </g>
+</svg>

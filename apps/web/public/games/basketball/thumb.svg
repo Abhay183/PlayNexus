@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Hoop Shot">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B0E24"/><stop offset="1" stop-color="#1C1640"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C7803F"/><stop offset="1" stop-color="#8A5226"/></linearGradient>
+    <radialGradient id="ball" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#FFB066"/><stop offset="1" stop-color="#D9601E"/></radialGradient>
+    <radialGradient id="spot" cx="0.5" cy="0" r="0.8"><stop offset="0" stop-color="#805CFF" stop-opacity="0.35"/><stop offset="1" stop-color="#805CFF" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="300" fill="url(#spot)"/>
+  <rect y="320" width="640" height="40" fill="url(#floor)"/>
+  <path d="M0 321 H640" stroke="#F7F8FC" stroke-opacity="0.6" stroke-width="2"/>
+  <rect x="560" y="120" width="12" height="200" fill="#2A2F4A"/>
+  <rect x="534" y="60" width="8" height="130" fill="#F7F8FC" filter="url(#glow)"/>
+  <rect x="531" y="108" width="3" height="34" fill="#FF4D6D"/>
+  <path d="M458 150 L476 200 M470 150 L482 200 M482 150 L488 200 M494 150 L494 200 M506 150 L500 200 M518 150 L506 200 M530 150 L512 200 M466 167 H522 M472 184 H516" stroke="#F7F8FC" stroke-opacity="0.75" stroke-width="2"/>
+  <path d="M100 280 Q300 -10 470 120" fill="none" stroke="#FFB547" stroke-width="4" stroke-dasharray="4 12" stroke-linecap="round" opacity="0.85"/>
+  <g transform="translate(440 105)">
+    <circle r="20" fill="url(#ball)" filter="url(#glow)"/>
+    <path d="M-20 0 H20 M0 -20 V20" stroke="#2a140a" stroke-width="2"/>
+    <path d="M-12 -16 Q-4 0 -12 16 M12 -16 Q4 0 12 16" fill="none" stroke="#2a140a" stroke-width="2"/>
+  </g>
+  <path d="M458 150 H530" stroke="#FF4D6D" stroke-width="8" stroke-linecap="round" filter="url(#glow)"/>
+  <path d="M60 60 l5 11 12 2 -9 8 2 12 -10 -6 -10 6 2 -12 -9 -8 12 -2z" fill="#00D4FF" filter="url(#glow)"/>
+  <path d="M150 30 l4 8 9 1 -7 6 2 9 -8 -5 -8 5 2 -9 -7 -6 9 -1z" fill="#FFB547" filter="url(#glow)"/>
+</svg>

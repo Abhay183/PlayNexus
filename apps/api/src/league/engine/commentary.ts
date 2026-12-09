@@ -1,0 +1,110 @@
+/**
+ * Template-based ball commentary (MIRRORED – see types.ts). Lines are chosen with the
+ * match RNG so they replay identically; every line reflects what actually happened.
+ */
+import type { Rng } from "./rng";
+import type { Delivery, DismissalKind } from "./types";
+
+export interface CommentaryInput {
+  bowler: string;
+  batter: string;
+  delivery: Delivery;
+  runs: number;
+  extras: { kind: "wd" | "nb" | "b" | "lb"; runs: number } | null;
+  boundary: 4 | 6 | null;
+  wicket: { kind: DismissalKind; batter: string; fielder: string | null; bowlerCaught: boolean; keeperCaught: boolean } | null;
+  region: string | null;
+  freeHit: boolean;
+  freeHitSaved: boolean;
+  milestone: string | null;
+  /** v3: the user's stroke (adds the shot name to boundary lines). */
+  shot?: "defend" | "ground" | "loft" | "drive" | "cut" | "pull" | "sweep";
+}
+
+const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
+
+const T = {
+  six: [
+    "SIX! {bat} launches it over {region}.",
+    "SIX! Out of the screws – {bat} sends that sailing over {region}.",
+    "That's huge! {bat} clears {region} with ease.",
+    "SIX! {bat} picks the {kind} early and deposits it over {region}.",
+  ],
+  four: [
+    "FOUR! {bat} threads it through {region}.",
+    "FOUR! Timed to perfection, races away past {region}.",
+    "FOUR! {bat} finds the gap at {region} – no stopping that.",
+    "Cracking shot! Through {region} for four.",
+  ],
+  three: ["{bat} pushes it into the deep at {region}, they hustle back for three.", "Good running – three to {region}."],
+  two: ["{bat} works it to {region} and comes back for two.", "Placed into the gap at {region}, two runs.", "Hard running – two to {region}."],
+  one: ["{bat} nudges it to {region} for a single.", "Dropped into {region}, quick single.", "Pushed to {region}, they take one.", "Worked to {region} for one."],
+  dot: [
+    "{bowl} to {bat}, defended solidly.",
+    "Beaten! {bat} plays and misses.",
+    "Dot ball – {bat} can't get it away.",
+    "{bat} blocks it back to {bowl}.",
+    "Good delivery from {bowl}, no run.",
+    "Straight to the fielder, no run.",
+  ],
+  wide: ["Wide called – {bowl} loses the line {line}.", "That's a wide, {line}.", "Too far {line}, the umpire signals wide."],
+  wideFive: ["Wide – and it beats the keeper too! Five wides."],
+  noBall: ["No-ball! {bowl} {nbWhy}. Free hit coming up.", "Called no-ball – {nbWhy}. Free hit next."],
+  bye: ["{bat} misses, it beats the keeper – {n} bye{s}.", "Byes – {n} run{s} as it sneaks past the keeper."],
+  legBye: ["Off the pad – {n} leg-bye{s}.", "Leg-bye{s}, {n} run{s} as it deflects off the thigh pad."],
+  freeHitSaved: ["Would have been out – but it's a free hit! {bat} survives."],
+  wkt: {
+    bowled: ["BOWLED! {bowl} knocks the stumps over – {bat} has to go.", "Timber! {bat} is bowled by {bowl}.", "Bowled him! Through the gate and {bat} is gone."],
+    lbw: ["LBW! Plumb in front – {bat} is out.", "Trapped in front! {bowl} gets {bat} leg before.", "The finger goes up – {bat} lbw to {bowl}."],
+    caught: ["OUT! {bat} picks out {field} – caught.", "Caught! {field} takes a good catch and {bat} departs.", "Gone! {bat} holes out to {field}.", "Taken! {field} pouches it, {bat} has to walk."],
+    caughtKeeper: ["Edged and taken! {field} gloves it behind – {bat} is out.", "Nicked off! Caught behind by {field}."],
+    caughtBowler: ["Caught and bowled! {bowl} holds on – {bat} is gone."],
+    stumped: ["STUMPED! {bat} is lured down the track and {field} does the rest.", "Stumped! Quick work by {field}, {bat} is out of his ground."],
+    run_out: ["RUN OUT! Direct hit from {field} – {bat} is short.", "Run out! Mix-up in the middle and {bat} has to go.", "Run out – {field} is quick to the ball and {bat} is caught short."],
+    hit_wicket: ["HIT WICKET! {bat} goes back too far and dislodges the bails.", "Oh dear – {bat} treads on the stumps. Hit wicket, {bowl} gets the wicket."],
+  },
+  /** v3 user strokes: "{bat} {verb} …" for boundaries. */
+  shotSix: { drive: "lofts the drive", cut: "upper-cuts", pull: "pulls", sweep: "slog-sweeps" } as Record<string, string>,
+  shotFour: { drive: "drives", cut: "cuts", pull: "pulls", sweep: "sweeps", ground: "punches" } as Record<string, string>,
+};
+
+const LINE_WORDS: Record<string, string> = { "wide-off": "outside off", "down-leg": "down the leg side", off: "outside off", middle: "outside off", leg: "down the leg side" };
+
+/** Builds a short, accurate commentary line for one delivery. */
+export function commentaryLine(c: CommentaryInput, rng: Rng): string {
+  const kind = c.delivery.kind.replace(/_/g, " ").replace("wrong un", "wrong'un");
+  const v: Record<string, string> = { bat: c.batter, bowl: c.bowler, region: c.region ?? "the deep", kind, line: LINE_WORDS[c.delivery.line] ?? "outside off" };
+  const parts: string[] = [];
+  if (c.freeHit) parts.push("Free hit.");
+  if (c.extras?.kind === "wd") {
+    parts.push(fill(rng.pick(c.extras.runs >= 5 ? T.wideFive : T.wide), v));
+    return parts.join(" ");
+  }
+  if (c.extras?.kind === "nb") {
+    v.nbWhy = c.delivery.length === "bouncer" ? "second bouncer of the over" : c.delivery.length === "full_toss" ? "high full toss above the waist" : "overstepped";
+    parts.push(fill(rng.pick(T.noBall), v));
+  }
+  if (c.wicket) {
+    v.field = c.wicket.fielder ?? "the fielder";
+    v.bat = c.wicket.batter;
+    let pool = T.wkt[c.wicket.kind];
+    if (c.wicket.kind === "caught" && c.wicket.bowlerCaught) pool = T.wkt.caughtBowler;
+    else if (c.wicket.kind === "caught" && c.wicket.keeperCaught) pool = T.wkt.caughtKeeper;
+    parts.push(fill(rng.pick(pool), v));
+  } else if (c.freeHitSaved) {
+    parts.push(fill(rng.pick(T.freeHitSaved), v));
+  } else if (c.extras && (c.extras.kind === "b" || c.extras.kind === "lb")) {
+    v.n = String(c.extras.runs);
+    v.s = c.extras.runs === 1 ? "" : "s";
+    parts.push(fill(rng.pick(c.extras.kind === "b" ? T.bye : T.legBye), v));
+  } else if (c.boundary === 6 && c.shot && T.shotSix[c.shot]) parts.push(`SIX! ${c.batter} ${T.shotSix[c.shot]} it over ${v.region}.`);
+  else if (c.boundary === 4 && c.shot && T.shotFour[c.shot]) parts.push(`FOUR! ${c.batter} ${T.shotFour[c.shot]} it through ${v.region}.`);
+  else if (c.boundary === 6) parts.push(fill(rng.pick(T.six), v));
+  else if (c.boundary === 4) parts.push(fill(rng.pick(T.four), v));
+  else if (c.runs === 3) parts.push(fill(rng.pick(T.three), v));
+  else if (c.runs === 2) parts.push(fill(rng.pick(T.two), v));
+  else if (c.runs === 1) parts.push(fill(rng.pick(T.one), v));
+  else if (!c.extras) parts.push(fill(rng.pick(T.dot), v));
+  if (c.milestone) parts.push(c.milestone);
+  return parts.join(" ");
+}

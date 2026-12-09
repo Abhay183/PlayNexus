@@ -1,0 +1,24 @@
+{
+  "moduleKey": "trivia-quiz",
+  "slug": "mind-quest",
+  "title": "Mind Quest",
+  "shortDescription": "Fifteen general-knowledge questions across science, space, history, art and more. Answer fast, build streaks and learn something new.",
+  "description": "A quick-fire general-knowledge quiz. Each run serves 15 multiple-choice questions mixed across nine topics: Science, Space, Human Body, Nature & Animals, History, Mathematics, Technology & Inventions, Language & Literature, and Art & Music. Questions get harder as the run goes on, and every answer is followed by a short explanation so you learn as you play. Fast answers earn a speed bonus and consecutive correct answers build a streak multiplier. Two one-use lifelines, 50:50 and +10 seconds, can rescue a tricky question. Easy gives mostly gentle questions and 20 seconds each, Normal mixes all levels with 15 seconds, and Hard leans on tougher questions with only 10 seconds.",
+  "instructions": "Read the question and pick one of four answers before the timer runs out. Correct answers score 100, 150 or 200 points depending on the question's level, plus up to 100 for speed. Answer 3, 5 or 8 in a row to raise your multiplier to ×1.2, ×1.5 or ×2. A wrong answer or timeout scores nothing and resets the streak. Each lifeline can be used once per run: 50:50 removes two wrong answers, +10s adds ten seconds. After each answer, read the explanation and continue (it moves on by itself after a few seconds). Get at least 10 of 15 right to win.",
+  "controls": [
+    { "action": "Answer", "keys": "Click / tap an answer, or 1-4 / A-D" },
+    { "action": "50:50 lifeline", "keys": "F, or the 50:50 button" },
+    { "action": "+10 seconds lifeline", "keys": "T, or the +10s button" },
+    { "action": "Continue", "keys": "Enter / Space, or the Continue button" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["educational", "brain", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 7470,
+  "maxScorePerSecond": 300,
+  "minSessionSec": 25,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6, "fluid": true }
+}

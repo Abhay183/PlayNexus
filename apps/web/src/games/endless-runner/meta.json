@@ -1,0 +1,23 @@
+{
+  "moduleKey": "endless-runner",
+  "slug": "neon-dash",
+  "title": "Neon Dash",
+  "shortDescription": "Sprint across a synthwave grid, jump, double-jump and duck past obstacles while grabbing orbs.",
+  "description": "An endless runner set on a retro neon grid under a striped sunset. Leap over glowing blocks and spike rows, double-jump to gain extra height, and slide under hanging laser barriers. Collect energy orbs for bonus points. The pace keeps ramping up, so every second you survive gets harder.",
+  "instructions": "Jump over blocks and spikes, and duck under amber barriers that hang from above (they cannot be jumped). You can jump a second time in mid-air. Holding Down in the air makes you fall faster. Distance earns points continuously and each cyan orb is worth 5. Hitting any obstacle ends the run.",
+  "controls": [
+    { "action": "Jump / double jump", "keys": "Space / Up arrow / W" },
+    { "action": "Duck / fast fall", "keys": "Hold Down arrow / S" },
+    { "action": "Touch", "keys": "Tap the upper part of the screen to jump; hold the bottom third to duck" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["endless-runner", "platformer", "action"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FF7AD9",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 100,
+  "minSessionSec": 3,
+  "client": { "touchControls": "dpad+action", "hasDifficulty": true, "aspect": 2 }
+}

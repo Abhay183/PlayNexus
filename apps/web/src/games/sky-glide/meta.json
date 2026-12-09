@@ -1,0 +1,22 @@
+{
+  "moduleKey": "sky-glide",
+  "slug": "sky-glide",
+  "title": "Sky Glide",
+  "shortDescription": "Steer a paper glider through the gaps between glowing towers over a neon city at night.",
+  "description": "A one-button glider game set above a neon skyline. Tap to give your paper glider a lift and slip through the gaps between towering skyscrapers. Every gate you clear scores a point, and every five gates the city speeds up and the gaps get tighter. Simple to learn and hard to put down.",
+  "instructions": "Tap or press Space to give the glider a lift; gravity pulls it down the rest of the time. Fly through the gap in each pair of towers to score 1 point. Touching a tower or the ground ends the run. Every 5 points the speed rises and the gaps narrow.",
+  "controls": [
+    { "action": "Lift / start", "keys": "Space / Up arrow / W" },
+    { "action": "Lift (mouse / touch)", "keys": "Click or tap anywhere" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["hypercasual", "arcade", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FF7AD9",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 3,
+  "minSessionSec": 2,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 0.5625 }
+}

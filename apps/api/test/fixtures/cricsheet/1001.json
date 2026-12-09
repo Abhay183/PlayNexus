@@ -1,0 +1,323 @@
+{
+ "meta": {
+  "data_version": "1.3.0",
+  "created": "2026-01-01",
+  "revision": 1
+ },
+ "info": {
+  "balls_per_over": 6,
+  "city": "Testville",
+  "dates": [
+   "2026-04-01"
+  ],
+  "event": {
+   "name": "Fixture League",
+   "match_number": 1
+  },
+  "gender": "male",
+  "match_type": "T20",
+  "outcome": {
+   "winner": "Beta XI",
+   "by": {
+    "wickets": 10
+   }
+  },
+  "overs": 2,
+  "player_of_match": [
+   "B1"
+  ],
+  "players": {
+   "Alpha XI": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5"
+   ],
+   "Beta XI": [
+    "B1",
+    "B2",
+    "B3",
+    "B4"
+   ]
+  },
+  "registry": {
+   "people": {
+    "A1": "a0000001",
+    "A2": "a0000002",
+    "A3": "a0000003",
+    "A4": "a0000004",
+    "A5": "a0000005",
+    "B1": "a0000006",
+    "B2": "a0000007",
+    "B3": "a0000008",
+    "B4": "a0000009",
+    "Umpire One": "a000000a"
+   }
+  },
+  "season": "2025/26",
+  "teams": [
+   "Alpha XI",
+   "Beta XI"
+  ],
+  "toss": {
+   "winner": "Beta XI",
+   "decision": "field"
+  },
+  "venue": "Fixture Ground"
+ },
+ "innings": [
+  {
+   "team": "Alpha XI",
+   "overs": [
+    {
+     "over": 0,
+     "deliveries": [
+      {
+       "batter": "A1",
+       "bowler": "B1",
+       "non_striker": "A2",
+       "runs": {
+        "batter": 4,
+        "extras": 0,
+        "total": 4
+       }
+      },
+      {
+       "batter": "A1",
+       "bowler": "B1",
+       "non_striker": "A2",
+       "runs": {
+        "batter": 0,
+        "extras": 1,
+        "total": 1
+       },
+       "extras": {
+        "wides": 1
+       }
+      },
+      {
+       "batter": "A1",
+       "bowler": "B1",
+       "non_striker": "A2",
+       "runs": {
+        "batter": 1,
+        "extras": 0,
+        "total": 1
+       }
+      },
+      {
+       "batter": "A2",
+       "bowler": "B1",
+       "non_striker": "A1",
+       "runs": {
+        "batter": 0,
+        "extras": 0,
+        "total": 0
+       }
+      },
+      {
+       "batter": "A2",
+       "bowler": "B1",
+       "non_striker": "A1",
+       "runs": {
+        "batter": 0,
+        "extras": 0,
+        "total": 0
+       },
+       "wickets": [
+        {
+         "kind": "caught",
+         "player_out": "A2",
+         "fielders": [
+          {
+           "name": "B2"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "batter": "A3",
+       "bowler": "B1",
+       "non_striker": "A1",
+       "runs": {
+        "batter": 6,
+        "extras": 0,
+        "total": 6
+       }
+      }
+     ]
+    },
+    {
+     "over": 1,
+     "deliveries": [
+      {
+       "batter": "A1",
+       "bowler": "B2",
+       "non_striker": "A3",
+       "runs": {
+        "batter": 0,
+        "extras": 1,
+        "total": 1
+       },
+       "extras": {
+        "legbyes": 1
+       }
+      },
+      {
+       "batter": "A3",
+       "bowler": "B2",
+       "non_striker": "A1",
+       "runs": {
+        "batter": 1,
+        "extras": 1,
+        "total": 2
+       },
+       "extras": {
+        "noballs": 1
+       }
+      },
+      {
+       "batter": "A3",
+       "bowler": "B2",
+       "non_striker": "A1",
+       "runs": {
+        "batter": 0,
+        "extras": 0,
+        "total": 0
+       },
+       "wickets": [
+        {
+         "kind": "run out",
+         "player_out": "A1",
+         "fielders": [
+          {
+           "name": "B3"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "batter": "A4",
+       "bowler": "B2",
+       "non_striker": "A3",
+       "runs": {
+        "batter": 2,
+        "extras": 0,
+        "total": 2
+       }
+      },
+      {
+       "batter": "A4",
+       "bowler": "B2",
+       "non_striker": "A3",
+       "runs": {
+        "batter": 0,
+        "extras": 0,
+        "total": 0
+       }
+      },
+      {
+       "batter": "A4",
+       "bowler": "B2",
+       "non_striker": "A3",
+       "runs": {
+        "batter": 0,
+        "extras": 0,
+        "total": 0
+       }
+      },
+      {
+       "batter": "A4",
+       "bowler": "B2",
+       "non_striker": "A3",
+       "runs": {
+        "batter": 0,
+        "extras": 0,
+        "total": 0
+       },
+       "wickets": [
+        {
+         "kind": "bowled",
+         "player_out": "A4"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "team": "Beta XI",
+   "target": {
+    "overs": 2,
+    "runs": 18
+   },
+   "overs": [
+    {
+     "over": 0,
+     "deliveries": [
+      {
+       "batter": "B1",
+       "bowler": "A1",
+       "non_striker": "B2",
+       "runs": {
+        "batter": 6,
+        "extras": 0,
+        "total": 6
+       }
+      },
+      {
+       "batter": "B1",
+       "bowler": "A1",
+       "non_striker": "B2",
+       "runs": {
+        "batter": 6,
+        "extras": 0,
+        "total": 6
+       }
+      },
+      {
+       "batter": "B1",
+       "bowler": "A1",
+       "non_striker": "B2",
+       "runs": {
+        "batter": 1,
+        "extras": 0,
+        "total": 1
+       }
+      },
+      {
+       "batter": "B2",
+       "bowler": "A1",
+       "non_striker": "B1",
+       "runs": {
+        "batter": 4,
+        "extras": 0,
+        "total": 4
+       },
+       "wickets": [
+        {
+         "kind": "retired hurt",
+         "player_out": "B2"
+        }
+       ]
+      },
+      {
+       "batter": "B3",
+       "bowler": "A1",
+       "non_striker": "B1",
+       "runs": {
+        "batter": 1,
+        "extras": 0,
+        "total": 1
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

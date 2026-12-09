@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Pattern Mind">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17123A"/><stop offset="0.55" stop-color="#0D1124"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#805CFF" stop-opacity="0.35"/><stop offset="1" stop-color="#805CFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.6"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#141A2E"/><stop offset="1" stop-color="#0E1222"/></linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#969EB3" stroke-opacity="0.08"/></pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="glowS" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="320" height="200" fill="url(#bg)"/>
+  <rect width="320" height="200" fill="url(#grid)"/>
+  <circle cx="160" cy="100" r="120" fill="url(#halo)"/>
+  <circle cx="238" cy="162" r="40" fill="#00D4FF" opacity="0.08"/>
+  <!-- side motifs: a number sequence and odd-one-out shapes -->
+  <g font-family="Arial,sans-serif" font-weight="700" font-size="11" text-anchor="middle" opacity="0.8">
+    <rect x="252" y="34" width="44" height="22" rx="6" fill="#171D2E" stroke="#2A3350"/><text x="274" y="49" fill="#D5D9E6">2 · 4</text>
+    <rect x="252" y="62" width="44" height="22" rx="6" fill="#171D2E" stroke="#2A3350"/><text x="274" y="77" fill="#D5D9E6">8 · 16</text>
+    <rect x="252" y="90" width="44" height="22" rx="6" fill="#00D4FF" fill-opacity="0.1" stroke="#00D4FF" stroke-opacity="0.7"/><text x="274" y="105" fill="#7FE6FF">?</text>
+  </g>
+  <g opacity="0.75">
+    <polygon points="45,36 56,55 34,55" fill="#FFB547" opacity="0.9"/>
+    <rect x="35" y="70" width="20" height="20" rx="2" fill="#FF6FB5" opacity="0.9"/>
+    <polygon points="45,104 55.4,110 55.4,122 45,128 34.6,122 34.6,110" fill="#22C98A" opacity="0.9"/>
+    <rect x="35" y="140" width="20" height="20" rx="2" fill="#8B6BFF" opacity="0.9"/>
+  </g>
+  <rect x="81" y="21" width="158" height="158" rx="16" fill="#805CFF" opacity="0.18" filter="url(#glow)"/>
+  <rect x="83" y="23" width="154" height="154" rx="14" fill="url(#panel)" stroke="#805CFF" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="91" y="31" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(112.0 52.0) rotate(0)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#8B6BFF" stroke="#C9B9FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="139" y="31" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(160.0 52.0) rotate(90)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#8B6BFF" stroke="#C9B9FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="187" y="31" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(208.0 52.0) rotate(180)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#8B6BFF" stroke="#C9B9FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="91" y="79" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(112.0 100.0) rotate(90)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#00D4FF" stroke="#9BEEFF" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="139" y="79" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(160.0 100.0) rotate(180)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#00D4FF" stroke="#9BEEFF" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="187" y="79" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(208.0 100.0) rotate(270)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#00D4FF" stroke="#9BEEFF" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="91" y="127" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(112.0 148.0) rotate(180)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#22C98A" stroke="#8FF0C8" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="139" y="127" width="42" height="42" rx="8" fill="#171D2E" stroke="#252D44"/>
+  <g transform="translate(160.0 148.0) rotate(270)" filter="url(#soft)"><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="#22C98A" stroke="#8FF0C8" stroke-width="1.4" stroke-linejoin="round"/><path d="M0 -15 L12.5 -2 L5 -2 L5 14.5 L-5 14.5 L-5 -2 L-12.5 -2 Z" fill="url(#sheen)" opacity="0.5"/></g>
+  <rect x="187" y="127" width="42" height="42" rx="8" fill="#00D4FF" fill-opacity="0.12" stroke="#00D4FF" stroke-width="2" stroke-dasharray="5 3.5" filter="url(#glow)"/>
+  <text x="208.0" y="158.5" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="30" fill="#BDF4FF" filter="url(#glowS)">?</text>
+</svg>

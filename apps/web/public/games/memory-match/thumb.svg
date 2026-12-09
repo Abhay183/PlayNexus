@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Memory Match">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16123a"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B3FE0"/><stop offset="1" stop-color="#2A2470"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E2540"/><stop offset="1" stop-color="#141A2E"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <g>
+    <rect x="70" y="60" width="104" height="134" rx="14" fill="url(#back)"/><path d="M122 105 l22 22 -22 22 -22 -22z" fill="#00D4FF" opacity="0.6"/>
+    <rect x="70" y="208" width="104" height="134" rx="14" fill="url(#back)" opacity="0.8" transform="translate(0 -12)"/>
+    <rect x="196" y="40" width="104" height="134" rx="14" fill="url(#face)" stroke="#FFB547" stroke-width="3" filter="url(#glow)"/>
+    <path d="M248 72 l9 19 21 3 -15 15 4 21 -19 -10 -19 10 4 -21 -15 -15 21 -3z" fill="#FFB547" filter="url(#glow)"/>
+    <rect x="340" y="40" width="104" height="134" rx="14" fill="url(#face)" stroke="#FFB547" stroke-width="3" filter="url(#glow)"/>
+    <path d="M392 72 l9 19 21 3 -15 15 4 21 -19 -10 -19 10 4 -21 -15 -15 21 -3z" fill="#FFB547" filter="url(#glow)"/>
+    <rect x="196" y="190" width="104" height="134" rx="14" fill="url(#face)" stroke="#FF4D6D" stroke-width="3" opacity="0.95"/>
+    <path d="M248 285 c-40 -26 -34 -58 -12 -58 c8 0 12 6 12 10 c0 -4 4 -10 12 -10 c22 0 28 32 -12 58z" fill="#FF4D6D" filter="url(#glow)"/>
+    <rect x="384" y="196" width="40" height="134" rx="10" fill="url(#back)"/>
+    <rect x="466" y="60" width="104" height="134" rx="14" fill="url(#back)"/><path d="M518 105 l22 22 -22 22 -22 -22z" fill="#00D4FF" opacity="0.6"/>
+    <rect x="466" y="196" width="104" height="134" rx="14" fill="url(#face)" stroke="#00D4FF" stroke-width="3"/>
+    <path d="M518 228 l26 15 v30 l-26 15 -26 -15 v-30z" fill="#00D4FF" filter="url(#glow)"/>
+  </g>
+</svg>

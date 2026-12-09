@@ -1,0 +1,23 @@
+{
+  "moduleKey": "space-shooter",
+  "slug": "nova-strike",
+  "title": "Nova Strike",
+  "shortDescription": "Pilot a starfighter through escalating enemy waves, dodge plasma fire and grab shields.",
+  "description": "A fast vertical space shooter. Your ship fires automatically while you weave through formations of drones, homing divers and heavy spinning turrets that spray triple shots. Every wave is bigger and faster than the last. Destroy turrets for a good chance at a shield or a spread-shot upgrade, and see how long you can survive the onslaught.",
+  "instructions": "Your ship fires automatically; hold Space for a faster fire rate. Destroy drones (10), divers (20) and turrets (40). Enemy shots and collisions cost a life (3 lives, with brief invulnerability after a hit). Pick up S for a shield that absorbs one hit and W for a 10-second spread shot. Waves grow larger and faster over time.",
+  "controls": [
+    { "action": "Move ship", "keys": "Arrow keys / WASD" },
+    { "action": "Move ship (mouse / touch)", "keys": "Drag anywhere on the screen" },
+    { "action": "Rapid fire", "keys": "Hold Space" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["shooting", "action", "arcade"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 150,
+  "minSessionSec": 3,
+  "client": { "touchControls": "dpad+action", "hasDifficulty": true, "aspect": 0.75 }
+}

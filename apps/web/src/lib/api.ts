@@ -1,0 +1,61 @@
+/**
+ * Fetch wrapper used by both server and client components.
+ * - Browser: same-origin `/api/*` (proxied to the API by Next rewrites), cookies included,
+ *   CSRF header added on mutations.
+ * - Server: talks to API_INTERNAL_URL directly.
+ */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public details?: unknown) {
+    super(message);
+  }
+}
+
+const isServer = typeof window === "undefined";
+
+function baseUrl() {
+  if (!isServer) return "";
+  return process.env.API_INTERNAL_URL ?? "http://localhost:4000";
+}
+
+function messageFrom(body: unknown, fallback: string): string {
+  if (body && typeof body === "object" && "message" in body) {
+    const m = (body as { message: unknown }).message;
+    if (Array.isArray(m)) return m.join(". ");
+    if (typeof m === "string") return m;
+  }
+  return fallback;
+}
+
+export async function api<T>(path: string, init: RequestInit & { json?: unknown; revalidate?: number } = {}): Promise<T> {
+  const { json, revalidate, headers, ...rest } = init;
+  const method = (rest.method ?? (json !== undefined ? "POST" : "GET")).toUpperCase();
+  const h = new Headers(headers);
+  if (json !== undefined) h.set("Content-Type", "application/json");
+  if (method !== "GET" && method !== "HEAD") h.set("x-playnexus-client", "web");
+
+  const res = await fetch(`${baseUrl()}/api${path}`, {
+    ...rest,
+    method,
+    headers: h,
+    body: json !== undefined ? JSON.stringify(json) : rest.body,
+    credentials: "include",
+    ...(isServer ? (revalidate !== undefined ? { next: { revalidate } } : { cache: "no-store" as const }) : {}),
+  });
+  const text = await res.text();
+  const body = text ? safeJson(text) : null;
+  if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.statusText || "Request failed"), body);
+  return body as T;
+}
+
+function safeJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+/** Server-side helper that turns API failures into null so pages can render an error state. */
+export async function tryApi<T>(path: string, revalidate = 30): Promise<T | null> {
+  try {
+    return await api<T>(path, { revalidate });
+  } catch {
+    return null;
+  }
+}

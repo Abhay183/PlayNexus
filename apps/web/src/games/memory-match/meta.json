@@ -1,0 +1,22 @@
+{
+  "moduleKey": "memory-match",
+  "slug": "memory-match",
+  "title": "Memory Match",
+  "shortDescription": "Flip glowing cards, remember the symbols and clear the board in as few moves as possible.",
+  "description": "A calm but competitive memory game. Turn over two cards per move: matching symbols stay face up, mismatches flip back. Easy uses 12 cards, Normal 16 and Hard 24. Every pair is worth points, and finishing in fewer moves and less time earns big bonuses.",
+  "instructions": "Flip two cards per move. If the symbols match, the pair stays revealed (+100). If not, both cards flip back after a moment (or as soon as you flip another card). Clear every pair to win. Final bonus: 50 points for each move under 2.5× the number of pairs, plus 10 points for each second under 6 seconds per pair.",
+  "controls": [
+    { "action": "Flip card", "keys": "Click / tap a card" },
+    { "action": "Keyboard", "keys": "Arrow keys move the cursor, Space/Enter to flip" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["brain", "puzzle", "casual"],
+  "difficulty": "EASY",
+  "accentColor": "#805CFF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 2820,
+  "maxScorePerSecond": 450,
+  "minSessionSec": 4,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.2 }
+}

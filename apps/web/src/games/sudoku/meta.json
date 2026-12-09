@@ -1,0 +1,24 @@
+{
+  "moduleKey": "sudoku",
+  "slug": "sudoku-zen",
+  "title": "Sudoku Zen",
+  "shortDescription": "Fresh, unique-solution Sudoku puzzles with notes, highlights and a three-mistake limit.",
+  "description": "A relaxing Sudoku built for focus. Every puzzle is generated on the spot and guaranteed to have exactly one solution. Selected rows, columns and boxes are highlighted, matching digits light up and conflicts turn red. Use pencil notes to track candidates. Easy starts with 40 clues, Normal 32 and Hard 26. Solve faster for a bigger score, but three wrong entries end the run.",
+  "instructions": "Fill the grid so every row, column and 3×3 box contains the digits 1 to 9. Select a cell and enter a digit. Correct digits lock in place. A digit that does not match the solution counts as a mistake and is shown in red; after 3 mistakes the run ends. Toggle Notes to pencil in candidates. Solve the puzzle to win: your score is a difficulty base (1000 / 2000 / 3000) plus a time bonus, minus 250 per mistake.",
+  "controls": [
+    { "action": "Select cell", "keys": "Click / tap, or arrow keys" },
+    { "action": "Enter digit", "keys": "1-9 keys or the on-screen number pad" },
+    { "action": "Clear cell", "keys": "Backspace / Delete / 0, or Erase" },
+    { "action": "Toggle notes", "keys": "N, or the Notes button" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["puzzle", "logic", "brain"],
+  "difficulty": "NORMAL",
+  "accentColor": "#805CFF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 7800,
+  "maxScorePerSecond": 120,
+  "minSessionSec": 20,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 0.767 }
+}

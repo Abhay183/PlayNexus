@@ -1,0 +1,23 @@
+{
+  "moduleKey": "brick-breaker",
+  "slug": "brick-blitz",
+  "title": "Brick Blitz",
+  "shortDescription": "Smash neon bricks with a glowing ball, catch power-ups and clear level after level.",
+  "description": "A polished breakout arcade game. Bounce the ball off your paddle to shatter walls of neon bricks arranged in six rotating layouts. Armoured bricks need two hits, and some bricks drop power-ups: a wide paddle or extra balls for a multi-ball frenzy. The ball gets a little faster every level, so keep your reflexes sharp and do not let it slip past.",
+  "instructions": "Launch the ball and keep it in play with the paddle. Where the ball hits the paddle controls its angle. Bricks score 10 points (armoured two-hit bricks score 5 for the first hit and 20 when destroyed). Clearing a level earns a bonus of 100 x level (up to 500). Catch falling capsules: green widens the paddle for 12 seconds, amber adds two extra balls. You have 3 lives; a life is lost when every ball has fallen.",
+  "controls": [
+    { "action": "Move paddle", "keys": "Left / Right arrows or A / D" },
+    { "action": "Move paddle (mouse / touch)", "keys": "Move the pointer or drag across the screen" },
+    { "action": "Launch ball", "keys": "Space / Up arrow / tap" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["arcade", "classic", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#805CFF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 150,
+  "minSessionSec": 3,
+  "client": { "touchControls": "leftright+action", "hasDifficulty": true, "aspect": 0.75 }
+}

@@ -1,0 +1,22 @@
+{
+  "moduleKey": "basketball",
+  "slug": "hoop-shot",
+  "title": "Hoop Shot",
+  "shortDescription": "Drag, aim and release: sink as many shots as you can in 60 seconds.",
+  "description": "A fast arcade shooting challenge with real arc physics. Pull back to aim, release to shoot, and watch the ball bounce off the rim and backboard. Clean swishes earn bonus points, and a hot streak multiplies everything. Every 5 baskets moves you to a new shooting spot, and on later stages the hoop starts moving (from the very first shot on Hard).",
+  "instructions": "You have 60 seconds. Drag back from anywhere and release to shoot: the further you pull, the harder the shot, and the dotted arc previews the start of the flight. A basket is worth 100, and a swish (no rim or board contact) 150. Every 3 baskets in a row raises your multiplier (up to x4); a miss resets it. A ball still in the air when the buzzer sounds still counts.",
+  "controls": [
+    { "action": "Aim and shoot", "keys": "Drag back and release (mouse or touch)" },
+    { "action": "Keyboard aim", "keys": "Up/Down = angle, Left/Right = power, Space/Enter = shoot" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["basketball", "sports", "arcade"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FFB547",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 600,
+  "minSessionSec": 58,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

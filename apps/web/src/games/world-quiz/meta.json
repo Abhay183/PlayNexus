@@ -1,0 +1,22 @@
+{
+  "moduleKey": "world-quiz",
+  "slug": "globe-trotter",
+  "title": "Globe Trotter",
+  "shortDescription": "A 12-round world geography quiz: capitals, continents, landmarks, oceans, rivers, mountains, deserts and lakes. Answer fast and build a streak.",
+  "description": "Travel the world in twelve quick questions. Each run mixes capitals (and reverse capitals), continents, famous landmarks, oceans and seas, rivers and waterfalls, mountains, deserts and lakes, drawn from a hand-checked bank of well-established facts. Every answer is followed by a short 'Did you know?' note, so you learn something new whether you get it right or not. Easy sticks to well-known places with 20 seconds a question; Normal widens the map with 15 seconds; Hard uses the whole bank, six options and just 10 seconds.",
+  "instructions": "Pick the right answer before the timer runs out. Each correct answer scores 100 points plus a speed bonus of up to 100 for answering quickly. Keep a streak going for a multiplier: x1.25 from 3 in a row, x1.5 from 5 and x2 from 8. A wrong answer or running out of time resets the streak. After each question, read the 'Did you know?' card and press Continue (it also continues by itself after a few seconds). Get at least 8 of 12 right to complete the journey.",
+  "controls": [
+    { "action": "Choose an answer", "keys": "Click / tap an option, or press 1-6 / A-F" },
+    { "action": "Continue", "keys": "Enter / Space or the Continue button" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["educational", "brain", "puzzle"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 3800,
+  "maxScorePerSecond": 230,
+  "minSessionSec": 15,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6, "fluid": true }
+}

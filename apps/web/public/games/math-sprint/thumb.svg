@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Math Sprint">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17153a"/><stop offset=".55" stop-color="#0d1124"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <radialGradient id="haloV" cx="0.3" cy="0.35" r="0.6"><stop offset="0" stop-color="#805CFF" stop-opacity=".35"/><stop offset="1" stop-color="#805CFF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="haloC" cx="0.82" cy="0.7" r="0.45"><stop offset="0" stop-color="#00D4FF" stop-opacity=".28"/><stop offset="1" stop-color="#00D4FF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="txt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d2ff"/></linearGradient>
+    <linearGradient id="ans" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ff0ff"/><stop offset="1" stop-color="#00a8e0"/></linearGradient>
+    <linearGradient id="watch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232b45"/><stop offset="1" stop-color="#121729"/></linearGradient>
+    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB547"/><stop offset="1" stop-color="#FF4D6D"/></linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FF4D2E"/><stop offset=".55" stop-color="#FF9A3C"/><stop offset="1" stop-color="#FFE27A"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#805CFF"/><stop offset="1" stop-color="#00D4FF"/></linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#ffffff" stroke-opacity=".035"/></pattern>
+  </defs>
+  <rect width="320" height="200" fill="url(#bg)"/>
+  <rect width="320" height="200" fill="url(#grid)"/>
+  <rect width="320" height="200" fill="url(#haloV)"/>
+  <rect width="320" height="200" fill="url(#haloC)"/>
+
+  <!-- faint floating operators -->
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="900" fill="#805CFF" fill-opacity=".14">
+    <text x="14" y="44" font-size="34">+</text>
+    <text x="238" y="40" font-size="28">÷</text>
+    <text x="20" y="188" font-size="30">%</text>
+    <text x="150" y="196" font-size="24">−</text>
+  </g>
+
+  <!-- speed streaks -->
+  <g stroke-linecap="round" opacity=".7">
+    <path d="M18 96h34" stroke="#00D4FF" stroke-opacity=".45" stroke-width="2.5"/>
+    <path d="M10 108h26" stroke="#805CFF" stroke-opacity=".5" stroke-width="2"/>
+    <path d="M22 120h20" stroke="#00D4FF" stroke-opacity=".3" stroke-width="2"/>
+  </g>
+
+  <!-- equation -->
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="900">
+    <text x="58" y="94" font-size="40" fill="#805CFF" opacity=".55" filter="url(#soft)">7×8</text>
+    <text x="58" y="94" font-size="40" fill="url(#txt)" filter="url(#glow)">7×8</text>
+    <text x="134" y="94" font-size="40" fill="#969EB3">=</text>
+    <rect x="58" y="108" width="104" height="46" rx="10" fill="#090B14" fill-opacity=".7" stroke="#22C98A" stroke-width="2.5" filter="url(#glow)"/>
+    <text x="110" y="143" font-size="36" fill="#22C98A" text-anchor="middle" filter="url(#glow)">56</text>
+    <text x="172" y="124" font-size="18" fill="#22C98A" filter="url(#glow)">+24</text>
+  </g>
+  <!-- sparks -->
+  <g filter="url(#glow)">
+    <circle cx="170" cy="140" r="2.2" fill="#FFB547"/><circle cx="52" cy="150" r="2" fill="#00D4FF"/>
+    <circle cx="160" cy="104" r="1.8" fill="#805CFF"/><circle cx="64" cy="162" r="1.6" fill="#22C98A"/>
+  </g>
+  <!-- combo flames -->
+  <g transform="translate(58 162) scale(.9)" filter="url(#glow)">
+    <path fill="url(#flame)" d="M12 2c1 3.2-.6 5-2.2 6.8C8.3 10.4 7 12 7 14.6A5 5 0 0 0 12 20a5 5 0 0 0 5-5.2c0-2.3-1.2-3.7-2.1-4.8-.3 1.5-1 2.4-2 2.8.6-3.6-.1-7.3-.9-10.8z"/>
+  </g>
+  <text x="82" y="180" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="14" fill="#FFB547">×7 COMBO</text>
+
+  <!-- stopwatch -->
+  <g transform="translate(250 112)">
+    <circle r="54" fill="#00D4FF" opacity=".12" filter="url(#soft)"/>
+    <rect x="-9" y="-62" width="18" height="10" rx="3" fill="#2b3456" stroke="#3c4770"/>
+    <rect x="-4" y="-54" width="8" height="8" fill="#2b3456"/>
+    <rect x="30" y="-48" width="12" height="8" rx="3" fill="#2b3456" transform="rotate(42 36 -44)"/>
+    <circle r="46" fill="url(#watch)" stroke="#3a4670" stroke-width="3"/>
+    <circle r="38" fill="#0b0f1e" stroke="#252D44"/>
+    <circle r="38" fill="none" stroke="url(#arc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="179 239" transform="rotate(-90) scale(1 -1)" filter="url(#glow)"/>
+    <g stroke="#969EB3" stroke-width="2" stroke-linecap="round">
+      <path d="M0 -31v5M31 0h-5M0 31v-5M-31 0h5"/>
+    </g>
+    <path d="M0 0L-16 -20" stroke="#F7F8FC" stroke-width="3.2" stroke-linecap="round"/>
+    <circle r="4.5" fill="#FF4D6D"/>
+    <text y="22" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="13" fill="#F7F8FC" text-anchor="middle">0:45</text>
+  </g>
+
+  <!-- title -->
+  <text x="18" y="30" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="19" letter-spacing="1" fill="#F7F8FC">MATH <tspan fill="#00D4FF">SPRINT</tspan></text>
+  <!-- timer bar -->
+  <rect x="18" y="38" width="130" height="5" rx="2.5" fill="#171D2E"/>
+  <rect x="18" y="38" width="96" height="5" rx="2.5" fill="url(#bar)" filter="url(#glow)"/>
+</svg>

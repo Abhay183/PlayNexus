@@ -1,0 +1,32 @@
+/* Nexus Worlds ambient motion. Everything here is decorative and switched off under prefers-reduced-motion. */
+
+.far, .near {
+  transition: transform 0.5s cubic-bezier(.2, .8, .2, 1);
+  will-change: transform;
+}
+/* --px / --py are set (-1..1) by PortalTilt on pointer move. */
+.far { transform: translate3d(calc(var(--px, 0) * -6px), calc(var(--py, 0) * -4px), 0); }
+.near { transform: translate3d(calc(var(--px, 0) * 12px), calc(var(--py, 0) * 8px), 0); }
+
+.streak { animation: streak 2.6s linear infinite; }
+.spin { animation: spin 38s linear infinite; transform-box: fill-box; transform-origin: center; }
+.spinRev { animation: spin 52s linear infinite reverse; transform-box: fill-box; transform-origin: center; }
+.pulse { animation: pulse 3.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.twinkle { animation: twinkle 4.2s ease-in-out infinite; }
+.bob { animation: bob 7s ease-in-out infinite; }
+.sweep { animation: sweep 9s ease-in-out infinite; }
+
+@keyframes streak { from { transform: translateX(120px); opacity: 0; } 20% { opacity: 1; } to { transform: translateX(-260px); opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes twinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes sweep { 0%, 100% { transform: translateX(-30px); } 50% { transform: translateX(30px); } }
+
+/* Hub orbit on /worlds */
+.orbit { animation: spin 90s linear infinite; transform-box: view-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .far, .near { transform: none !important; transition: none; }
+  .streak, .spin, .spinRev, .pulse, .twinkle, .bob, .sweep, .orbit { animation: none !important; }
+}

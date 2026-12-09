@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Penalty Duel">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.2" r="1"><stop offset="0" stop-color="#0d2c40"/><stop offset="1" stop-color="#070b14"/></radialGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#127a52"/><stop offset="1" stop-color="#0a4630"/></linearGradient>
+    <pattern id="net" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 0L16 16M16 0L0 16" stroke="#cfe6ff" stroke-opacity="0.22" stroke-width="1.2"/></pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect y="230" width="640" height="130" fill="url(#grass)"/>
+  <g fill="#fff" fill-opacity="0.04"><rect x="0" y="230" width="80" height="130"/><rect x="160" y="230" width="80" height="130"/><rect x="320" y="230" width="80" height="130"/><rect x="480" y="230" width="80" height="130"/></g>
+  <rect x="140" y="70" width="360" height="160" fill="url(#net)"/>
+  <path d="M140 232V70H500V232" fill="none" stroke="#f7f8fc" stroke-width="9" stroke-linejoin="round"/>
+  <g stroke="#00D4FF" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="7 7"><path d="M260 78V226M380 78V226"/></g>
+  <g transform="translate(232 120) rotate(-28)">
+    <rect x="-16" y="-8" width="32" height="64" rx="14" fill="#FF4D6D"/>
+    <circle cx="0" cy="-22" r="14" fill="#f2c9a5"/>
+    <path d="M-14 6 L-48 -18 M14 6 L44 -24" stroke="#FF4D6D" stroke-width="11" stroke-linecap="round"/>
+    <circle cx="-50" cy="-20" r="9" fill="#FFB547"/><circle cx="46" cy="-26" r="9" fill="#FFB547"/>
+    <path d="M-8 54 L-14 86 M8 54 L18 84" stroke="#1a1f33" stroke-width="11" stroke-linecap="round"/>
+  </g>
+  <circle cx="450" cy="110" r="17" fill="#fff" filter="url(#glow)"/>
+  <path d="M443 102 l7 -4 l7 4 v8 l-7 4 l-7 -4z" fill="#1a1f33"/>
+  <path d="M330 330 Q400 220 445 120" stroke="#00D4FF" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round" fill="none" filter="url(#glow)"/>
+  <ellipse cx="320" cy="320" rx="14" ry="5" fill="#fff" fill-opacity="0.7"/>
+</svg>

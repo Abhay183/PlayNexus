@@ -1,0 +1,22 @@
+{
+  "moduleKey": "tic-tac-toe",
+  "slug": "tic-tac-toe-arena",
+  "title": "Tic-Tac-Toe Arena",
+  "shortDescription": "The classic X and O duel. Beat the CPU in a best-of-five match or challenge real players online.",
+  "description": "Three in a row wins. Tic-Tac-Toe Arena lets you warm up against a CPU opponent with three skill levels (the hardest never loses) or jump into live multiplayer rooms against other players, with server-verified moves and match history.",
+  "instructions": "You are X. Take turns placing marks on the 3×3 grid; first to line up three in a row, column or diagonal wins the round. First to win 3 rounds wins the match. Starting player alternates each round. Draws award a few points. For live matches against other players, open the Multiplayer lobby.",
+  "controls": [
+    { "action": "Place mark", "keys": "Click / tap a cell, or 1–9" },
+    { "action": "Move cursor", "keys": "Arrow keys / WASD, then Space or Enter" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["board", "strategy", "classic", "multiplayer"],
+  "difficulty": "EASY",
+  "accentColor": "#805CFF",
+  "multiplayer": true,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 590,
+  "maxScorePerSecond": 60,
+  "minSessionSec": 8,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 0.857 }
+}

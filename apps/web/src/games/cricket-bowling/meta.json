@@ -1,0 +1,24 @@
+{
+  "moduleKey": "cricket-bowling",
+  "slug": "wicket-hunter",
+  "title": "Wicket Hunter",
+  "shortDescription": "Defend a small total with the ball: mix pace, swing, spin, yorkers and bouncers to outfox a CPU batter over three tense overs.",
+  "description": "A tactical cricket bowling duel seen from behind the bowler's arm. The CPU batting side needs a target from 3 overs with only 3 wickets in hand. For every delivery you choose the type, place your mark on the pitch and time your release. Good-length balls on the stumps and clever variations take wickets: bowled, LBW and edges to the keeper and slips. Bad balls such as full tosses and short wide ones get punished for fours and sixes. Batters read repeated deliveries, chase hard under pressure and get smarter (and need fewer runs) on higher difficulties.",
+  "instructions": "1. Choose a delivery: Pace, Swing, Spin, Yorker or Bouncer (press the same type again to flip swing or spin direction). 2. Set your mark: drag on the pitch or use the arrow keys; the shaded bands show yorker, full, good, back-of-a-length and short. 3. Bowl and time the release: the needle sweeps across the meter during the run-up, release in the green zone for a perfect delivery. Early releases go fuller, late ones drag short. Aim at the stumps on a good length and keep changing it up. A ball too wide or over head height is a wide (+1 run, re-bowl). Score 150 per wicket and 20 per dot ball. Defend the total to earn 400 plus 10 per run left in the target (up to 40) plus 20 per ball left if you bowl them out.",
+  "controls": [
+    { "action": "Choose delivery", "keys": "1-5 or tap a delivery button (again = flip swing/spin)" },
+    { "action": "Move the pitch mark", "keys": "Arrow keys / WASD, or drag on the pitch" },
+    { "action": "Start run-up", "keys": "Space / Enter or tap BOWL" },
+    { "action": "Release the ball", "keys": "Space / Enter or tap anywhere (in the green)" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["cricket", "sports", "strategy"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FF6B4A",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 1610,
+  "maxScorePerSecond": 160,
+  "minSessionSec": 9,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

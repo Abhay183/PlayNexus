@@ -1,0 +1,27 @@
+{
+  "moduleKey": "word-forge",
+  "slug": "word-forge",
+  "title": "Word Forge",
+  "shortDescription": "Hammer scrambled letter tiles back into words. A category hint, a ticking clock and ten words per run.",
+  "description": "Ten scrambled words glow on the anvil, each with a category hint such as Animal, Weather or Music and its letter count. Tap tiles or type to forge them back into the right order before the clock runs out. Easy gives you 4-5 letter words, 45 seconds each and the first letter for free. Normal brings 5-7 letter words with 35 seconds, and Hard serves 6-9 letter words, including less common ones, with only 25 seconds. Use up to two hints per word when you are stuck, and see every answer with its category after each round. Solve 7 of the 10 to win.",
+  "instructions": "Rebuild each scrambled word using the category hint and the letter count. Click or tap a tile to move it into the next empty slot, or type its letter. Click a placed tile (or press Backspace) to send it back. When every slot is filled your word is checked automatically, or press Enter / Forge it. Wrong words shake and clear so you can try again. Hint locks the next correct letter in place (max 2 per word, -40 points each). Shuffle rearranges the tiles; Skip gives up the word for 0 points. Score 50 per letter plus 5 per second left on the clock. Running out of time scores 0. Solve at least 7 of 10 words to win.",
+  "controls": [
+    { "action": "Place a tile", "keys": "Click / tap a tile, or type its letter" },
+    { "action": "Send a tile back", "keys": "Click / tap it in the slots, or Backspace" },
+    { "action": "Check word", "keys": "Automatic when full, or Enter / Forge it" },
+    { "action": "Shuffle tiles", "keys": "Space or Shuffle" },
+    { "action": "Hint (-40 points)", "keys": "1 or Hint" },
+    { "action": "Clear slots / Skip word", "keys": "Delete / 0, or the Clear and Skip buttons" },
+    { "action": "Next word", "keys": "Enter / Space or click the result card" },
+    { "action": "Pause", "keys": "Esc (P types a letter while a word is live)" }
+  ],
+  "categories": ["word", "brain", "educational"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FF8A3D",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 5750,
+  "maxScorePerSecond": 400,
+  "minSessionSec": 6,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6, "fluid": true }
+}

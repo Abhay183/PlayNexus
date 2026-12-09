@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Mind Quest">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#171d42"/><stop offset=".55" stop-color="#0d1124"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#00D4FF" stop-opacity=".55"/><stop offset=".45" stop-color="#805CFF" stop-opacity=".25"/><stop offset="1" stop-color="#805CFF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glass" cx=".42" cy=".35" r=".75"><stop offset="0" stop-color="#E9FBFF"/><stop offset=".3" stop-color="#7FE6FF"/><stop offset=".75" stop-color="#5B7CFF"/><stop offset="1" stop-color="#805CFF"/></radialGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5d6688"/><stop offset=".5" stop-color="#c9cfe0"/><stop offset="1" stop-color="#5d6688"/></linearGradient>
+    <linearGradient id="qv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B79CFF"/><stop offset="1" stop-color="#805CFF"/></linearGradient>
+    <linearGradient id="qc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8BEFFF"/><stop offset="1" stop-color="#00D4FF"/></linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="320" height="200" fill="url(#bg)"/>
+  <g fill="#F7F8FC">
+    <circle cx="28" cy="22" r="1"/><circle cx="74" cy="40" r=".8" opacity=".6"/><circle cx="292" cy="30" r="1.1"/><circle cx="250" cy="14" r=".7" opacity=".6"/>
+    <circle cx="300" cy="120" r=".9" opacity=".7"/><circle cx="18" cy="130" r=".8" opacity=".7"/><circle cx="110" cy="16" r=".7" opacity=".5"/><circle cx="214" cy="48" r=".8" opacity=".5"/>
+  </g>
+  <circle cx="160" cy="80" r="96" fill="url(#halo)"/>
+  <!-- orbit ring -->
+  <ellipse cx="160" cy="80" rx="92" ry="26" fill="none" stroke="#00D4FF" stroke-opacity=".35" stroke-width="1.2" transform="rotate(-14 160 80)"/>
+  <circle cx="245" cy="57" r="3.2" fill="#00D4FF" filter="url(#soft)"/>
+  <circle cx="74" cy="101" r="2.6" fill="#B79CFF" filter="url(#soft)"/>
+  <!-- rays -->
+  <g stroke="#FFD27A" stroke-width="3" stroke-linecap="round" opacity=".9" filter="url(#soft)">
+    <path d="M160 14v-8"/><path d="M110 32l-6-6"/><path d="M210 32l6-6"/><path d="M93 76h-9"/><path d="M227 76h9"/>
+  </g>
+  <!-- bulb -->
+  <path d="M160 30a46 46 0 0 1 28 82c-5 4-8 9-8 15v4h-40v-4c0-6-3-11-8-15a46 46 0 0 1 28-82Z" fill="url(#glass)" filter="url(#glow)"/>
+  <path d="M160 30a46 46 0 0 1 28 82c-5 4-8 9-8 15v4h-40v-4c0-6-3-11-8-15a46 46 0 0 1 28-82Z" fill="none" stroke="#E9FBFF" stroke-opacity=".7" stroke-width="1.5"/>
+  <path d="M132 52a34 34 0 0 1 20-14" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="4" stroke-linecap="round"/>
+  <!-- brain inside the bulb -->
+  <g fill="none" stroke="#1c1650" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity=".88">
+    <path d="M158 52c-9-6-22-2-23 8-8 3-10 14-4 19-3 9 5 17 13 15 3 6 10 7 14 3Z"/>
+    <path d="M162 52c9-6 22-2 23 8 8 3 10 14 4 19 3 9-5 17-13 15-3 6-10 7-14 3Z"/>
+    <path d="M145 64c4 0 7 3 7 7M140 82c5-2 9 0 11 4M176 62c-4 1-6 4-6 8M181 81c-5-2-9 0-11 4M160 52v45"/>
+  </g>
+  <!-- base -->
+  <rect x="139" y="131" width="42" height="7" rx="3.5" fill="url(#base)"/>
+  <rect x="141" y="139.5" width="38" height="7" rx="3.5" fill="url(#base)"/>
+  <path d="M146 148h28l-5 7h-18Z" fill="#3a4260"/>
+  <!-- question marks -->
+  <g font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" text-anchor="middle">
+    <text x="58" y="76" font-size="54" fill="url(#qv)" transform="rotate(-14 58 60)" filter="url(#glow)">?</text>
+    <text x="266" y="104" font-size="46" fill="url(#qc)" transform="rotate(12 266 90)" filter="url(#glow)">?</text>
+    <text x="236" y="142" font-size="20" fill="#FFB547" transform="rotate(-8 236 135)" opacity=".9">?</text>
+    <text x="92" y="140" font-size="18" fill="#22C98A" transform="rotate(10 92 133)" opacity=".85">?</text>
+  </g>
+  <!-- answer chips -->
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="11" text-anchor="middle">
+    <rect x="46" y="166" width="52" height="22" rx="8" fill="#171D2E" stroke="#252D44"/>
+    <text x="72" y="181" fill="#969EB3">A</text>
+    <rect x="106" y="166" width="52" height="22" rx="8" fill="#22C98A" fill-opacity=".22" stroke="#22C98A" stroke-width="1.6" filter="url(#soft)"/>
+    <path d="M125 177l4 4 8-8" fill="none" stroke="#22C98A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="166" y="166" width="52" height="22" rx="8" fill="#171D2E" stroke="#252D44"/>
+    <text x="192" y="181" fill="#969EB3">C</text>
+    <rect x="226" y="166" width="52" height="22" rx="8" fill="#171D2E" stroke="#252D44"/>
+    <text x="252" y="181" fill="#969EB3">D</text>
+  </g>
+</svg>

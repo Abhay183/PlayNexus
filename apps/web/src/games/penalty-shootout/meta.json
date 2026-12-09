@@ -1,0 +1,23 @@
+{
+  "moduleKey": "penalty-shootout",
+  "slug": "penalty-kings",
+  "title": "Penalty Kings",
+  "shortDescription": "Beat the keeper from the spot, then dive to save the CPU's penalties in a tense shootout.",
+  "description": "A head-to-head penalty shootout against the CPU. Take your kick by timing the moving aim marker and the power meter, then swap roles and go in goal to stop the CPU's shot. Five kicks each, then sudden death if it is level. Smarter keepers on higher difficulties read your shots more often, and CPU strikers punish an early dive.",
+  "instructions": "Your kick: tap or press Space once to lock the moving aim marker, then again to set power. Too much power (the red zone) can send the ball over the bar; soft shots give the keeper more time. Shots near the posts are harder to save. Your save: tap where you want to dive, or use the arrow keys, before the ball arrives. Diving too early lets clever strikers switch sides. Score 100 per goal and per save, plus 500 for winning the shootout.",
+  "controls": [
+    { "action": "Lock aim / set power", "keys": "Click / tap or Space / Enter" },
+    { "action": "Dive (keeper)", "keys": "Tap the spot in the goal to dive to" },
+    { "action": "Dive (keyboard)", "keys": "Left / Right (hold Up for high, Down for low), Up = high centre, Down/Space = stay low" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["football", "sports", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#22C98A",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 120,
+  "minSessionSec": 12,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

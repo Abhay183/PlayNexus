@@ -1,0 +1,52 @@
+# Local development stack. Postgres is exposed on 5433 to avoid clashing with
+# any other Postgres already bound to 5432 on the host.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: playnexus
+      POSTGRES_PASSWORD: playnexus_dev_password
+      POSTGRES_DB: playnexus
+    ports:
+      - "5433:5432"
+    volumes:
+      - playnexus_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U playnexus -d playnexus"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://playnexus:playnexus_dev_password@db:5432/playnexus?schema=public
+      DIRECT_URL: postgresql://playnexus:playnexus_dev_password@db:5432/playnexus?schema=public
+      ALLOW_LOCAL_PROD: "true"
+      COOKIE_SECURE: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+
+  web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4000
+        NEXT_PUBLIC_SOCKET_URL: http://localhost:4000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  playnexus_pgdata:

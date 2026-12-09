@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Merge 2048">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121a3c"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="190" y="30" width="300" height="300" rx="22" fill="#151B30" filter="url(#glow)"/>
+  <g fill="#0b0e1a">
+    <rect x="202" y="42" width="62" height="62" rx="10"/><rect x="274" y="42" width="62" height="62" rx="10"/><rect x="346" y="42" width="62" height="62" rx="10"/><rect x="418" y="42" width="62" height="62" rx="10"/>
+    <rect x="202" y="114" width="62" height="62" rx="10"/><rect x="274" y="114" width="62" height="62" rx="10"/><rect x="346" y="114" width="62" height="62" rx="10"/><rect x="418" y="114" width="62" height="62" rx="10"/>
+    <rect x="202" y="186" width="62" height="62" rx="10"/><rect x="274" y="186" width="62" height="62" rx="10"/><rect x="346" y="186" width="62" height="62" rx="10"/><rect x="418" y="186" width="62" height="62" rx="10"/>
+    <rect x="202" y="258" width="62" height="62" rx="10"/><rect x="274" y="258" width="62" height="62" rx="10"/><rect x="346" y="258" width="62" height="62" rx="10"/><rect x="418" y="258" width="62" height="62" rx="10"/>
+  </g>
+  <rect x="202" y="42" width="62" height="62" rx="10" fill="#2B3352"/>
+  <rect x="346" y="42" width="62" height="62" rx="10" fill="#6A4DFF" filter="url(#glow)"/>
+  <rect x="274" y="114" width="62" height="62" rx="10" fill="#C04DFF" filter="url(#glow)"/>
+  <rect x="418" y="114" width="62" height="62" rx="10" fill="#FF4D6D" filter="url(#glow)"/>
+  <rect x="202" y="186" width="62" height="62" rx="10" fill="#FFB547" filter="url(#glow)"/>
+  <rect x="346" y="186" width="134" height="134" rx="14" fill="#00D4FF" filter="url(#glow)"/>
+  <rect x="274" y="258" width="62" height="62" rx="10" fill="#3A3F7A"/>
+  <g fill="#F7F8FC" opacity="0.9"><circle cx="233" cy="73" r="6"/><circle cx="371" cy="73" r="6"/><circle cx="383" cy="73" r="6"/><circle cx="397" cy="73" r="6"/></g>
+  <path d="M380 253 h66 M413 220 v66" stroke="#F7F8FC" stroke-width="14" stroke-linecap="round"/>
+  <path d="M120 180 h40 m-14 -14 l14 14 -14 14" fill="none" stroke="#805CFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <path d="M560 180 h-40 m14 -14 l-14 14 14 14" fill="none" stroke="#805CFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+</svg>

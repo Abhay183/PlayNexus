@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Neon Dash">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090B14"/><stop offset="0.55" stop-color="#1d1145"/><stop offset="1" stop-color="#4b1a5e"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB547"/><stop offset="1" stop-color="#FF4D9A"/></linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00D4FF"/><stop offset="1" stop-color="#805CFF"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="290" fill="url(#bg)"/>
+  <path d="M340 230 A110 110 0 0 1 560 230z" fill="url(#sun)" filter="url(#glow)"/>
+  <g fill="#2c1352"><rect x="340" y="190" width="220" height="3"/><rect x="340" y="202" width="220" height="4"/><rect x="340" y="215" width="220" height="5"/></g>
+  <path d="M0 290 L0 200 L100 150 L200 210 L300 160 L420 220 L520 170 L640 210 L640 290z" fill="#241550"/>
+  <path d="M0 290 L0 240 L120 220 L240 250 L360 225 L480 250 L640 230 L640 290z" fill="#170e33"/>
+  <rect x="0" y="290" width="640" height="70" fill="#0c0820"/>
+  <g stroke="#FF4D9A" stroke-opacity="0.45"><line x1="0" y1="300" x2="640" y2="300"/><line x1="0" y1="318" x2="640" y2="318"/><line x1="0" y1="345" x2="640" y2="345"/><line x1="120" y1="290" x2="-120" y2="360"/><line x1="200" y1="290" x2="120" y2="360"/><line x1="280" y1="290" x2="360" y2="360"/><line x1="360" y1="290" x2="600" y2="360"/><line x1="440" y1="290" x2="840" y2="360"/></g>
+  <line x1="0" y1="290" x2="640" y2="290" stroke="#00D4FF" stroke-width="2.5" filter="url(#glow)"/>
+  <g filter="url(#glow)">
+    <rect x="300" y="248" width="52" height="42" rx="4" fill="#1b1440" stroke="#805CFF" stroke-width="2.5"/>
+    <path d="M440 290 l12 -50 12 50 12 -50 12 50z" fill="#FF4D6D"/>
+    <rect x="540" y="0" width="80" height="240" fill="#FFB547" fill-opacity="0.12"/><rect x="540" y="230" width="80" height="10" fill="#FFB547"/>
+    <g fill="#00D4FF"><circle cx="300" cy="190" r="6"/><circle cx="330" cy="180" r="6"/><circle cx="360" cy="180" r="6"/><circle cx="390" cy="190" r="6"/></g>
+  </g>
+  <g fill="#805CFF"><rect x="150" y="186" width="20" height="50" opacity="0.15"/><rect x="170" y="182" width="20" height="50" opacity="0.3"/></g>
+  <g transform="translate(210 228)" filter="url(#glow)">
+    <rect x="-13" y="-52" width="26" height="42" rx="9" fill="url(#hero)"/>
+    <rect x="-5" y="-46" width="16" height="8" rx="4" fill="#090B14"/>
+    <path d="M-4 -10 L-12 -1 M4 -10 L12 -1" stroke="#F7F8FC" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

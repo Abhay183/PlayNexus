@@ -1,0 +1,24 @@
+{
+  "moduleKey": "mini-golf",
+  "slug": "putt-paradise",
+  "title": "Putt Paradise",
+  "shortDescription": "Nine hand-crafted mini golf holes with bank shots, sand, water, slopes, windmills and sliding gates. Sink it in as few putts as you can.",
+  "description": "A relaxed but tricky top-down mini golf round across nine original holes. Bank off angled walls, steer clear of sand traps and water hazards, read the slopes, and time your putts past spinning windmill bars, sliding gates and one-way bumpers. Every hole has a par; finish the round at or under par to win, and chase the hole-in-one bonus.",
+  "instructions": "Drag back from the ball (anywhere on the course) and release to putt: the further you pull, the harder the putt, and the dotted guide shows the line. Keyboard: Left/Right rotate the aim (Up/Down for fine adjustment), hold Space to charge the power meter and release to putt. Fast balls lip out of the cup, so finish gently. Sand slows the ball, slopes push it along the arrows, and water costs a 1-stroke penalty and replays from your last spot. At par + 4 strokes the ball is picked up. Points per hole: 100 + 40 for each stroke under par (minus 40 for each over, never below 0), plus 200 for a hole-in-one. Finish at or under par (28) to win.",
+  "controls": [
+    { "action": "Aim and putt", "keys": "Drag back from the ball and release (mouse / touch)" },
+    { "action": "Rotate aim", "keys": "Left / Right (Up / Down for fine aim)" },
+    { "action": "Charge and putt", "keys": "Hold Space, release to putt" },
+    { "action": "Skip hole intro", "keys": "Tap / Space" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["sports", "casual", "puzzle"],
+  "difficulty": "NORMAL",
+  "accentColor": "#2BC46A",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 3460,
+  "maxScorePerSecond": 160,
+  "minSessionSec": 20,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

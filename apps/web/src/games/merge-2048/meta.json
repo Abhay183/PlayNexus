@@ -1,0 +1,22 @@
+{
+  "moduleKey": "merge-2048",
+  "slug": "merge-2048",
+  "title": "Merge 2048",
+  "shortDescription": "Slide glowing number tiles, merge matching pairs and chase the 2048 tile on a 4×4 board.",
+  "description": "A polished neon take on the sliding-tile merge puzzle. Every swipe pushes all tiles across the board; two tiles with the same number fuse into one worth double. A new tile appears after every move, so space is precious. Reach 2048 to win the run, then keep merging for an even bigger score until the board locks up.",
+  "instructions": "Slide all tiles up, down, left or right. Matching tiles that collide merge into one with double the value, and the merged value is added to your score. A new 2 or 4 appears after every move. Reaching the 2048 tile counts as a win, and you can keep playing afterwards. The run ends when no move is possible.",
+  "controls": [
+    { "action": "Slide tiles", "keys": "Arrow keys / WASD" },
+    { "action": "Slide tiles (touch)", "keys": "Swipe in any direction on the board" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["puzzle", "brain", "logic"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 300,
+  "minSessionSec": 8,
+  "client": { "touchControls": "none", "hasDifficulty": false, "aspect": 0.857 }
+}

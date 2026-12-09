@@ -1,0 +1,25 @@
+{
+  "moduleKey": "table-tennis",
+  "slug": "spin-rally",
+  "title": "Spin Rally",
+  "shortDescription": "Fast pseudo-3D table tennis against the CPU: shape every shot with topspin, backspin, timing and smashes. First to 11.",
+  "description": "A full game of table tennis viewed from behind your end of the table. Move your paddle into the ball's path and the way you swing does the rest: brush upward for dipping topspin, chop downward for floating backspin, swing sideways to angle the ball, and take it early or late to go cross-court or down the line. Real rules apply: every ball must bounce once on each side, serves alternate every two points, net-cord serves are lets, and the game is first to 11, win by two. The CPU opponent reacts, misreads and picks shots according to the difficulty you choose.",
+  "instructions": "Move the paddle with the mouse, your finger or the arrow keys / WASD. The ball is struck automatically when your paddle meets it after it bounces on your side; a dashed ring shows where the incoming ball is relative to your paddle. Swing up through the ball for topspin, down for backspin, sideways to angle it. Meeting the ball early (on the rise, nearer the table) sends it cross-court; letting it come to you sends it down the line, but extreme timing or scraping very low balls can find the net or go long. On high balls (the paddle glows gold) press Space or flick upward to SMASH. Serve with a tap, click, Space or Enter. Scoring: 100 per point won, plus 20 per hit of your longest rally (up to 30 hits), plus 1000 for winning the game. First to 11, win by 2, capped at 15.",
+  "controls": [
+    { "action": "Move paddle", "keys": "Mouse / touch drag, or Arrow keys / WASD" },
+    { "action": "Topspin / backspin", "keys": "Move the paddle up / down as you meet the ball (Up/W, Down/S)" },
+    { "action": "Angle the shot", "keys": "Move sideways at contact; hit early for cross-court, late for down the line" },
+    { "action": "Smash (high balls)", "keys": "Space, or flick / swipe upward" },
+    { "action": "Serve", "keys": "Tap / click, Space or Enter" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["sports", "arcade", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FF8A2B",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 3100,
+  "maxScorePerSecond": 80,
+  "minSessionSec": 25,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

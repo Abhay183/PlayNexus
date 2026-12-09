@@ -1,0 +1,22 @@
+{
+  "moduleKey": "snake",
+  "slug": "neon-serpent",
+  "title": "Neon Serpent",
+  "shortDescription": "Guide a glowing serpent through the grid, eat energy orbs and grow without biting your own tail.",
+  "description": "A sleek take on the timeless snake formula. Every orb you collect makes the serpent longer and slightly faster. Every fifth orb spawns a golden star worth 50 points, but it fades fast. Plan your turns, use the whole arena and see how long you can survive.",
+  "instructions": "Steer the serpent to eat red orbs (+10). Golden stars (+50) appear after every 5 orbs and vanish after a few seconds. Hitting a wall or your own body ends the run. Speed increases as you grow.",
+  "controls": [
+    { "action": "Steer", "keys": "Arrow keys / WASD" },
+    { "action": "Steer (touch)", "keys": "Tap on the side you want to turn toward, or use the d-pad" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["classic", "arcade", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 40,
+  "minSessionSec": 3,
+  "client": { "touchControls": "dpad", "hasDifficulty": true, "aspect": 1 }
+}

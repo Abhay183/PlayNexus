@@ -1,0 +1,52 @@
+{
+  "moduleKey": "chess",
+  "slug": "nexus-chess",
+  "title": "Nexus Chess",
+  "shortDescription": "Full-rules chess against a thinking CPU or live online. Castle, promote, checkmate – win fast for a bigger score.",
+  "description": "Classic chess with every rule in place: castling, en passant, promotion, check, checkmate, stalemate and automatic draws by insufficient material, the 50-move rule and threefold repetition. Play a crisp original piece set against the Nexus CPU, which searches deeper on higher difficulties – from a relaxed, mistake-prone sparring partner to a sharp one-second calculator. Colours alternate every time you play again.",
+  "instructions": "You play White in your first game, then colours alternate each time you play again (shown at the start and on your player card). Click or tap a piece to see its legal moves, then click a highlighted square – or drag the piece there. Keyboard: move the cursor with the arrow keys, press Enter or Space to pick a piece and again to drop it, Backspace or X to cancel. When a pawn promotes, pick a piece from the pop-up or press Q, R, B or N. There is no undo. Scoring: a win is worth 1000 plus up to 400 for winning in fewer moves, multiplied by difficulty (Easy ×0.75, Medium ×1, Hard ×1.35). A draw scores 300. A loss scores 10 per point of material you captured, up to 150. Online: open the Multiplayer lobby to play a real opponent – colours alternate on every rematch and each move has a 2-minute clock.",
+  "controls": [
+    {
+      "action": "Select / move a piece",
+      "keys": "Click / tap, or drag and drop"
+    },
+    {
+      "action": "Move cursor",
+      "keys": "Arrow keys / WASD"
+    },
+    {
+      "action": "Pick up / drop",
+      "keys": "Enter / Space"
+    },
+    {
+      "action": "Cancel selection",
+      "keys": "Backspace / X"
+    },
+    {
+      "action": "Promotion piece",
+      "keys": "Q / R / B / N, or arrows + Enter"
+    },
+    {
+      "action": "Pause",
+      "keys": "Esc / P"
+    }
+  ],
+  "categories": [
+    "board",
+    "strategy",
+    "classic",
+    "multiplayer"
+  ],
+  "difficulty": "NORMAL",
+  "accentColor": "#7C6CFF",
+  "multiplayer": true,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 1890,
+  "maxScorePerSecond": 370,
+  "minSessionSec": 5,
+  "client": {
+    "touchControls": "none",
+    "hasDifficulty": true,
+    "aspect": 1.25
+  }
+}

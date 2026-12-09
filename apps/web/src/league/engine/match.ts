@@ -1,0 +1,855 @@
+/**
+ * NPL match state machine (MIRRORED – see types.ts).
+ *
+ *   createMatch(config) → [TOSS] → [DECIDE] → [XI] → PLAY (per over: BOWLER, then BAT/BOWL per ball) → DONE
+ *
+ * The state is plain JSON. `applyAction` never mutates its input; it returns a new state plus the
+ * balls bowled as a result (the AI plays every step that doesn't need the user). Every random draw
+ * is keyed by (seed, matchId, innings, deliveryIndex, purpose) so `replayMatch(config, actions)`
+ * reproduces a match exactly.
+ */
+import { commentaryLine } from "./commentary";
+import { conditionEffect, conditionsFor, isConditions } from "./conditions";
+import { aiField, effectiveOut, FIELD_PRESETS, fieldEffect } from "./field";
+import {
+  aiBowlPlan, aiOutcome, deliveryEffect, deliveryOptions, dismissalKind, executeDelivery, INPUT_LINES, PACE_DELIVERIES,
+  regionFor, SPIN_DELIVERIES, userAccuracy, userBatOutcome, type RawOutcome,
+} from "./model";
+import {
+  aiBowlPlanV3, aiOutcomeV3, BOWL_LENGTHS, bowlChoices, deliveryEffectV3, executeDeliveryV3, FIXED_DIRECTION, LEGACY_SHOTS, legacyToPlan, PACE_BANDS,
+  userBatOutcomeV3, validatePlan, VARIATIONS, type RawOutcomeV3,
+} from "./model3";
+import { matchRng, type Rng } from "./rng";
+import { indexRoster, playerOf, subRoster } from "./roster";
+import {
+  adjustedRatings, AI_RATING_DELTA, batScore, bowlScore, DIFFICULTIES, eligibleBowlers, ENGINE_VERSION, SUPPORTED_ENGINE_VERSIONS, isSpin, LEGACY_DIFFICULTIES,
+  MAX_SUPER_OVERS, feasibleXI, phaseOf, pickKeeper, pickLeaders, suggestXI, SUPER_OVER_BATTERS, TIMING_CLAMP_MS, validateLeaders, validateXI, validOvers,
+} from "./rules";
+import type {
+  ActionResult, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldPreset, InningsState, LegacyBowlInput, MatchAction,
+  MatchConfig, MatchResult, MatchState, Player, Ratings, TeamResultLine, TossCall, Wicket,
+} from "./types";
+
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** Player lookup in the match's own roster snapshot. */
+const P = (st: MatchState, id: string): Player => playerOf(st.config.roster, id);
+
+/* ------------------------------ input parsing (strict) ------------------------------ */
+
+const SHOTS = ["defend", "ground", "loft", "drive", "cut", "pull", "sweep"] as const;
+const DIRECTIONS = ["off", "straight", "leg"] as const;
+const ALL_KINDS: readonly DeliveryKind[] = [...PACE_DELIVERIES, ...SPIN_DELIVERIES];
+
+function exactKeys(o: unknown, keys: string[]): o is Record<string, unknown> {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return false;
+  const k = Object.keys(o);
+  return k.length === keys.length && keys.every((x) => k.includes(x));
+}
+
+/** Strictly parses a batting input; returns null if invalid. Timing is rounded and clamped to ±400 ms. */
+export function parseBatInput(x: unknown): BatInput | null {
+  if (!exactKeys(x, ["shot", "direction", "timing"])) return null;
+  const { shot, direction, timing } = x;
+  if (!SHOTS.includes(shot as BatInput["shot"]) || !DIRECTIONS.includes(direction as BatInput["direction"])) return null;
+  if (typeof timing !== "number" || !Number.isFinite(timing)) return null;
+  return { shot: shot as BatInput["shot"], direction: direction as BatInput["direction"], timing: clamp(Math.round(timing), -TIMING_CLAMP_MS, TIMING_CLAMP_MS) };
+}
+
+const okAccuracy = (a: unknown): a is number => typeof a === "number" && Number.isFinite(a) && a >= 0 && a <= 1;
+
+/**
+ * Strictly parses a bowling input; returns null if invalid. Accuracy must be within 0..1.
+ * Two shapes: the v1/v2 `{ delivery, line, accuracy }` and the v3 plan `{ length, line, pace, variation, accuracy }`.
+ */
+export function parseBowlInput(x: unknown): BowlInput | null {
+  if (exactKeys(x, ["length", "line", "pace", "variation", "accuracy"])) {
+    const { length, line, pace, variation, accuracy } = x;
+    if (!BOWL_LENGTHS.includes(length as BowlPlan["length"]) || !INPUT_LINES.includes(line as BowlPlan["line"])) return null;
+    if (!PACE_BANDS.includes(pace as BowlPlan["pace"]) || !VARIATIONS.includes(variation as BowlPlan["variation"]) || !okAccuracy(accuracy)) return null;
+    return { length: length as BowlPlan["length"], line: line as BowlPlan["line"], pace: pace as BowlPlan["pace"], variation: variation as BowlPlan["variation"], accuracy: Math.round(accuracy * 1000) / 1000 };
+  }
+  if (!exactKeys(x, ["delivery", "line", "accuracy"])) return null;
+  const { delivery, line, accuracy } = x;
+  if (!ALL_KINDS.includes(delivery as DeliveryKind) || !INPUT_LINES.includes(line as BowlInput["line"])) return null;
+  if (typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 1) return null;
+  return { delivery: delivery as DeliveryKind, line: line as BowlInput["line"], accuracy: Math.round(accuracy * 1000) / 1000 };
+}
+
+export const isPlan = (i: BowlInput): i is BowlPlan => "length" in i;
+
+/* ------------------------------ helpers ------------------------------ */
+
+const userControls = (st: MatchState) => st.config.userTeam !== null && !st.autoMatch;
+const other = (st: MatchState, team: string) => (team === st.config.home ? st.config.away : st.config.home);
+const current = (st: MatchState) => st.innings[st.innings.length - 1];
+const rngOf = (st: MatchState, innings: number, n: number, purpose: string): Rng => matchRng(st.config.seed, st.config.matchId, innings, n, purpose);
+
+/** Ratings with the difficulty delta applied to the user's opponents. */
+function ratingsFor(st: MatchState, p: Player): Ratings {
+  const u = st.config.userTeam;
+  return adjustedRatings(p, u && p.teamId !== u ? AI_RATING_DELTA[st.config.difficulty] : 0);
+}
+
+export const oversString = (legal: number) => `${Math.floor(legal / 6)}.${legal % 6}`;
+
+/* ------------------------------ create / replay ------------------------------ */
+
+export function validateConfig(c: MatchConfig): string | null {
+  if (!c || typeof c.matchId !== "string" || !c.matchId || typeof c.seed !== "string") return "Invalid match id / seed";
+  if (c.engine !== undefined && !SUPPORTED_ENGINE_VERSIONS.includes(c.engine)) return "Unsupported engine version";
+  const v = c.engine ?? ENGINE_VERSION;
+  if (!validOvers(c.overs, v)) return v >= 3 ? "Overs must be a whole number from 1 to 50" : "Overs must be 2, 5, 10 or 20";
+  if (!(v >= 3 ? DIFFICULTIES : LEGACY_DIFFICULTIES).includes(c.difficulty)) return "Invalid difficulty";
+  if (c.conditions !== undefined && (v < 3 || !isConditions(c.conditions))) return "Invalid conditions";
+  if (c.tie !== undefined && (v < 3 || (c.tie !== "super_over" && c.tie !== "shared"))) return "Invalid tie rule";
+  if (!c.roster || !Array.isArray(c.roster.teams) || !Array.isArray(c.roster.players)) return "Missing roster";
+  const idx = indexRoster(c.roster);
+  if (!idx.team(c.home) || !idx.team(c.away) || c.home === c.away) return "Invalid teams";
+  for (const t of [c.home, c.away]) if (!feasibleXI(idx.squad(t))) return `${idx.team(t)!.name} can't field a legal XI`;
+  if (c.userTeam !== null && c.userTeam !== c.home && c.userTeam !== c.away) return "User team must be home or away";
+  return null;
+}
+
+/** Creates a match and runs it until the first user decision (or to the end for AI vs AI). */
+export function createMatch(config: MatchConfig): MatchState {
+  const err = validateConfig(config);
+  if (err) throw new Error(err);
+  const v = config.engine ?? ENGINE_VERSION;
+  const cfg: MatchConfig = {
+    matchId: config.matchId, seed: config.seed, overs: config.overs, difficulty: config.difficulty, home: config.home, away: config.away, userTeam: config.userTeam,
+    roster: subRoster(config.roster, [config.home, config.away]),
+  };
+  // v3 only (older versions keep their exact config shape): conditions fixed or drawn from the seed, tie rule.
+  if (v >= 3) {
+    cfg.conditions = config.conditions ? { ...config.conditions } : conditionsFor(config.seed, config.matchId);
+    cfg.tie = config.tie ?? "super_over";
+  }
+  const st: MatchState = {
+    v,
+    config: cfg,
+    phase: "TOSS", toss: null, xi: {}, innings: [], pending: null, result: null, actions: [], autoMatch: false,
+  };
+  advance(st, []);
+  return st;
+}
+
+/** Simulates a complete AI-vs-AI match. */
+export function simulateMatch(config: Omit<MatchConfig, "userTeam">): MatchState {
+  return createMatch({ ...config, userTeam: null });
+}
+
+/** Rebuilds a match from its config and action log; throws if any action is rejected. */
+export function replayMatch(config: MatchConfig, actions: MatchAction[]): MatchState {
+  let st = createMatch(config);
+  for (const a of actions) {
+    const r = applyAction(st, a);
+    if (!r.ok) throw new Error(`Replay failed: ${r.error}`);
+    st = r.state;
+  }
+  return st;
+}
+
+/** The state with the secret seed removed (what a server sends to clients). */
+export function redactState(st: MatchState): MatchState {
+  return { ...st, config: { ...st.config, seed: "" } };
+}
+
+/* ------------------------------ actions ------------------------------ */
+
+/** Validates a raw action object (e.g. from an HTTP body). */
+export function parseAction(raw: unknown): MatchAction | null {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw as Record<string, unknown>;
+  switch (a.type) {
+    case "TOSS": return a.call === "heads" || a.call === "tails" ? { type: "TOSS", call: a.call } : null;
+    case "DECIDE": return a.choice === "bat" || a.choice === "bowl" ? { type: "DECIDE", choice: a.choice } : null;
+    case "XI":
+      if (!Array.isArray(a.players) || a.players.length > 11 || !a.players.every((p) => typeof p === "string" && p.length < 64)) return null;
+      if (a.keeper !== undefined && typeof a.keeper !== "string") return null;
+      if ((a.captain !== undefined && (typeof a.captain !== "string" || a.captain.length >= 64)) || (a.viceCaptain !== undefined && (typeof a.viceCaptain !== "string" || a.viceCaptain.length >= 64))) return null;
+      {
+        const xi: MatchAction = { type: "XI", players: [...(a.players as string[])] };
+        if (a.keeper !== undefined) xi.keeper = a.keeper as string;
+        if (a.captain !== undefined) xi.captain = a.captain as string;
+        if (a.viceCaptain !== undefined) xi.viceCaptain = a.viceCaptain as string;
+        return xi;
+      }
+    case "FIELD": return FIELD_PRESETS.includes(a.preset as FieldPreset) ? { type: "FIELD", preset: a.preset as FieldPreset } : null;
+    case "BOWLER": return typeof a.playerId === "string" && a.playerId.length < 64 ? { type: "BOWLER", playerId: a.playerId } : null;
+    case "BAT": { const i = parseBatInput(a.input); return i ? { type: "BAT", input: i } : null; }
+    case "BOWL": { const i = parseBowlInput(a.input); return i ? { type: "BOWL", input: i } : null; }
+    case "SIM_INNINGS": return { type: "SIM_INNINGS" };
+    case "SIM_MATCH": return { type: "SIM_MATCH" };
+    default: return null;
+  }
+}
+
+/** Applies one user action. Never mutates `state`. */
+export function applyAction(state: MatchState, rawAction: MatchAction): ActionResult {
+  if (state.phase === "DONE") return { ok: false, error: "The match is over" };
+  const action = parseAction(rawAction);
+  if (!action) return { ok: false, error: "Invalid action" };
+  if (state.config.userTeam === null) return { ok: false, error: "This is an AI-only match" };
+  const st = clone(state);
+  const events: BallEvent[] = [];
+  const pend = st.pending;
+  const user = st.config.userTeam as string;
+  const need = (kind: string) => (pend?.kind === kind ? null : `Not expecting ${action.type.toLowerCase()} now`);
+
+  switch (action.type) {
+    case "TOSS": {
+      const e = need("TOSS");
+      if (e) return { ok: false, error: e };
+      doToss(st, action.call, user);
+      break;
+    }
+    case "DECIDE": {
+      const e = need("DECIDE");
+      if (e) return { ok: false, error: e };
+      st.toss!.decision = action.choice;
+      st.phase = "XI";
+      break;
+    }
+    case "XI": {
+      const e = need("XI");
+      if (e) return { ok: false, error: e };
+      const bad = validateXI(st.config.roster, user, action.players, action.keeper);
+      if (bad) return { ok: false, error: bad };
+      st.xi[user] = { players: [...action.players], keeper: pickKeeper(st.config.roster, action.players, action.keeper) };
+      if (st.v >= 3) {
+        const lead = validateLeaders(action.players, action.captain, action.viceCaptain);
+        if (lead) return { ok: false, error: lead };
+        const auto = pickLeaders(st.config.roster, action.players);
+        st.xi[user].captain = action.captain ?? auto.captain;
+        st.xi[user].viceCaptain = action.viceCaptain ?? auto.viceCaptain;
+      } else if (action.captain !== undefined || action.viceCaptain !== undefined) return { ok: false, error: "Captains need a newer match engine" };
+      break;
+    }
+    case "FIELD": {
+      if (st.v < 3) return { ok: false, error: "Field settings need a newer match engine" };
+      const inn = st.innings[st.innings.length - 1];
+      if (!inn || st.phase !== "PLAY" || !pend || (pend.kind !== "BOWLER" && pend.kind !== "BOWL") || inn.bowlingTeam !== user) return { ok: false, error: "You can only set the field while your side is bowling" };
+      setField(st, inn, action.preset, "USER");
+      break;
+    }
+    case "BOWLER": {
+      if (pend?.kind !== "BOWLER") return { ok: false, error: "Not expecting a bowler now" };
+      if (!pend.eligible.includes(action.playerId)) return { ok: false, error: "That bowler can't bowl this over" };
+      setBowler(current(st), action.playerId);
+      break;
+    }
+    case "BAT": {
+      if (pend?.kind !== "BAT") return { ok: false, error: "Not expecting a batting input now" };
+      if (st.v < 3 && !LEGACY_SHOTS.includes(action.input.shot)) return { ok: false, error: "That shot needs a newer match engine" };
+      events.push(playBall(st, current(st), "USER_BAT", action.input));
+      break;
+    }
+    case "BOWL": {
+      if (pend?.kind !== "BOWL") return { ok: false, error: "Not expecting a bowling input now" };
+      if (isPlan(action.input)) {
+        if (st.v < 3) return { ok: false, error: "Bowling plans need a newer match engine" };
+        const bad = validatePlan(action.input, P(st, pend.bowler).bowl);
+        if (bad) return { ok: false, error: bad };
+      } else if (!pend.options.includes(action.input.delivery)) return { ok: false, error: "That delivery isn't available to this bowler" };
+      events.push(playBall(st, current(st), "USER_BOWL", action.input));
+      break;
+    }
+    case "SIM_INNINGS": {
+      if (st.phase !== "PLAY" || !pend || !["BOWLER", "BAT", "BOWL"].includes(pend.kind)) return { ok: false, error: "Nothing to simulate yet" };
+      current(st).auto = true;
+      break;
+    }
+    case "SIM_MATCH":
+      st.autoMatch = true;
+      break;
+  }
+  st.actions.push(action);
+  advance(st, events);
+  return { ok: true, state: st, events };
+}
+
+/* ------------------------------ toss & innings setup ------------------------------ */
+
+function doToss(st: MatchState, call: TossCall, caller: string) {
+  const coin: TossCall = rngOf(st, -1, 0, "toss").chance(0.5) ? "heads" : "tails";
+  const winner = coin === call ? caller : other(st, caller);
+  st.toss = { call, coin, winner, decision: "bowl" };
+  if (winner === st.config.userTeam && userControls(st)) {
+    st.phase = "DECIDE";
+    return;
+  }
+  st.toss.decision = aiTossDecision(st, winner);
+  st.phase = "XI";
+}
+
+/** AI usually chases in T20s; a bowling-strong side is a little keener to bowl first. */
+function aiTossDecision(st: MatchState, team: string): "bat" | "bowl" {
+  const xi = suggestXI(st.config.roster, team).players.map((id) => P(st, id));
+  const bat = xi.slice(0, 7).reduce((s, p) => s + batScore(p.r), 0) / 7;
+  const bowlers = xi.filter((p) => p.bowl !== "none").map((p) => bowlScore(p.r)).sort((a, b) => b - a).slice(0, 5);
+  const bowl = bowlers.reduce((s, v) => s + v, 0) / Math.max(1, bowlers.length);
+  const pBowl = clamp(0.62 + (bowl - bat) / 60, 0.35, 0.85);
+  return rngOf(st, -1, 1, "toss-decision").chance(pBowl) ? "bowl" : "bat";
+}
+
+function setBowler(inn: InningsState, id: string) {
+  inn.bowler = id;
+  inn.bouncersThisOver = 0;
+  inn.lastKind = null;
+}
+
+function superOverBatters(st: MatchState, team: string, so: number): string[] {
+  const xi = st.xi[team].players;
+  const dismissed = new Set<string>();
+  const prev = st.innings.find((i) => i.superOver === so - 1 && so > 1 && i.battingTeam === team);
+  if (prev) for (const b of prev.balls) if (b.wicket) dismissed.add(b.wicket.batter);
+  const ranked = [...xi].sort((a, b) => {
+    const ra = P(st, a).r, rb = P(st, b).r;
+    return rb.power * 0.6 + rb.tech * 0.4 - (ra.power * 0.6 + ra.tech * 0.4);
+  });
+  const avail = ranked.filter((id) => !dismissed.has(id));
+  return (avail.length >= SUPER_OVER_BATTERS ? avail : ranked).slice(0, SUPER_OVER_BATTERS);
+}
+
+function startInnings(st: MatchState, battingTeam: string, target: number | null, superOver: number) {
+  const bowlingTeam = other(st, battingTeam);
+  const order = superOver ? superOverBatters(st, battingTeam, superOver) : [...st.xi[battingTeam].players];
+  const barred = [st.xi[bowlingTeam].keeper];
+  if (superOver > 1) {
+    const prev = st.innings.find((i) => i.superOver === superOver - 1 && i.bowlingTeam === bowlingTeam);
+    if (prev) for (const id of Object.keys(prev.bowlerBalls)) barred.push(id);
+  }
+  st.innings.push({
+    index: st.innings.length, superOver, battingTeam, bowlingTeam,
+    maxOvers: superOver ? 1 : st.config.overs,
+    maxWickets: superOver ? 2 : Math.min(10, order.length - 1),
+    target, order, runs: 0, wickets: 0, legal: 0, deliveries: 0,
+    striker: order[0], nonStriker: order[1], next: 2,
+    bowler: null, lastOverBowler: null, bowlerBalls: {}, barredBowlers: barred,
+    freeHit: false, bouncersThisOver: 0, lastKind: null, auto: false, balls: [], done: false,
+  });
+  if (st.v >= 3) {
+    const inn = current(st);
+    inn.fieldLog = [];
+    setField(st, inn, aiFieldFor(st, inn), "AI");
+  }
+}
+
+/* ------------------------------ main loop ------------------------------ */
+
+function advance(st: MatchState, events: BallEvent[]) {
+  const user = st.config.userTeam;
+  for (let guard = 0; guard < 10000; guard++) {
+    st.pending = null;
+    if (st.phase === "DONE") return;
+    if (st.phase === "TOSS") {
+      if (userControls(st)) { st.pending = { kind: "TOSS" }; return; }
+      const caller = user ?? st.config.away;
+      doToss(st, rngOf(st, -1, 2, "toss-call").chance(0.5) ? "heads" : "tails", caller);
+      continue;
+    }
+    if (st.phase === "DECIDE") {
+      if (userControls(st)) { st.pending = { kind: "DECIDE" }; return; }
+      st.toss!.decision = aiTossDecision(st, st.toss!.winner);
+      st.phase = "XI";
+      continue;
+    }
+    if (st.phase === "XI") {
+      for (const team of [st.config.home, st.config.away]) {
+        if (st.xi[team] || (team === user && userControls(st))) continue;
+        st.xi[team] = suggestXI(st.config.roster, team);
+        if (st.v >= 3) Object.assign(st.xi[team], pickLeaders(st.config.roster, st.xi[team].players));
+      }
+      if (user && !st.xi[user]) { st.pending = { kind: "XI" }; return; }
+      const t = st.toss!;
+      startInnings(st, t.decision === "bat" ? t.winner : other(st, t.winner), null, 0);
+      st.phase = "PLAY";
+      continue;
+    }
+    // PLAY
+    const inn = current(st);
+    if (inn.done) {
+      nextInningsOrResult(st);
+      continue;
+    }
+    const ctl = userControls(st) && !inn.auto;
+    const userBatting = ctl && inn.battingTeam === user;
+    const userFielding = ctl && inn.bowlingTeam === user;
+    const over = Math.floor(inn.legal / 6);
+    if (!inn.bowler) {
+      const eligible = eligibleBowlers(st.config.roster, inn, st.xi[inn.bowlingTeam], st.config.overs);
+      if (userFielding) { st.pending = { kind: "BOWLER", innings: inn.index, over, eligible }; return; }
+      setBowler(inn, aiChooseBowler(st, inn, eligible));
+      // v3: the AI captain resets the field at the start of every over it bowls (also for the user's side when simulated).
+      if (st.v >= 3) setField(st, inn, aiFieldFor(st, inn), "AI");
+      continue;
+    }
+    const base = { innings: inn.index, over, ball: (inn.legal % 6) + 1, striker: inn.striker, nonStriker: inn.nonStriker, bowler: inn.bowler, freeHit: inn.freeHit };
+    if (userBatting) { st.pending = { kind: "BAT", ...base, delivery: aiDelivery(st, inn) }; return; }
+    if (userFielding) {
+      const bowl = P(st, inn.bowler).bowl;
+      st.pending = { kind: "BOWL", ...base, options: deliveryOptions(bowl), bouncerUsed: inn.bouncersThisOver > 0 };
+      if (st.v >= 3) Object.assign(st.pending, bowlChoices(bowl));
+      return;
+    }
+    events.push(playBall(st, inn, "AI", null));
+  }
+  throw new Error("Match loop guard tripped");
+}
+
+/* ------------------------------ v3: field + conditions ------------------------------ */
+
+function aiFieldFor(st: MatchState, inn: InningsState): FieldPreset {
+  const over = Math.floor(inn.legal / 6);
+  const bowler = inn.bowler ? P(st, inn.bowler) : null;
+  return aiField({
+    over, overs: inn.maxOvers, superOver: inn.superOver > 0, spin: bowler ? isSpin(bowler) : false, wickets: inn.wickets, runs: inn.runs, legal: inn.legal,
+    target: inn.target, phase: inn.superOver ? "death" : phaseOf(over, inn.maxOvers),
+  });
+}
+
+/** Sets the field (v3) and logs the change; a no-op when the preset is unchanged. */
+function setField(st: MatchState, inn: InningsState, preset: FieldPreset, by: "USER" | "AI") {
+  if (inn.field === preset) return;
+  inn.field = preset;
+  const over = Math.floor(inn.legal / 6);
+  (inn.fieldLog ??= []).push({ n: inn.deliveries, from: inn.legal, preset, out: effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0), by });
+}
+
+/** Conditions of a v3 match (always present from createMatch). */
+const condOf = (st: MatchState) => st.config.conditions ?? conditionsFor(st.config.seed, st.config.matchId);
+
+/** v3: AI batting aggression shift by difficulty when the AI bats against the user (Beginner calmer, Legend bolder). */
+export const AI_AGGRESSION_DELTA: Record<Difficulty, number> = { BEGINNER: -0.08, EASY: -0.04, NORMAL: 0, HARD: 0.03, LEGEND: 0.06 };
+
+function aiChooseBowler(st: MatchState, inn: InningsState, eligible: string[]): string {
+  const over = Math.floor(inn.legal / 6);
+  const phase = inn.superOver ? "death" : phaseOf(over, inn.maxOvers);
+  const rng = rngOf(st, inn.index, over, "bowler");
+  const deathLeft = inn.superOver ? 0 : Math.max(0, inn.maxOvers - over - 1);
+  let best = eligible[0], bestScore = -Infinity;
+  for (const id of eligible) {
+    const p = P(st, id);
+    const r = ratingsFor(st, p);
+    let s = bowlScore(r);
+    const spin = isSpin(p);
+    if (phase === "powerplay") s += spin ? -3 : 4;
+    if (phase === "middle") s += spin ? 6 : 0;
+    if (phase === "death") s += spin ? -5 : p.bowl === "fast" ? 6 : 4;
+    // Keep a strong pacer's last over for the death when possible.
+    const left = Math.ceil(inn.maxOvers / 5) - Math.floor((inn.bowlerBalls[id] ?? 0) / 6);
+    if (phase !== "death" && !spin && left === 1 && deathLeft > 0 && bowlScore(r) > 68) s -= 5;
+    if (st.v >= 3) {
+      // Captain reads the conditions: spin on a dry pitch, seam on a green one / under cloud, avoid spin with dew.
+      const c = condOf(st);
+      if (spin && c.pitch === "dry") s += 4;
+      if (!spin && (c.pitch === "green" || c.weather === "overcast")) s += 3;
+      if (spin && c.weather === "humid" && c.night && inn.index === 1) s -= 3;
+    }
+    s += rng.next() * 4;
+    if (s > bestScore) { bestScore = s; best = id; }
+  }
+  return best;
+}
+
+/** The AI bowler's next delivery (deterministic for this innings + delivery index). */
+function aiDelivery(st: MatchState, inn: InningsState): Delivery {
+  return st.v >= 3 ? aiDeliveryV3(st, inn).d : aiDeliveryLegacy(st, inn);
+}
+
+/** v3: the AI's plan + the ball it produced (same RNG stream, so recomputing gives the same ball). */
+function aiDeliveryV3(st: MatchState, inn: InningsState): { plan: BowlPlan; d: Delivery } {
+  const bowler = P(st, inn.bowler!);
+  const r = ratingsFor(st, bowler);
+  const rng = rngOf(st, inn.index, inn.deliveries, "delivery");
+  const phase = inn.superOver ? "death" : phaseOf(Math.floor(inn.legal / 6), inn.maxOvers);
+  const c = condOf(st);
+  const plan = aiBowlPlanV3(bowler.bowl, r, phase, inn.freeHit, inn.bouncersThisOver, c.pitch, rng);
+  const ce = conditionEffect(c, isSpin(bowler), "good_length", inn.superOver ? 0 : inn.index, inn.legal, inn.maxOvers);
+  return { plan, d: executeDeliveryV3(plan, Math.max(0, Math.min(1, plan.accuracy + ce.accuracy)), bowler.bowl, inn.bouncersThisOver, rng) };
+}
+
+function aiDeliveryLegacy(st: MatchState, inn: InningsState): Delivery {
+  const bowler = P(st, inn.bowler!);
+  const r = ratingsFor(st, bowler);
+  const rng = rngOf(st, inn.index, inn.deliveries, "delivery");
+  const phase = inn.superOver ? "death" : phaseOf(Math.floor(inn.legal / 6), inn.maxOvers);
+  const plan = aiBowlPlan(bowler.bowl, r, phase, inn.lastKind, inn.freeHit, inn.bouncersThisOver, rng);
+  return executeDelivery(plan.delivery, plan.line, plan.accuracy, bowler.bowl, inn.bouncersThisOver, rng);
+}
+
+/** v3 aggression: longer formats have a lower par rate (50 ov ≈ 5.6 rpo) and calmer middle overs. */
+function aggressionV3(inn: InningsState): number {
+  if (inn.superOver) return 0.95;
+  if (inn.maxOvers <= 20) return aggression(inn);
+  const ballsLeft = inn.maxOvers * 6 - inn.legal;
+  const wl = inn.maxWickets - inn.wickets;
+  const phase = phaseOf(Math.floor(inn.legal / 6), inn.maxOvers);
+  const long = clamp((inn.maxOvers - 20) / 30, 0, 1);
+  let a = phase === "powerplay" ? 0.44 - 0.04 * long : phase === "death" ? 0.85 - 0.07 * long : 0.36 - 0.04 * long;
+  const wpo = wl / Math.max(0.5, ballsLeft / 6);
+  const ref = 0.55 - 0.3 * long; // wickets in hand per over left that counts as "normal"
+  a += clamp(0.16 * Math.log2(Math.max(0.01, wpo) / ref), -0.22, 0.22 - 0.1 * long);
+  if (inn.target !== null) {
+    const rrr = ((inn.target - inn.runs) * 6) / Math.max(1, ballsLeft);
+    const par = 8.3 - 2.7 * long;
+    a += clamp((rrr - par) * 0.08, -0.12, 0.5);
+  } else a += 0.04;
+  return clamp(a, 0.05, 1);
+}
+
+/** Batting aggression 0..1 from phase, wickets in hand vs balls left, and the required rate. */
+export function aggression(inn: InningsState): number {
+  if (inn.superOver) return 0.95;
+  const ballsLeft = inn.maxOvers * 6 - inn.legal;
+  const wl = inn.maxWickets - inn.wickets;
+  const phase = phaseOf(Math.floor(inn.legal / 6), inn.maxOvers);
+  let a = phase === "powerplay" ? 0.5 : phase === "death" ? 0.85 : 0.38;
+  const wpo = wl / Math.max(0.5, ballsLeft / 6);
+  a += clamp(0.2 * Math.log2(Math.max(0.01, wpo) / 0.55), -0.3, 0.35);
+  if (inn.target !== null) {
+    const need = inn.target - inn.runs;
+    const rrr = (need * 6) / Math.max(1, ballsLeft);
+    // Par scoring rate rises in shorter formats (20 ov ≈ 8.3 rpo … 2 ov ≈ 12 rpo).
+    const par = 8.3 + 3.7 * clamp((20 - inn.maxOvers) / 18, 0, 1);
+    a += clamp((rrr - par) * 0.07, -0.12, 0.5);
+  } else a += 0.04;
+  return clamp(a, 0.05, 1);
+}
+
+/* ------------------------------ one delivery ------------------------------ */
+
+function pickFielder(st: MatchState, inn: InningsState, rng: Rng, exclude: string[]): string {
+  const xi = st.xi[inn.bowlingTeam];
+  const pool = xi.players.filter((id) => !exclude.includes(id) && id !== xi.keeper);
+  return rng.weighted(pool.map((id) => [id, P(st, id).r.field] as const));
+}
+
+function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatInput | BowlInput | null): BallEvent {
+  const cfg = st.config;
+  const n = inn.deliveries;
+  const bowler = P(st, inn.bowler!);
+  const striker = P(st, inn.striker);
+  const bowlR = ratingsFor(st, bowler);
+  const batR = ratingsFor(st, striker);
+  const spin = isSpin(bowler);
+  const over = Math.floor(inn.legal / 6);
+  const label = `${over}.${(inn.legal % 6) + 1}`;
+  const phase = inn.superOver ? "death" : phaseOf(over, inn.maxOvers);
+  const rO = rngOf(st, inn.index, n, "outcome");
+  const rF = rngOf(st, inn.index, n, "field");
+  const rC = rngOf(st, inn.index, n, "comm");
+  const keeper = st.xi[inn.bowlingTeam].keeper;
+  const fieldAtBall = inn.field;
+
+  let d: Delivery;
+  const freeHit = inn.freeHit;
+  let runs = 0;
+  let extras: BallEvent["extras"] = null;
+  let wicket: Wicket | null = null;
+  let freeHitSaved = false;
+  let region: string | null = null;
+  let tq: number | null = null, contact: number | null = null;
+  let completedOnRunOut = 0;
+  let shotPlayed: BatInput["shot"] | null = null;
+
+  if (st.v >= 3) {
+    const o = outcomeV3(st, inn, mode, input, { bowler, bowlR, batR, spin, phase, keeper, rO, rF, freeHit });
+    ({ d, runs, extras, wicket, freeHitSaved, region, tq, contact } = o);
+    shotPlayed = o.shot;
+  } else if (mode === "USER_BOWL") {
+    const bi = input as LegacyBowlInput;
+    d = executeDelivery(bi.delivery, bi.line, userAccuracy(bi.accuracy, bowlR, cfg.difficulty), bowler.bowl, inn.bouncersThisOver, rngOf(st, inn.index, n, "delivery"));
+  } else d = aiDelivery(st, inn);
+
+  if (st.v >= 3) {
+    // outcome already resolved above
+  } else if (d.extra === "wd") {
+    extras = { kind: "wd", runs: rO.chance(0.06 * (1 - bowlR.control / 100)) ? 5 : 1 };
+  } else {
+    let raw: RawOutcome;
+    let direction: "off" | "straight" | "leg";
+    let lofted = false;
+    if (mode === "USER_BAT") {
+      const bi = input as BatInput;
+      const u = userBatOutcome(d, bi, batR, bowlR, cfg.difficulty, rO, st.v);
+      raw = u; tq = u.tq; contact = u.contact;
+      direction = bi.direction;
+      lofted = bi.shot === "loft";
+    } else {
+      const eff = deliveryEffect(d, bowlR, phase, spin, mode === "USER_BOWL" && inn.lastKind === d.kind);
+      raw = aiOutcome(batR, bowlR, eff, clamp(aggression(inn) + (freeHit || d.extra === "nb" ? 0.35 : 0), 0, 1), rO);
+      direction = rF.weighted<"off" | "straight" | "leg">([["off", d.line === "off" || d.line === "wide-off" ? 5 : 3], ["straight", 2], ["leg", d.line === "leg" || d.line === "middle" ? 5 : 3]]);
+      lofted = raw.runs === 6;
+    }
+    if (raw.out) {
+      let kind = dismissalKind(raw.hint, d, spin, rO);
+      if (kind === "stumped" && d.extra === "nb") kind = "run_out";
+      if ((freeHit || d.extra === "nb") && kind !== "run_out") {
+        freeHitSaved = true;
+      } else if (kind === "run_out") {
+        completedOnRunOut = rO.chance(0.35) ? 1 : 0;
+        runs = completedOnRunOut;
+        const victim = rO.chance(0.7) ? inn.striker : inn.nonStriker;
+        wicket = { kind, batter: victim, bowler: null, fielder: pickFielder(st, inn, rF, []) };
+        if (runs) region = regionFor(1, direction, false, rF);
+      } else {
+        let fielder: string | null = null;
+        if (kind === "caught") {
+          if (raw.hint === "edge" && rF.chance(spin ? 0.45 : 0.6)) fielder = keeper;
+          else if (rF.chance(0.07)) fielder = bowler.id;
+          else fielder = pickFielder(st, inn, rF, [bowler.id]);
+        } else if (kind === "stumped") fielder = keeper;
+        wicket = { kind, batter: inn.striker, bowler: bowler.id, fielder };
+      }
+    } else if (raw.byes) {
+      if (d.extra !== "nb") extras = { kind: raw.byes.kind, runs: raw.byes.runs };
+    } else {
+      runs = raw.runs;
+      if (runs > 0) region = regionFor(runs, direction, lofted, rF);
+    }
+    if (d.extra === "nb") extras = { kind: "nb", runs: 1 };
+  }
+
+  const boundary: 4 | 6 | null = !wicket && (runs === 4 || runs === 6) ? (runs as 4 | 6) : null;
+  const total = runs + (extras ? extras.runs : 0);
+  const legal = !d.extra;
+  const strikerBefore = inn.striker, nonStrikerBefore = inn.nonStriker;
+
+  // Apply.
+  inn.runs += total;
+  inn.deliveries += 1;
+  if (legal) {
+    inn.legal += 1;
+    inn.bowlerBalls[bowler.id] = (inn.bowlerBalls[bowler.id] ?? 0) + 1;
+  }
+  if (d.length === "bouncer") inn.bouncersThisOver += 1;
+  inn.lastKind = d.kind;
+  inn.freeHit = d.extra === "nb" ? true : d.extra === "wd" ? freeHit : false;
+
+  const crossed = extras?.kind === "wd" ? 0 : extras?.kind === "b" || extras?.kind === "lb" ? extras.runs : runs;
+  if (crossed % 2 === 1 && crossed !== 5) [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
+  if (wicket) {
+    inn.wickets += 1;
+    const incoming = inn.wickets < inn.maxWickets && inn.next < inn.order.length ? inn.order[inn.next++] : null;
+    if (wicket.kind === "run_out") {
+      if (inn.striker === wicket.batter) inn.striker = incoming ?? "";
+      else inn.nonStriker = incoming ?? "";
+    } else {
+      // Law 18.11 (2022): the incoming batter takes strike.
+      if (inn.nonStriker === wicket.batter) inn.nonStriker = inn.striker;
+      inn.striker = incoming ?? "";
+    }
+  }
+  const overDone = legal && inn.legal % 6 === 0;
+  const done = inn.wickets >= inn.maxWickets || inn.legal >= inn.maxOvers * 6 || (inn.target !== null && inn.runs >= inn.target);
+  if (overDone) {
+    [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
+    inn.lastOverBowler = bowler.id;
+    inn.bowler = null;
+  }
+  if (done) {
+    inn.done = true;
+    inn.bowler = null;
+  }
+
+  // Milestone (batter reaching 50 / 100 with this ball).
+  let milestone: string | null = null;
+  if (runs > 0) {
+    let before = 0;
+    for (const b of inn.balls) if (b.striker === strikerBefore) before += b.runs;
+    const after = before + runs;
+    if (before < 100 && after >= 100) milestone = `Hundred for ${striker.short}!`;
+    else if (before < 50 && after >= 50) milestone = `Fifty up for ${striker.short}.`;
+  }
+  if (inn.target !== null && inn.runs >= inn.target) milestone = (milestone ? milestone + " " : "") + "That's the winning runs!";
+
+  const fielder = wicket?.fielder ? P(st, wicket.fielder).short : null;
+  const commentary = commentaryLine({
+    bowler: bowler.short, batter: striker.short, delivery: d, runs, extras, boundary,
+    wicket: wicket ? { kind: wicket.kind, batter: P(st, wicket.batter).short, fielder, bowlerCaught: wicket.fielder === bowler.id, keeperCaught: wicket.fielder === keeper } : null,
+    region, freeHit, freeHitSaved, milestone, ...(shotPlayed ? { shot: shotPlayed } : {}),
+  }, rC);
+
+  const ev: BallEvent = {
+    n, over, label, bowler: bowler.id, striker: strikerBefore, nonStriker: nonStrikerBefore, mode, delivery: d, input,
+    timingQuality: tq, contact, runs, extras, total, legal, freeHit, freeHitSaved, boundary, wicket, region, commentary,
+    score: [inn.runs, inn.wickets],
+  };
+  if (st.v >= 3 && fieldAtBall) ev.field = fieldAtBall;
+  inn.balls.push(ev);
+  return ev;
+}
+
+interface BallCtx { bowler: Player; bowlR: Ratings; batR: Ratings; spin: boolean; phase: ReturnType<typeof phaseOf>; keeper: string; rO: Rng; rF: Rng; freeHit: boolean }
+
+/**
+ * v3 outcome of one delivery: plan → ball (conditions alter accuracy), then the AI or user batting model with the
+ * field + condition effects, then dismissal details (caught behind vs in the field, hit wicket, run outs with the
+ * runs completed, stumpings off spin by the keeper). Byes / leg-byes go to extras (never to the bowler's figures).
+ */
+function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: BatInput | BowlInput | null, x: BallCtx) {
+  const n = inn.deliveries;
+  const over = Math.floor(inn.legal / 6);
+  const c = condOf(st);
+  const condIdx = inn.superOver ? 0 : inn.index;
+  let d: Delivery;
+  let plan: BowlPlan;
+  if (mode === "USER_BOWL") {
+    const bi = input as BowlInput;
+    plan = isPlan(bi) ? bi : legacyToPlan(bi, x.bowler.bowl);
+    const ce0 = conditionEffect(c, x.spin, "good_length", condIdx, inn.legal, inn.maxOvers);
+    const acc = Math.max(0, Math.min(1, userAccuracy(plan.accuracy, x.bowlR, st.config.difficulty) + ce0.accuracy));
+    d = executeDeliveryV3(plan, acc, x.bowler.bowl, inn.bouncersThisOver, rngOf(st, inn.index, n, "delivery"));
+  } else ({ plan, d } = aiDeliveryV3(st, inn));
+  const ce = conditionEffect(c, x.spin, d.kind, condIdx, inn.legal, inn.maxOvers);
+  const preset = inn.field ?? "balanced";
+  const fx = fieldEffect(preset, effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0), x.spin);
+
+  let runs = 0;
+  let extras: BallEvent["extras"] = null;
+  let wicket: Wicket | null = null;
+  let freeHitSaved = false;
+  let region: string | null = null;
+  let tq: number | null = null, contact: number | null = null;
+  let shot: BatInput["shot"] | null = null;
+
+  if (d.extra === "wd") {
+    extras = { kind: "wd", runs: x.rO.chance(0.06 * (1 - x.bowlR.control / 100)) ? 5 : 1 };
+    return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot };
+  }
+  let raw: RawOutcomeV3;
+  let direction: "off" | "straight" | "leg";
+  let lofted = false;
+  if (mode === "USER_BAT") {
+    const bi = input as BatInput;
+    const u = userBatOutcomeV3(d, bi, x.batR, x.bowlR, st.config.difficulty, x.spin, fx, ce, x.rO);
+    raw = u; tq = u.tq; contact = u.contact;
+    shot = bi.shot;
+    direction = FIXED_DIRECTION[bi.shot] ?? bi.direction;
+    lofted = bi.shot === "loft" || (bi.shot === "pull" && u.runs === 6);
+  } else {
+    const eff = deliveryEffectV3(d, plan, x.bowlR, x.phase, x.spin, ce);
+    if (mode === "USER_BOWL" && inn.lastKind === d.kind && d.kind !== "good_length" && d.kind !== "stock") eff.dq = Math.max(-1, eff.dq - 0.12);
+    let a = aggressionV3(inn) + (x.freeHit || d.extra === "nb" ? 0.35 : 0);
+    if (st.config.userTeam && inn.battingTeam !== st.config.userTeam) a += AI_AGGRESSION_DELTA[st.config.difficulty];
+    const glove = P(st, x.keeper).r.field;
+    raw = aiOutcomeV3(x.batR, x.bowlR, eff, clamp(a, 0, 1), fx, glove, d, clamp((inn.maxOvers - 20) / 30, 0, 1), x.rO);
+    direction = x.rF.weighted<"off" | "straight" | "leg">([["off", d.line === "off" || d.line === "wide-off" ? 5 : 3], ["straight", 2], ["leg", d.line === "leg" || d.line === "middle" ? 5 : 3]]);
+    lofted = raw.runs === 6;
+  }
+  if (raw.out) {
+    let kind: Wicket["kind"] = raw.hitWicket ? "hit_wicket" : dismissalKind(raw.hint, d, x.spin, x.rO);
+    if (kind === "stumped" && d.extra === "nb") kind = "run_out";
+    if ((x.freeHit || d.extra === "nb") && kind !== "run_out") {
+      freeHitSaved = true;
+    } else if (kind === "run_out") {
+      runs = raw.completed ?? (x.rO.chance(0.35) ? 1 : 0);
+      // Going for a quick run: the striker is usually the one short at the danger end on a single, the non-striker on a second run.
+      const victim = x.rO.chance(runs ? 0.45 : 0.65) ? inn.striker : inn.nonStriker;
+      wicket = { kind, batter: victim, bowler: null, fielder: pickFielder(st, inn, x.rF, []) };
+      if (runs) region = regionFor(1, direction, false, x.rF);
+    } else {
+      let fielder: string | null = null;
+      if (kind === "caught") {
+        // Edges carry to the keeper ("caught behind") more often off pace; the rest go to slip / the field.
+        if (raw.hint === "edge" && x.rF.chance(Math.min(0.85, (x.spin ? 0.45 : 0.6) * fx.edgeCatch))) fielder = x.keeper;
+        else if (x.rF.chance(0.07)) fielder = x.bowler.id;
+        else fielder = pickFielder(st, inn, x.rF, [x.bowler.id]);
+      } else if (kind === "stumped") fielder = x.keeper;
+      wicket = { kind, batter: inn.striker, bowler: x.bowler.id, fielder };
+    }
+  } else if (raw.byes) {
+    if (d.extra !== "nb") extras = { kind: raw.byes.kind, runs: raw.byes.runs };
+  } else {
+    runs = raw.runs;
+    if (runs > 0) region = regionFor(runs, direction, lofted, x.rF);
+  }
+  if (d.extra === "nb") extras = { kind: "nb", runs: 1 };
+  return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot };
+}
+
+/* ------------------------------ innings transitions & result ------------------------------ */
+
+function teamLine(st: MatchState, team: string): TeamResultLine {
+  const inn = st.innings.find((i) => i.superOver === 0 && i.battingTeam === team)!;
+  const allOut = inn.wickets >= inn.maxWickets;
+  let boundaries = 0;
+  for (const b of inn.balls) if (b.boundary) boundaries++;
+  return { runs: inn.runs, wickets: inn.wickets, balls: inn.legal, nrrBalls: allOut ? inn.maxOvers * 6 : inn.legal, allOut, boundaries };
+}
+
+function finish(st: MatchState, winner: string, type: MatchResult["type"], margin: number, ballsLeft: number, superOvers: number) {
+  const loser = other(st, winner);
+  const teamName = (id: string) => indexRoster(st.config.roster).team(id)?.name ?? id;
+  let text: string;
+  if (type === "runs") text = `${teamName(winner)} won by ${margin} run${margin === 1 ? "" : "s"}`;
+  else if (type === "wickets") text = `${teamName(winner)} won by ${margin} wicket${margin === 1 ? "" : "s"} (${ballsLeft} ball${ballsLeft === 1 ? "" : "s"} left)`;
+  else if (type === "super_over") text = `Match tied – ${teamName(winner)} won the Super Over${superOvers > 1 ? ` (after ${superOvers} Super Overs)` : ""}`;
+  else text = `Match tied – ${teamName(winner)} won on boundary count after ${superOvers} tied Super Overs`;
+  st.result = {
+    winner, loser, type, margin, ballsLeft, superOvers, text,
+    teams: { [st.config.home]: teamLine(st, st.config.home), [st.config.away]: teamLine(st, st.config.away) },
+  };
+  st.phase = "DONE";
+  st.pending = null;
+}
+
+/** v3 "shared" tie rule: the match ends tied (no Super Over); both sides get the tie points. */
+function finishTie(st: MatchState) {
+  st.result = {
+    winner: "", loser: "", type: "tie", margin: 0, ballsLeft: 0, superOvers: 0, text: "Match tied – points shared",
+    teams: { [st.config.home]: teamLine(st, st.config.home), [st.config.away]: teamLine(st, st.config.away) },
+  };
+  st.phase = "DONE";
+  st.pending = null;
+}
+
+function nextInningsOrResult(st: MatchState) {
+  const last = current(st);
+  if (last.index === 0) {
+    startInnings(st, last.bowlingTeam, last.runs + 1, 0);
+    return;
+  }
+  if (last.index === 1) {
+    const first = st.innings[0];
+    if (last.runs >= last.target!) finish(st, last.battingTeam, "wickets", last.maxWickets - last.wickets, last.maxOvers * 6 - last.legal, 0);
+    else if (last.runs < first.runs) finish(st, first.battingTeam, "runs", first.runs - last.runs, 0, 0);
+    else if (st.config.tie === "shared") finishTie(st);
+    else startInnings(st, last.battingTeam, null, 1); // tie → Super Over; the side that batted second bats first
+    return;
+  }
+  const so = last.superOver;
+  if (last.target === null) {
+    startInnings(st, last.bowlingTeam, last.runs + 1, so);
+    return;
+  }
+  const first = st.innings.find((i) => i.superOver === so && i.target === null)!;
+  if (last.runs > first.runs) return finish(st, last.battingTeam, "super_over", 0, 0, so);
+  if (first.runs > last.runs) return finish(st, first.battingTeam, "super_over", 0, 0, so);
+  if (so < MAX_SUPER_OVERS) {
+    startInnings(st, last.battingTeam, null, so + 1);
+    return;
+  }
+  // Still tied after the cap: most boundaries (4s + 6s, whole match incl. super overs), then most sixes,
+  // then the side that batted second in the main match.
+  const count = (team: string, six: boolean) => st.innings.filter((i) => i.battingTeam === team).reduce((s, i) => s + i.balls.filter((b) => (six ? b.boundary === 6 : !!b.boundary)).length, 0);
+  const [a, b] = [st.config.home, st.config.away];
+  let winner = st.innings[1].battingTeam;
+  if (count(a, false) !== count(b, false)) winner = count(a, false) > count(b, false) ? a : b;
+  else if (count(a, true) !== count(b, true)) winner = count(a, true) > count(b, true) ? a : b;
+  finish(st, winner, "boundary_count", 0, 0, so);
+}
+
+/* ------------------------------ convenience for UIs ------------------------------ */
+
+/** Number of user-input balls (BAT / BOWL actions) in a match. */
+export function userBallCount(st: MatchState): number {
+  return st.actions.filter((a) => a.type === "BAT" || a.type === "BOWL").length;
+}
+
+/** All balls of the match in order (main innings then super overs). */
+export function allBalls(st: MatchState): BallEvent[] {
+  return st.innings.flatMap((i) => i.balls);
+}

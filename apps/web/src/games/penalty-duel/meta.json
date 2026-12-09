@@ -1,0 +1,32 @@
+{
+  "moduleKey": "penalty-duel",
+  "slug": "penalty-duel",
+  "title": "Penalty Duel",
+  "shortDescription": "A live penalty shootout against a real opponent. Aim, dive, out-guess – five kicks each, then sudden death.",
+  "description": "Take turns as striker and goalkeeper in a live shootout. The striker aims left, centre or right while the keeper picks where to dive – both in secret. Guess right in goal to save it; wrong-foot the keeper to score. Five kicks each, settled early when one side can't catch up, then sudden death.",
+  "instructions": "As the striker, pick the zone you aim for. As the keeper, pick the zone you dive to. Zones are as seen from the penalty spot. Same zone = saved; otherwise it's a goal. Roles swap every kick. Five kicks each, then sudden death in pairs. You have 15 seconds per kick.",
+  "controls": [
+    {
+      "action": "Aim / dive",
+      "keys": "Click / tap a zone, or ← ↓ →"
+    }
+  ],
+  "categories": [
+    "football",
+    "sports",
+    "multiplayer"
+  ],
+  "difficulty": "EASY",
+  "accentColor": "#00D4FF",
+  "client": {
+    "touchControls": "none",
+    "hasDifficulty": false,
+    "aspect": 1.6
+  },
+  "multiplayer": true,
+  "singlePlayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 0,
+  "maxScorePerSecond": 0,
+  "minSessionSec": 5
+}

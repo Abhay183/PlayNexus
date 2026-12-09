@@ -1,0 +1,24 @@
+{
+  "moduleKey": "power-link",
+  "slug": "power-link",
+  "title": "Power Link",
+  "shortDescription": "Rotate glowing circuit tiles until power flows from the core to every bulb. Five fresh neon boards per run.",
+  "description": "A calm but crunchy circuit puzzle. Every board is a freshly generated network of straights, corners and junctions branching out from a central power core, and every tile has been spun out of place. Rotate them back so the current reaches every bulb with no loose ends. Each board is guaranteed to have a solution. Boards grow larger through the run, and on Hard the last two boards wrap around their edges.",
+  "instructions": "Rotate tiles so every pipe connects and power from the violet core reaches every bulb. A board is solved when all tiles are powered and no connector is left open (red sparks mark loose ends). Solve 5 boards to win. Each board scores a base value (Easy 150, Normal 300, Hard 500), a speed bonus that shrinks as the timer runs toward the par time, and an efficiency bonus of half the base if you use no more rotations than par (the fewest rotations needed). Undo reverts your last rotation but does not refund the move. On Hard, the last two boards wrap: a pipe leaving one edge continues on the opposite edge.",
+  "controls": [
+    { "action": "Rotate clockwise", "keys": "Click / tap a tile, or Space / Enter on the cursor" },
+    { "action": "Rotate counter-clockwise", "keys": "Right-click, long-press, or Shift + Space" },
+    { "action": "Move cursor", "keys": "Arrow keys / WASD" },
+    { "action": "Undo last rotation", "keys": "Z" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["logic", "puzzle", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 6250,
+  "maxScorePerSecond": 250,
+  "minSessionSec": 15,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

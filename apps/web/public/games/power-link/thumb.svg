@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Power Link">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.55" r="0.8"><stop offset="0" stop-color="#14204a"/><stop offset="0.6" stop-color="#0b1022"/><stop offset="1" stop-color="#06080f"/></radialGradient>
+    <radialGradient id="bloom"><stop offset="0" stop-color="#ffd678" stop-opacity="0.75"/><stop offset="0.5" stop-color="#FFB547" stop-opacity="0.25"/><stop offset="1" stop-color="#FFB547" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bulb" cx="0.38" cy="0.35" r="0.7"><stop offset="0" stop-color="#fff"/><stop offset="0.45" stop-color="#ffe3a3"/><stop offset="1" stop-color="#FFB547"/></radialGradient>
+    <radialGradient id="coreGlow"><stop offset="0" stop-color="#805CFF" stop-opacity="0.8"/><stop offset="1" stop-color="#805CFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a68bff"/><stop offset="1" stop-color="#3a1fa8"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="320" height="200" fill="url(#bg)"/>
+  <g stroke="#805CFF" stroke-opacity="0.12" stroke-width="1.5" fill="none" stroke-linecap="round">
+    <path d="M8 30h30l12 12h18M8 170h40l10-10h22M312 24h-34l-10 10h-20M312 176h-26l-12-12h-18"/>
+  </g>
+  <!-- board: 5 x 3 tiles of 44px, origin (50,34) -->
+  <rect x="44" y="28" width="232" height="144" rx="12" fill="#0b1020" stroke="#805CFF" stroke-opacity="0.4"/>
+  <g fill="#141a2c" stroke="#252D44">
+    <rect x="52" y="36" width="40" height="40" rx="6"/><rect x="96" y="36" width="40" height="40" rx="6"/><rect x="140" y="36" width="40" height="40" rx="6"/><rect x="184" y="36" width="40" height="40" rx="6"/><rect x="228" y="36" width="40" height="40" rx="6"/>
+    <rect x="52" y="80" width="40" height="40" rx="6"/><rect x="96" y="80" width="40" height="40" rx="6"/><rect x="140" y="80" width="40" height="40" rx="6"/><rect x="184" y="80" width="40" height="40" rx="6"/><rect x="228" y="80" width="40" height="40" rx="6"/>
+    <rect x="52" y="124" width="40" height="40" rx="6"/><rect x="96" y="124" width="40" height="40" rx="6"/><rect x="140" y="124" width="40" height="40" rx="6"/><rect x="184" y="124" width="40" height="40" rx="6"/><rect x="228" y="124" width="40" height="40" rx="6"/>
+  </g>
+  <!-- unpowered branch (right column, bottom) -->
+  <g stroke-linecap="round" fill="none">
+    <path d="M248 144V124M72 144V124M72 144H92" stroke="#232b45" stroke-width="7"/>
+    <path d="M248 144V124M72 144V124M72 144H92" stroke="#3d4870" stroke-width="3"/>
+  </g>
+  <!-- powered network -->
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path id="net" d="M160 100H72M116 100V56H72M160 100V56H248M204 56V100H248M160 100V144H116M160 144H226" stroke="#00D4FF" stroke-opacity="0.25" stroke-width="15"/>
+    <path d="M160 100H72M116 100V56H72M160 100V56H248M204 56V100H248M160 100V144H116M160 144H226" stroke="#00D4FF" stroke-opacity="0.75" stroke-width="8" filter="url(#glow)"/>
+    <path d="M160 100H72M116 100V56H72M160 100V56H248M204 56V100H248M160 100V144H116M160 144H226" stroke="#e4fcff" stroke-width="3"/>
+  </g>
+  <!-- energy particles -->
+  <g fill="#ffffff" filter="url(#glow)">
+    <circle cx="138" cy="100" r="2.4"/><circle cx="160" cy="76" r="2.4"/><circle cx="226" cy="56" r="2.4"/><circle cx="94" cy="56" r="2.4"/><circle cx="190" cy="144" r="2.4"/><circle cx="226" cy="100" r="2.4"/>
+  </g>
+  <!-- lit bulbs -->
+  <g>
+    <circle cx="72" cy="100" r="22" fill="url(#bloom)"/><circle cx="72" cy="56" r="22" fill="url(#bloom)"/><circle cx="248" cy="56" r="22" fill="url(#bloom)"/><circle cx="248" cy="100" r="22" fill="url(#bloom)"/><circle cx="116" cy="144" r="22" fill="url(#bloom)"/>
+    <g fill="url(#bulb)" stroke="#fff4d6" stroke-width="1.5">
+      <circle cx="72" cy="100" r="8"/><circle cx="72" cy="56" r="8"/><circle cx="248" cy="56" r="8"/><circle cx="248" cy="100" r="8"/><circle cx="116" cy="144" r="8"/>
+    </g>
+  </g>
+  <!-- unlit bulb -->
+  <circle cx="248" cy="144" r="8" fill="#151b2e" stroke="#4a5578" stroke-width="1.5"/>
+  <path d="M244 145q2-4 4 0q2-4 4 0" stroke="#FFB547" stroke-opacity="0.35" stroke-width="1.2" fill="none"/>
+  <!-- core -->
+  <circle cx="160" cy="100" r="28" fill="url(#coreGlow)"/>
+  <polygon points="160,86 172.1,93 172.1,107 160,114 147.9,107 147.9,93" fill="url(#core)" stroke="#cbbcff" stroke-width="1.5"/>
+  <path d="M161.5 91l-6.5 10.5h4.6l-1.8 7.8 7-11h-4.7z" fill="#fff"/>
+  <circle cx="160" cy="100" r="18" fill="none" stroke="#00D4FF" stroke-width="2" stroke-dasharray="80 120" stroke-linecap="round" transform="rotate(-90 160 100)"/>
+  <!-- junction nodes -->
+  <g fill="#e4fcff"><circle cx="116" cy="100" r="3.5"/><circle cx="204" cy="56" r="3.5"/><circle cx="160" cy="56" r="2"/><circle cx="204" cy="100" r="2"/><circle cx="116" cy="56" r="2"/><circle cx="160" cy="144" r="2"/></g>
+</svg>

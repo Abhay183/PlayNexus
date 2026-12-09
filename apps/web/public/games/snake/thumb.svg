@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Neon Serpent">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1330"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#805CFF"/><stop offset="1" stop-color="#00D4FF"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#805CFF" stroke-opacity="0.12"/></pattern>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#grid)"/>
+  <path d="M60 280 H220 V150 H380 V230 H500" fill="none" stroke="url(#body)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <rect x="488" y="216" width="30" height="30" rx="8" fill="#00D4FF" filter="url(#glow)"/>
+  <circle cx="507" cy="225" r="3.5" fill="#090B14"/><circle cx="507" cy="238" r="3.5" fill="#090B14"/>
+  <circle cx="575" cy="231" r="11" fill="#FF4D6D" filter="url(#glow)"/>
+  <path d="M300 70 l7 15 16 2 -12 11 3 16 -14-8 -14 8 3-16 -12-11 16-2z" fill="#FFB547" filter="url(#glow)"/>
+</svg>

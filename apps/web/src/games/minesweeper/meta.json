@@ -1,0 +1,24 @@
+{
+  "moduleKey": "minesweeper",
+  "slug": "mine-sweep",
+  "title": "Mine Sweep",
+  "shortDescription": "Read the numbers, flag the hidden mines and clear the field as fast as you can.",
+  "description": "The classic logic puzzle with a clean neon finish. Each revealed number tells you how many mines touch that square. Your first click is always safe and opens up an area, empty regions flood open automatically, and chording on a number clears its neighbours once you have flagged them all. Easy is 9×9 with 10 mines, Normal is 12×12 with 22, and Hard is 16×16 with 40.",
+  "instructions": "Reveal every square that is not a mine. Numbers show how many of the 8 neighbouring squares hide a mine. Flag squares you think are mines. Clicking a number whose flags already match it reveals its remaining neighbours. Clear the board to win: you score 100 per mine plus a time bonus (20 points per second under par). Hitting a mine ends the run, and you score 1 point per safe square you revealed.",
+  "controls": [
+    { "action": "Reveal square", "keys": "Left click / tap" },
+    { "action": "Place or remove flag", "keys": "Right click / long-press (0.4 s)" },
+    { "action": "Chord (open neighbours)", "keys": "Click or tap a revealed number" },
+    { "action": "Keyboard", "keys": "Arrow keys move the cursor, Space/Enter to reveal, F to flag" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["logic", "puzzle", "classic"],
+  "difficulty": "NORMAL",
+  "accentColor": "#FF4D6D",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 10000,
+  "maxScorePerSecond": 1100,
+  "minSessionSec": 3,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 0.882 }
+}

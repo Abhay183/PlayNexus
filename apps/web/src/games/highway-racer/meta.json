@@ -1,0 +1,22 @@
+{
+  "moduleKey": "highway-racer",
+  "slug": "highway-rush",
+  "title": "Highway Rush",
+  "shortDescription": "Weave a neon sports car through four lanes of traffic as the speed keeps climbing.",
+  "description": "A top-down highway racer at night. Your car accelerates constantly while slower traffic fills the lanes ahead. Slip between cars, brush past them for near-miss bonuses and chain those near misses into streaks for even bigger points. One crash ends the run, so balance risk and reward.",
+  "instructions": "Steer left and right to avoid traffic. You score points for distance travelled, and the speed rises over time. Pass a car very closely for a near-miss bonus of 25 points; chaining near misses within about 2.5 seconds builds a streak (up to x5) that multiplies the bonus. Any collision ends the run.",
+  "controls": [
+    { "action": "Steer", "keys": "Left / Right arrows or A / D" },
+    { "action": "Steer (mouse / touch)", "keys": "Press and drag toward where you want to drive" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["racing", "arcade", "action"],
+  "difficulty": "NORMAL",
+  "accentColor": "#00D4FF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": null,
+  "maxScorePerSecond": 400,
+  "minSessionSec": 3,
+  "client": { "touchControls": "leftright", "hasDifficulty": true, "aspect": 0.625 }
+}

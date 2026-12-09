@@ -1,0 +1,33 @@
+{
+  "moduleKey": "connect-four",
+  "slug": "four-in-a-row",
+  "title": "Four in a Row",
+  "shortDescription": "Drop discs, block your rival and line up four first. A fast, live strategy duel against real players.",
+  "description": "The classic drop-disc strategy duel, played live online. Take turns dropping discs into a seven-column grid; the first player to connect four in a row – across, down or diagonally – wins. Every move is validated on the server, each turn has a 30-second clock, and the first move alternates on every rematch.",
+  "instructions": "Click or tap a column (or press 1–7) to drop your disc into the lowest free slot. Connect four of your discs horizontally, vertically or diagonally to win. Block your opponent's lines before they complete them. If the grid fills with no line it's a draw. You have 30 seconds per move – running out of time forfeits the match.",
+  "controls": [
+    {
+      "action": "Drop a disc",
+      "keys": "Click / tap a column, or 1–7"
+    }
+  ],
+  "categories": [
+    "board",
+    "strategy",
+    "classic",
+    "multiplayer"
+  ],
+  "difficulty": "EASY",
+  "accentColor": "#FFB547",
+  "client": {
+    "touchControls": "none",
+    "hasDifficulty": false,
+    "aspect": 1.1667
+  },
+  "multiplayer": true,
+  "singlePlayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 0,
+  "maxScorePerSecond": 0,
+  "minSessionSec": 5
+}

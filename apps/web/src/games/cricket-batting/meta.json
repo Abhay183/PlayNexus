@@ -1,0 +1,24 @@
+{
+  "moduleKey": "cricket-batting",
+  "slug": "boundary-blitz",
+  "title": "Boundary Blitz",
+  "shortDescription": "Chase down the target in three overs under the floodlights. Time every swing, pick your gaps and clear the rope.",
+  "description": "A floodlit cricket batting chase against a CPU bowler who mixes yorkers, bouncers, swing, slower balls and the occasional wide. You have 18 balls and 3 wickets to reach the target. Time each swing, choose leg side, straight or off side, and decide whether to keep it on the ground or go aerial. Fielders chase, catch and throw in real time, and the field changes every over. Higher difficulties bowl faster with tighter timing, sharper fielding and a bigger target.",
+  "instructions": "Reach the target (Easy 30, Normal 36, Hard 40) within 3 overs (18 balls) before losing 3 wickets. Swing as the ball reaches you: early timing drags the ball to the leg side, late timing pushes it to the off side, and big misses can get you bowled. Pick a direction and choose ground or lofted before the ball arrives. Lofted shots can clear the rope for six but can be caught; ground shots are safer but fielders can cut them off. Wides add 1 run and are re-bowled. Score: 10 points per run, plus a win bonus of 150 + 25 per ball to spare (bonus capped at 550).",
+  "controls": [
+    { "action": "Swing", "keys": "Space / Enter, or click / tap" },
+    { "action": "Aim leg side / straight / off side", "keys": "Left / Right arrows (or A / D)" },
+    { "action": "Lofted / along the ground", "keys": "Up / Down arrows (or W / S)" },
+    { "action": "Aim with mouse or touch", "keys": "Tap left / middle / right for direction; upper half = lofted, lower half = ground" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["cricket", "sports", "casual"],
+  "difficulty": "NORMAL",
+  "accentColor": "#1FD1A5",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 1000,
+  "maxScorePerSecond": 40,
+  "minSessionSec": 10,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

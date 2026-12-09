@@ -1,0 +1,26 @@
+{
+  "moduleKey": "nonogram",
+  "slug": "pixel-logic",
+  "title": "Pixel Logic",
+  "shortDescription": "Paint-by-numbers grid logic: use the row and column clues to fill the right cells and reveal a hidden pixel picture.",
+  "description": "A calm, clever grid-logic puzzle. Each number around the grid tells you the length of a run of filled cells in that row or column, in order, with at least one gap between runs. Work out which cells must be filled and which must stay blank, and a hand-drawn pixel picture slowly appears, then bursts into colour when you finish. Every puzzle can be solved by pure logic, no guessing needed. A run is three pictures: 5×5 on Easy, 10×10 on Normal and 15×15 on Hard.",
+  "instructions": "The clues beside each row and above each column list the runs of filled cells in that line, in order. Fill a cell you are sure about and mark cells you know are blank with ✕. Clues dim when their line is complete. Filling a wrong cell shows it in red and counts as a mistake: on Easy it only costs 50 points, on Normal and Hard you have 3 lives per puzzle and losing them all ends the run. Solve all 3 puzzles to win. Each puzzle scores a base (200 / 500 / 1000) plus a time bonus that shrinks the longer you take, minus 50 per mistake.",
+  "controls": [
+    { "action": "Fill a cell", "keys": "Left click / tap (Fill mode), or Space / Enter" },
+    { "action": "Mark a blank (✕)", "keys": "Right click, or X, or tap in Mark mode" },
+    { "action": "Paint a line", "keys": "Click and drag along a row or column, or hold Space / X while moving" },
+    { "action": "Move cursor", "keys": "Arrow keys" },
+    { "action": "Switch Fill / Mark mode", "keys": "M, or the Fill / Mark buttons" },
+    { "action": "Undo", "keys": "Z / Ctrl+Z / Backspace, or the Undo button" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["logic", "puzzle", "brain"],
+  "difficulty": "NORMAL",
+  "accentColor": "#805CFF",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 7500,
+  "maxScorePerSecond": 280,
+  "minSessionSec": 3,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6 }
+}

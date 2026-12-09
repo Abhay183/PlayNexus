@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Sudoku Zen">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141a3a"/><stop offset="1" stop-color="#090B14"/></linearGradient>
+    <pattern id="cells" x="185" y="45" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#969EB3" stroke-opacity="0.22"/></pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="181" y="41" width="278" height="278" rx="10" fill="#151B30" filter="url(#glow)"/>
+  <rect x="185" y="45" width="270" height="270" fill="url(#cells)"/>
+  <rect x="185" y="105" width="270" height="30" fill="#805CFF" opacity="0.14"/>
+  <rect x="305" y="45" width="30" height="270" fill="#805CFF" opacity="0.14"/>
+  <rect x="305" y="105" width="30" height="30" fill="#805CFF" opacity="0.4"/>
+  <rect x="307" y="107" width="26" height="26" fill="none" stroke="#00D4FF" stroke-width="3" filter="url(#glow)"/>
+  <g fill="none" stroke="#805CFF" stroke-width="3" opacity="0.85">
+    <rect x="185" y="45" width="270" height="270"/><path d="M275 45 V315 M365 45 V315 M185 135 H455 M185 225 H455"/>
+  </g>
+  <g fill="#F7F8FC" opacity="0.85">
+    <circle cx="200" cy="60" r="5"/><circle cx="260" cy="90" r="5"/><circle cx="350" cy="60" r="5"/><circle cx="440" cy="90" r="5"/>
+    <circle cx="230" cy="150" r="5"/><circle cx="410" cy="180" r="5"/><circle cx="290" cy="210" r="5"/><circle cx="380" cy="240" r="5"/>
+    <circle cx="200" cy="270" r="5"/><circle cx="320" cy="300" r="5"/><circle cx="440" cy="270" r="5"/><circle cx="260" cy="300" r="5"/>
+  </g>
+  <g fill="#00D4FF" filter="url(#glow)"><circle cx="320" cy="120" r="7"/><circle cx="230" cy="120" r="5"/><circle cx="320" cy="270" r="5"/></g>
+  <g fill="#FFB547" opacity="0.8"><circle cx="374" cy="114" r="2.5"/><circle cx="386" cy="114" r="2.5"/><circle cx="374" cy="126" r="2.5"/></g>
+  <circle cx="90" cy="290" r="60" fill="#805CFF" opacity="0.12"/><circle cx="560" cy="70" r="50" fill="#00D4FF" opacity="0.1"/>
+</svg>

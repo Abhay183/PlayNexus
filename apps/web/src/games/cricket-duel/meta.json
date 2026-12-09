@@ -1,0 +1,33 @@
+{
+  "moduleKey": "cricket-duel",
+  "slug": "cricket-duel",
+  "title": "Cricket Duel",
+  "shortDescription": "A live two-innings cricket mind game. Pick your shot, read your rival's, take wickets and chase the target.",
+  "description": "Head-to-head cricket played as a battle of wits. Each ball, the batter secretly picks a shot worth 1, 2, 3, 4 or 6 runs while the bowler tries to read it. Read it right and it's a wicket; misread it and the runs count. Two overs and three wickets per innings – then swap and chase the target. Every pick is locked in on the server, so nobody can peek.",
+  "instructions": "When batting, pick a shot (1, 2, 3, 4 or 6). When bowling, pick the shot you think the batter will play – a correct read takes a wicket. Picks are hidden until both players lock in. Each innings lasts 12 balls or 3 wickets. The second innings ends as soon as the target is passed. Equal scores are a tie. You have 20 seconds per ball.",
+  "controls": [
+    {
+      "action": "Pick a shot / read",
+      "keys": "Click / tap, or 1, 2, 3, 4, 6"
+    }
+  ],
+  "categories": [
+    "cricket",
+    "sports",
+    "strategy",
+    "multiplayer"
+  ],
+  "difficulty": "NORMAL",
+  "accentColor": "#22C98A",
+  "client": {
+    "touchControls": "none",
+    "hasDifficulty": false,
+    "aspect": 1.6
+  },
+  "multiplayer": true,
+  "singlePlayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 0,
+  "maxScorePerSecond": 0,
+  "minSessionSec": 5
+}
