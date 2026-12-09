@@ -182,35 +182,38 @@ export class Stadium {
     }
     const night = this.tod === "night";
     // Floodlit night: the bowl itself sits darker than the brightly lit field.
-    const standMat = this.keep(new THREE.MeshStandardMaterial({ map: seatT, color: night ? "#8a90a0" : "#ffffff", roughness: 0.85, side: THREE.DoubleSide }));
-    const roofMat = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#7d8394" : "#d9dde6", roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }));
+    // Night: floodlight spill keeps the tiers readable (seats lit, sky dark) and the LED strip lights the roof underside.
+    const standMat = this.keep(new THREE.MeshStandardMaterial({ map: seatT, color: night ? "#d2d6df" : "#ffffff", roughness: 0.85, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffffff" : "#000000"), emissiveMap: night ? seatT : null, emissiveIntensity: night ? 0.32 : 0 }));
+    const roofMat = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#8d93a4" : "#d9dde6", roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#c9d2ee" : "#000000"), emissiveIntensity: night ? 0.38 : 0 }));
     // Roof fascia with a continuous LED light strip (glows at night) – reads as the stadium rim from every camera.
     const fasciaMat = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#cfd8ff" : "#eef1f6", roughness: 0.4, emissive: new THREE.Color("#fff3d6"), emissiveIntensity: night ? 1.6 : 0.05, side: THREE.DoubleSide }));
     const impT = this.keep(crowdImpostorTexture(cols));
     impT.repeat.set(60, 3);
-    const impMat = this.keep(new THREE.MeshLambertMaterial({ map: impT, side: THREE.DoubleSide }));
-    for (const [start, len] of arcs) {
-      const g = this.keep(new THREE.LatheGeometry(profile, Math.max(8, Math.round(len * 24)), start, len));
+    const impMat = this.keep(new THREE.MeshLambertMaterial({ map: impT, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffffff" : "#000000"), emissiveMap: night ? impT : null, emissiveIntensity: night ? 0.35 : 0 }));
+    // Lower tier stops at the sight-screen ends and the pavilion; the upper tier, roof and LED fascia run all
+    // the way round (no gaps in the silhouette; straight sixes land among supporters, not on a wall).
+    const lowerProf = profile.slice(0, 5);
+    const upperProf = profile.slice(4);
+    const full: [number, number][] = [[0, Math.PI * 2]];
+    const lathe = (prof: THREE.Vector2[], start: number, len: number, mat: THREE.Material, receive = false) => {
+      const g = this.keep(new THREE.LatheGeometry(prof, Math.max(8, Math.round(len * 24)), start, len));
       g.rotateX(Math.PI / 2);
-      const m = this.add(new THREE.Mesh(g, standMat));
+      const m = this.add(new THREE.Mesh(g, mat));
       m.position.set(0, CENTRE_Y, 0);
-      m.receiveShadow = true;
-      const rg = this.keep(new THREE.LatheGeometry(roof, Math.max(8, Math.round(len * 24)), start, len));
-      rg.rotateX(Math.PI / 2);
-      this.add(new THREE.Mesh(rg, roofMat)).position.set(0, CENTRE_Y, 0);
-      const fg = this.keep(new THREE.LatheGeometry([new THREE.Vector2(95.8, 32.9), new THREE.Vector2(95.8, 33.9)], Math.max(8, Math.round(len * 24)), start, len));
-      fg.rotateX(Math.PI / 2);
-      this.add(new THREE.Mesh(fg, fasciaMat)).position.set(0, CENTRE_Y, 0);
-      // Impostor crowd surfaces (low quality): just above the seat slopes.
-      for (const tier of [[[STAND_R + 0.6, 1.6], [89.6, 10.4]], [[93.5, 13.6], [109.5, 26.2]]] as const) {
-        const ig = this.keep(new THREE.LatheGeometry(tier.map(([r, z]) => new THREE.Vector2(r, z + 0.35)), Math.max(8, Math.round(len * 24)), start, len));
-        ig.rotateX(Math.PI / 2);
-        const im = this.add(new THREE.Mesh(ig, impMat));
-        im.position.set(0, CENTRE_Y, 0);
-        this.impostor.push(im);
-      }
+      m.receiveShadow = receive;
+      return m;
+    };
+    for (const [start, len] of arcs) {
+      lathe(lowerProf, start, len, standMat, true);
+      this.impostor.push(lathe([[STAND_R + 0.6, 1.6], [89.6, 10.4]].map(([r, z]) => new THREE.Vector2(r, z + 0.35)), start, len, impMat));
     }
-    this.buildCrowd(arcs, cols);
+    for (const [start, len] of full) {
+      lathe(upperProf, start, len, standMat, true);
+      lathe(roof, start, len, roofMat);
+      lathe([new THREE.Vector2(95.8, 32.9), new THREE.Vector2(95.8, 33.9)], start, len, fasciaMat);
+      this.impostor.push(lathe([[93.5, 13.6], [109.5, 26.2]].map(([r, z]) => new THREE.Vector2(r, z + 0.35)), start, len, impMat));
+    }
+    this.buildCrowd(arcs, full, cols);
   }
 
   /**
@@ -221,18 +224,20 @@ export class Stadium {
     const night = this.tod === "night";
     const fac = this.keep(facadeTexture(night));
     fac.wrapS = THREE.RepeatWrapping;
-    fac.repeat.set(2, 1);
     const wall = this.keep(new THREE.MeshStandardMaterial({ map: fac, color: night ? "#9a968c" : "#ffffff", roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffdf9a" : "#000000"), emissiveMap: night ? fac : null, emissiveIntensity: night ? 0.35 : 0 }));
     const dark = this.keep(new THREE.MeshStandardMaterial({ color: "#59627a", roughness: 0.7, side: THREE.DoubleSide, emissive: new THREE.Color("#2b3550"), emissiveIntensity: night ? 0.8 : 0 }));
     const roofM = this.keep(new THREE.MeshStandardMaterial({ color: "#d9dde6", roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }));
-    // Lower plinth wall, glazed media-centre face, overhanging roof.
-    const plinth = [[STAND_R + 4, 0], [STAND_R + 4, 9.5], [STAND_R + 5, 9.5]].map(([r, z]) => new THREE.Vector2(r, z));
-    const face = [[STAND_R + 5, 9.5], [STAND_R + 8, 27]].map(([r, z]) => new THREE.Vector2(r, z));
-    const back = [[STAND_R + 8, 27], [112, 31.5], [112, 33]].map(([r, z]) => new THREE.Vector2(r, z));
-    const roof = [[STAND_R + 6.5, 28.5], [113, 33.6]].map(([r, z]) => new THREE.Vector2(r, z));
+    // Behind each sight screen: plinth wall, a recessed glazed hospitality band with a slab overhang, and a
+    // deck up to the upper tier (which, with its crowd and roof, continues over the end).
+    fac.wrapT = THREE.RepeatWrapping;
+    fac.repeat.set(14, 0.42);
+    const plinth = [[STAND_R + 4, 0], [STAND_R + 4, 9.2], [STAND_R + 4.6, 9.2]].map(([r, z]) => new THREE.Vector2(r, z));
+    const glass = [[STAND_R + 6, 9.2], [STAND_R + 6, 12.2]].map(([r, z]) => new THREE.Vector2(r, z));
+    const slab = [[STAND_R + 4.2, 12.2], [STAND_R + 4.2, 12.8], [90.6, 12.8]].map(([r, z]) => new THREE.Vector2(r, z));
+    const soffit = [[STAND_R + 4.6, 9.2], [STAND_R + 6, 9.2]].map(([r, z]) => new THREE.Vector2(r, z));
     const gap = 0.24;
     for (const c of [0, Math.PI]) {
-      for (const [prof, mat] of [[plinth, wall], [face, wall], [back, dark], [roof, roofM]] as const) {
+      for (const [prof, mat] of [[plinth, dark], [glass, wall], [slab, roofM], [soffit, dark]] as const) {
         const g = this.keep(new THREE.LatheGeometry(prof, 14, c - gap, gap * 2));
         g.rotateX(Math.PI / 2);
         const m = this.add(new THREE.Mesh(g, mat));
@@ -260,15 +265,16 @@ export class Stadium {
     }
   }
 
-  private buildCrowd(arcs: [number, number][], cols: string[]) {
+  private buildCrowd(arcs: [number, number][], upperArcs: [number, number][], cols: string[]) {
     const rnd = mulberry(1234);
     type Seat = [number, number, number, number]; // x, y, z, phi
     const seats: Seat[] = [];
     const rows: [number, number][] = [];
-    for (let i = 0; i < 17; i++) { const r = STAND_R + 1.2 + i * 0.95; rows.push([r, 1.2 + (r - STAND_R) * (8.8 / 17) + 0.05]); }
+    const lowerRows = 17;
+    for (let i = 0; i < lowerRows; i++) { const r = STAND_R + 1.2 + i * 0.95; rows.push([r, 1.2 + (r - STAND_R) * (8.8 / 17) + 0.05]); }
     for (let i = 0; i < 16; i++) { const r = 94 + i * 0.98; rows.push([r, 13 + (r - 93) * (13 / 17) + 0.05]); }
-    for (const [r, z] of rows) {
-      for (const [a0, len] of arcs) {
+    rows.forEach(([r, z], ri) => {
+      for (const [a0, len] of ri < lowerRows ? arcs : upperArcs) {
         const n = Math.floor((len * r) / 0.62);
         for (let k = 0; k < n; k++) {
           if (rnd() < 0.4) continue;
@@ -277,7 +283,7 @@ export class Stadium {
           seats.push([Math.sin(phi) * r, CENTRE_Y - Math.cos(phi) * r, z, phi]);
         }
       }
-    }
+    });
     // Shuffle so any prefix is a uniform sample (quality tiers just change the instance count).
     for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
     const max = Math.min(seats.length, 14000);
@@ -295,7 +301,8 @@ export class Stadium {
     const palette = [...cols, ...cols, "#d9dce3", "#1f2937", "#2b3445", "#4b5563", "#6b7280", "#334155", "#1e293b"].map((c) => new THREE.Color(c).lerp(grey, 0.38).multiplyScalar(0.78));
     const skins = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#a1665e"].map((c) => new THREE.Color(c));
     const mk = (g: THREE.BufferGeometry, color: (i: number) => THREE.Color) => {
-      const mat = this.keep(new THREE.MeshLambertMaterial({ color: this.tod === "night" ? "#b3b8c4" : "#c9ccd3" }));
+      // Night: a faint emissive lift (spill from the floodlights) so the bowl never goes black.
+      const mat = this.keep(new THREE.MeshLambertMaterial({ color: this.tod === "night" ? "#eef1f6" : "#c9ccd3", emissive: new THREE.Color(this.tod === "night" ? "#3a4256" : "#000000") }));
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.crowdUniforms);
         sh.vertexShader = sh.vertexShader
@@ -375,12 +382,19 @@ export class Stadium {
     const roofMesh = new THREE.Mesh(roofG, roofM);
     roofMesh.rotation.x = Math.PI / 2; roofMesh.scale.set(2.1, 1, 0.95); roofMesh.position.set(0, 0, 16.4);
     grp.add(roofMesh);
-    // Balcony + dugouts either side of the gate.
-    const bal = new THREE.Mesh(this.keep(new THREE.BoxGeometry(28, 2.5, 0.3)), roofM);
-    bal.position.set(0, -6.4, 5.2); grp.add(bal);
+    // Two balconies with railings, a cornice and a set-back attic storey (depth for close-ups) + dugouts.
+    const railM = this.keep(new THREE.MeshStandardMaterial({ color: "#f2efe6", roughness: 0.5 }));
+    const balG = this.keep(new THREE.BoxGeometry(28, 2.5, 0.3));
+    const railG = this.keep(new THREE.BoxGeometry(28, 0.08, 1.0));
+    for (const z of [5.2, 9.8]) {
+      const bal = new THREE.Mesh(balG, roofM); bal.position.set(0, 7.2, z); bal.castShadow = true; grp.add(bal);
+      const rail = new THREE.Mesh(railG, railM); rail.position.set(0, 8.4, z + 0.6); grp.add(rail);
+    }
+    const cornice = new THREE.Mesh(this.keep(new THREE.BoxGeometry(31.4, 13.4, 0.7)), railM); cornice.position.set(0, 0, 14.15); cornice.castShadow = true; grp.add(cornice);
+    const attic = new THREE.Mesh(this.keep(new THREE.BoxGeometry(22, 8, 2.2)), [plain, plain, wallM, plain, plain, plain]); attic.position.set(0, 1.5, 15.6); grp.add(attic);
     const dugG = this.keep(new THREE.BoxGeometry(7, 2.6, 2.4));
     const dugM = this.keep(new THREE.MeshStandardMaterial({ color: "#2b3247", roughness: 0.6 }));
-    for (const s of [-1, 1]) { const d = new THREE.Mesh(dugG, dugM); d.position.set(s * 11, -8.5, 1.2); grp.add(d); }
+    for (const s of [-1, 1]) { const d = new THREE.Mesh(dugG, dugM); d.position.set(s * 11, 8.6, 1.2); grp.add(d); }
     // Lower side wings with their own roofs, a colonnade along the front, a clock turret and a flag.
     const wingG = this.keep(new THREE.BoxGeometry(9, 10, 8));
     const wingRoofG = this.keep(new THREE.BoxGeometry(9.6, 10.6, 0.6));
@@ -389,10 +403,10 @@ export class Stadium {
       const wr = new THREE.Mesh(wingRoofG, roofM); wr.position.set(s * 19.5, 0.5, 8.3); grp.add(wr);
     }
     const colG = this.keep(new THREE.CylinderGeometry(0.28, 0.32, 5, 10)); colG.rotateX(Math.PI / 2);
-    for (let i = 0; i < 9; i++) { const c = new THREE.Mesh(colG, plain); c.position.set(-13 + i * 3.25, -6.6, 2.5); c.castShadow = true; grp.add(c); }
+    for (let i = 0; i < 9; i++) { const c = new THREE.Mesh(colG, plain); c.position.set(-13 + i * 3.25, 7.6, 2.5); c.castShadow = true; grp.add(c); }
     const turret = new THREE.Mesh(this.keep(new THREE.BoxGeometry(3.4, 3.4, 4.5)), plain); turret.position.set(0, 0, 20.2); grp.add(turret);
     const clock = new THREE.Mesh(this.keep(new THREE.CircleGeometry(1.1, 24)), this.keep(new THREE.MeshStandardMaterial({ color: "#f8f5ec", emissive: new THREE.Color(night ? "#fff4d0" : "#000000"), emissiveIntensity: night ? 0.8 : 0 })));
-    clock.rotation.x = Math.PI / 2; clock.position.set(0, -1.75, 20.4); grp.add(clock);
+    clock.rotation.x = -Math.PI / 2; clock.position.set(0, 1.75, 20.4); grp.add(clock);
     const cap = new THREE.Mesh(this.keep(new THREE.ConeGeometry(2.7, 2.6, 4)), roofM); cap.rotation.x = Math.PI / 2; cap.rotation.y = Math.PI / 4; cap.position.set(0, 0, 23.7); grp.add(cap);
     const pole = new THREE.Mesh(this.keep(new THREE.CylinderGeometry(0.06, 0.06, 4, 6)), plain); pole.rotation.x = Math.PI / 2; pole.position.set(0, 0, 26.6); grp.add(pole);
     const flag = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(2, 1.2)), this.keep(new THREE.MeshStandardMaterial({ color: "#805CFF", side: THREE.DoubleSide, emissive: new THREE.Color("#805CFF"), emissiveIntensity: 0.25 })));

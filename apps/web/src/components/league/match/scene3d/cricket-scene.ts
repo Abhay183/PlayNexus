@@ -410,6 +410,7 @@ export class CricketScene {
     this.onRelease = null;
     if (this.trophy) { this.trophy.dispose(); this.trophy = null; }
     this.stadium.dispose();
+    for (const r of this.rigs.values()) r.dispose();
     this.assets.dispose();
     for (const d of this.disposables) d.dispose();
     this.scene.clear();
@@ -588,7 +589,7 @@ export class CricketScene {
   private rigFor(tr: Track): Rig {
     let r = this.rigs.get(tr.id);
     if (!r || r.kind !== tr.kind) {
-      if (r) this.scene.remove(r.root, r.blob);
+      if (r) { this.scene.remove(r.root, r.blob); r.dispose(); }
       r = new Rig(this.assets, tr.kind, tr.side, this.blobMat);
       r.setDetail(this.quality);
       this.rigs.set(tr.id, r);

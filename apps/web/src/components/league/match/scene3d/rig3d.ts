@@ -157,7 +157,18 @@ export class RigAssets {
     return this.mat(`kit-${side}-${part}`, "#888888") as THREE.MeshStandardMaterial;
   }
 
+  /** Bumped whenever kit colours change (low-quality merged rigs re-bake their vertex colours). */
+  kitVersion = 0;
+
+  /** Single vertex-coloured material shared by every merged low-quality rig. */
+  lowMat(): THREE.Material {
+    let m = this.mats.get("low|rig");
+    if (!m) { m = new THREE.MeshLambertMaterial({ vertexColors: true }); this.mats.set("low|rig", m); }
+    return m;
+  }
+
   setKit(side: "batting" | "bowling", k: Kit) {
+    this.kitVersion++;
     const shirt = new THREE.Color(k.primary);
     const sec = new THREE.Color(k.secondary);
     // Trousers: the secondary colour if it reads as a kit colour, otherwise a darker primary.
@@ -183,6 +194,7 @@ interface Arm { shoulder: THREE.Group; elbow: THREE.Group; hand: THREE.Group; si
 const _m = new THREE.Matrix4();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const _white = new THREE.Color(1, 1, 1);
 
 export class Rig {
   root = new THREE.Group();
@@ -276,13 +288,94 @@ export class Rig {
     this.playerId = id;
     const m = this.assets.skin(id || "ump");
     for (const me of this.skinMeshes) me.material = m;
+    if (this.low) this.bakeLow();
   }
 
+  /* ---- low quality: the whole figure as ONE rigidly skinned mesh (one draw call per player) ---- */
+  private low: THREE.SkinnedMesh | null = null;
+  private lowParts: { mesh: THREE.Mesh; start: number; count: number; shade: Float32Array }[] = [];
+  private lowKitV = -1;
+
+  /**
+   * Merges every visible body part into one geometry, each vertex bound (weight 1) to the joint group the
+   * part hangs from. The joint hierarchy, poses and IK are untouched – the skeleton simply reads the
+   * groups' world matrices – so the animation API stays identical.
+   */
+  private buildLow() {
+    this.dropLow();
+    const meshes: THREE.Mesh[] = [];
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh && m.visible && m.parent) meshes.push(m); });
+    const bones: THREE.Object3D[] = [];
+    const geos: THREE.BufferGeometry[] = [];
+    let start = 0;
+    this.lowParts = [];
+    for (const m of meshes) {
+      let bi = bones.indexOf(m.parent!);
+      if (bi < 0) { bi = bones.length; bones.push(m.parent!); }
+      m.updateMatrix();
+      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+      const n = g.getAttribute("position").count;
+      const col = g.getAttribute("color");
+      const shade = new Float32Array(n);
+      for (let i = 0; i < n; i++) shade[i] = col ? col.getX(i) : 1;
+      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { si[i * 4] = bi; sw[i * 4] = 1; }
+      g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
+      g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+      if (!col) g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+      geos.push(g);
+      this.lowParts.push({ mesh: m, start, count: n, shade });
+      start += n;
+      m.visible = false;
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) { for (const p of this.lowParts) p.mesh.visible = true; this.lowParts = []; return; }
+    const sk = new THREE.SkinnedMesh(merged, this.assets.lowMat());
+    // Bones are the rig's own joint groups (any Object3D works for the skeleton: it only reads matrixWorld).
+    const skeleton = new THREE.Skeleton(bones as THREE.Bone[], bones.map(() => new THREE.Matrix4()));
+    sk.bind(skeleton, new THREE.Matrix4());
+    sk.frustumCulled = false;
+    sk.castShadow = false;
+    this.root.add(sk);
+    this.low = sk;
+    this.bakeLow();
+  }
+
+  /** Re-bakes per-vertex colours = part material colour × painted shade (kits, skin tone). */
+  private bakeLow() {
+    const sk = this.low;
+    if (!sk) return;
+    const col = sk.geometry.getAttribute("color") as THREE.BufferAttribute;
+    const arr = col.array as Float32Array;
+    for (const p of this.lowParts) {
+      const c = (p.mesh.material as THREE.MeshLambertMaterial).color ?? _white;
+      for (let i = 0; i < p.count; i++) { const k = (p.start + i) * 3, v = p.shade[i]; arr[k] = c.r * v; arr[k + 1] = c.g * v; arr[k + 2] = c.b * v; }
+    }
+    col.needsUpdate = true;
+    this.lowKitV = this.assets.kitVersion;
+  }
+
+  private dropLow() {
+    if (!this.low) return;
+    this.root.remove(this.low);
+    this.low.geometry.dispose();
+    this.low.skeleton.dispose();
+    this.low = null;
+    for (const p of this.lowParts) p.mesh.visible = true;
+    this.lowParts = [];
+  }
+
+  /** Frees per-rig GPU resources (the shared geometries / materials belong to RigAssets). */
+  dispose() { this.dropLow(); }
+
   setDetail(quality: SceneQuality) {
+    this.dropLow();
     for (const d of this.detail) d.visible = quality !== "low";
     // Shadow maps on high / medium; tiny parts (hands, feet, neck, grille, peaks) skip the shadow pass.
     const small = new Set<THREE.BufferGeometry>([this.assets.geo.hand, this.assets.geo.foot, this.assets.geo.neck, this.assets.geo.grill, this.assets.geo.peak, this.assets.geo.handle, this.assets.geo.glove, this.assets.geo.kglove]);
     this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = quality !== "low" && !small.has(m.geometry); });
+    if (quality === "low") this.buildLow();
   }
 
   /** Hand world position (right hand by default; both = midpoint). */
@@ -293,6 +386,7 @@ export class Rig {
   }
 
   apply(p: Pose, x: number, y: number, yaw: number, mirror: boolean) {
+    if (this.low && this.lowKitV !== this.assets.kitVersion) this.bakeLow();
     const r = this.root;
     r.position.set(x, y, 0);
     r.rotation.set(0, 0, -yaw);

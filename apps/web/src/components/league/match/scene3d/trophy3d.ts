@@ -143,6 +143,7 @@ export class TrophyPresentation {
 
   dispose() {
     for (const l of this.lights) l.dispose();
+    for (const r of this.rigs) r.rig.dispose();
     for (const d of this.disposables) d.dispose();
     this.confetti?.dispose();
     this.group.clear();

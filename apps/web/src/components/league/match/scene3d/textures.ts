@@ -289,19 +289,30 @@ export function blobTexture(): THREE.CanvasTexture {
   return tex(c, false);
 }
 
-/** Pavilion facade: lit windows + a balcony band. */
+/** Pavilion / hospitality facade: framed windows with per-window glow (night) or sky reflections (day), pilasters, floor bands. */
 export function facadeTexture(night: boolean): THREE.CanvasTexture {
   const [c, g] = canvas(512, 256);
   g.fillStyle = "#d9d2c3"; g.fillRect(0, 0, 512, 256);
   const rnd = mulberry(11);
+  const lit = ["#ffe3a0", "#ffd27a", "#fff1c9", "#f2c27a", "#ffe9b8"];
+  const glassDay = ["#7d9cc0", "#5f7c9e", "#8fb0d4", "#4d6a8c", "#6d8fb3"];
   for (let r = 0; r < 5; r++) {
-    g.fillStyle = "#c9c0ae"; g.fillRect(0, 14 + r * 44 + 30, 512, 6); // floor bands
+    g.fillStyle = "#c2b8a4"; g.fillRect(0, 14 + r * 44 + 30, 512, 6); // floor bands
+    g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(0, 14 + r * 44 + 36, 512, 2); // band shadow
     for (let i = 0; i < 22; i++) {
-      g.fillStyle = night ? (rnd() < 0.8 ? "#ffe3a0" : "#363b4c") : (rnd() < 0.5 ? "#7d9cc0" : "#5f7c9e");
-      g.fillRect(10 + i * 22.6, 14 + r * 44, 15, 26);
+      const x = 10 + i * 22.6, y = 14 + r * 44;
+      g.fillStyle = "#8f8673"; g.fillRect(x - 1.5, y - 1.5, 18, 29); // frame
+      if (night) g.fillStyle = rnd() < 0.18 ? "#262b38" : lit[Math.floor(rnd() * lit.length)];
+      else g.fillStyle = glassDay[Math.floor(rnd() * glassDay.length)];
+      g.fillRect(x, y, 15, 26);
+      // Mullion + a soft reflection / blind.
+      g.fillStyle = night ? "rgba(90,60,20,0.35)" : "rgba(255,255,255,0.22)";
+      g.fillRect(x + 7, y, 1.2, 26);
+      if (night && rnd() < 0.35) { g.fillStyle = "rgba(120,80,30,0.35)"; g.fillRect(x, y, 15, 6 + rnd() * 10); }
+      if (!night) { g.fillStyle = "rgba(255,255,255,0.18)"; g.beginPath(); g.moveTo(x, y + 26); g.lineTo(x + 9, y); g.lineTo(x + 13, y); g.lineTo(x + 4, y + 26); g.fill(); }
     }
   }
-  for (let x = 0; x < 512; x += 64) { g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(x, 0, 3, 236); }
+  for (let x = 0; x < 512; x += 64) { g.fillStyle = "rgba(255,255,255,0.3)"; g.fillRect(x, 0, 4, 236); g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(x + 4, 0, 2, 236); }
   g.fillStyle = "#7a2e2e"; g.fillRect(0, 238, 512, 18);
   return tex(c);
 }

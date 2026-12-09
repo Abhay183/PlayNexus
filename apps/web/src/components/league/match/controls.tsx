@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { DELIVERY_LABELS, INPUT_LINES, type DeliveryKind, type Direction, type Hand, type InputLine, type Shot } from "@/league/engine";
-import { DockAction, GroupLabel, Segmented } from "./match-ui";
+import { collapseOnPhone, DockAction, GroupLabel, PickSummary, Segmented } from "./match-ui";
 import { cn } from "@/lib/format";
 
 export const SHOTS: { id: Shot; label: string; hint: string; key: string }[] = [
@@ -56,14 +56,15 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
   const hint = shots.find((s) => s.id === shot)?.hint;
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
-      <div>
+      <PickSummary show={phase !== "ready"}>{longLabel} · {DIR_SHORT[fixedDirection ?? dir]}</PickSummary>
+      <div className={collapseOnPhone(phase !== "ready")}>
         <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"} phoneHidden>Shot</GroupLabel>
         <ShotGrid shot={shot} onShot={onShot} ids={shots} />
         <p id="shot-hint" className="mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted" aria-live="polite" title={`${longLabel}: ${hint}`}>
           <b className="font-semibold text-fg">{longLabel}</b> · {hint}
         </p>
       </div>
-      <div>
+      <div className={collapseOnPhone(phase !== "ready")}>
         <GroupLabel keys="← ↑ →" phoneHidden={!fixedDirection}>{fixedDirection ? `Direction · fixed for this shot` : "Direction"}</GroupLabel>
         <Segmented
           label="Direction" value={fixedDirection ?? dir} onChange={onDir}
@@ -118,12 +119,12 @@ export function BowlControls({ options, delivery, line, hand, bouncerUsed, freeH
     : { warn: false, text: `${DELIVERY_LABELS[delivery]} · ${LINE_LABEL[forcedWide ? "wide-off" : line].toLowerCase()}` };
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
-      <div>
+      <div className={collapseOnPhone(metering || sent)}>
         <GroupLabel keys={`1–${options.length}`}>Delivery</GroupLabel>
         <Segmented label="Delivery" value={delivery} onChange={onDelivery} disabled={metering || sent} cols={options.length > 3 ? "grid-cols-3" : undefined} size="sm"
           options={options.map((k, i) => ({ id: k, label: DELIVERY_LABELS[k], kbd: String(i + 1) }))} />
       </div>
-      <div>
+      <div className={collapseOnPhone(metering || sent)}>
         <GroupLabel keys="← →">Line</GroupLabel>
         <Segmented label="Line" value={forcedWide ? "wide-off" : line} onChange={onLine} disabled={metering || sent}
           options={lineOrder(hand).map((l) => ({ id: l, label: LINE_SHORT[l], disabled: forcedWide && l !== "wide-off" }))} />

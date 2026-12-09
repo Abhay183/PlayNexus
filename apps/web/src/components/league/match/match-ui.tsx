@@ -70,6 +70,17 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
 }
 
 /** Small uppercase group label with an optional key hint on the right. */
+/**
+ * Small screens (phone portrait and phone landscape): while a delivery is live the option groups collapse, so the
+ * one big action (SWING! / the release meter / "Bowling…") never sits on top of them. Desktop keeps everything.
+ */
+export const collapseOnPhone = (on: boolean) => (on ? "max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden" : undefined);
+/** The one-line summary of the locked choices, shown only where the groups collapsed. */
+export function PickSummary({ show, children }: { show: boolean; children: ReactNode }) {
+  if (!show) return null;
+  return <p className="hidden truncate rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-center text-[13px] font-semibold text-fg max-sm:block [@media(orientation:landscape)_and_(max-height:520px)]:block">{children}</p>;
+}
+
 export function GroupLabel({ children, keys, id, phoneHidden }: { children: ReactNode; keys?: string; id?: string; phoneHidden?: boolean }) {
   return (
     <div className={cn("mb-1 flex items-center justify-between gap-2 px-0.5", phoneHidden && "max-sm:sr-only")}>
