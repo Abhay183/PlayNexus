@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import { Gamepad2, Heart, Keyboard, Monitor, Play, Smartphone, Star, Trophy, Users } from "lucide-react";
-import { api, ApiError, tryApi } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { bailOutOfStaticOnOutage, publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { GameCard, GameDetail } from "@/lib/types";
 import { difficultyLabel, formatNumber, siteUrl } from "@/lib/format";
 import { LinkButton } from "@/components/ui/button";
@@ -11,18 +11,22 @@ import { Badge } from "@/components/ui/primitives";
 import { GameThumb } from "@/components/games/game-card";
 import { GameRail } from "@/components/games/game-rail";
 import { FavoriteToggle, ReportGame, ShareButton } from "@/components/games/game-actions";
+import { PersonalBest } from "@/components/games/personal-best";
 import { Reviews } from "@/components/games/reviews";
 import { LeaderboardTable } from "@/components/leaderboard-table";
 
-export const dynamic = "force-dynamic";
+// ISR: rendered on first request per game, then served from cache. The request is anonymous (no cookie), so
+// `viewer` is always null here – the player's own best score is loaded client-side by <PersonalBest />.
+export const revalidate = 120;
+export function generateStaticParams() { return []; }
 
 async function getGame(slug: string): Promise<GameDetail | null> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
-  const cookie = (await cookies()).toString();
   try {
-    return await api<GameDetail>(`/games/${slug}`, { headers: cookie ? { cookie } : undefined });
+    return await api<GameDetail>(`/games/${slug}`, { revalidate: REVALIDATE.catalogue, tags: [TAGS.games] });
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
+    await bailOutOfStaticOnOutage();
     throw e;
   }
 }
@@ -43,7 +47,7 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
   const { slug } = await params;
   const g = await getGame(slug);
   if (!g) notFound();
-  const similar = (await tryApi<GameCard[]>(`/games/${slug}/similar`, 60)) ?? [];
+  const similar = (await publicGet<GameCard[]>(`/games/${slug}/similar`, REVALIDATE.catalogue, [TAGS.games])) ?? [];
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -106,7 +110,7 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
             <FavoriteToggle slug={g.slug} />
             <ShareButton title={g.title} />
           </div>
-          {g.viewer?.personalBest != null && <p className="mt-4 text-sm text-muted">Your best: <b className="text-warning">{formatNumber(g.viewer.personalBest)}</b></p>}
+          <PersonalBest slug={g.slug} />
           <div className="mt-6 flex flex-wrap gap-4 text-sm text-muted">
             <span className="flex items-center gap-1.5"><Monitor size={15} /> Desktop</span>
             {g.supportsTouch && <span className="flex items-center gap-1.5"><Smartphone size={15} /> Mobile & tablet</span>}

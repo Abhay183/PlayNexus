@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { api, ApiError, tryApi } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { GameCard, GameDetail, Leaderboard } from "@/lib/types";
 import { LauncherClient } from "@/components/launcher/launcher-client";
 import { PlaySidebar } from "./sidebar";
@@ -30,8 +31,8 @@ export default async function PlayPage({ params }: PageProps<"/play/[slug]">) {
   // Online-only games have no single-player mode: send players to the lobby.
   if (!g.singlePlayer) redirect(`/multiplayer?game=${g.slug}`);
   const [board, similar] = await Promise.all([
-    tryApi<Leaderboard>(`/leaderboards/games/${g.slug}?period=all&page=1`, 30),
-    tryApi<GameCard[]>(`/games/${g.slug}/similar`, 60),
+    publicGet<Leaderboard>(`/leaderboards/games/${g.slug}?period=all&page=1`, 30, [TAGS.leaderboards]),
+    publicGet<GameCard[]>(`/games/${g.slug}/similar`, REVALIDATE.catalogue, [TAGS.games]),
   ]);
   return (
     <div className="mx-auto max-w-[1920px] px-2 py-2 sm:px-4 sm:py-3">

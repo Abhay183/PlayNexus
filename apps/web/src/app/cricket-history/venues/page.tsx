@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { HistHeading, NotImported, Panel, SectionNav, TableWrap, td, tdR, th, thR } from "@/components/cricket-history/ui";
-import { histGet, type VenuesList } from "@/lib/history-api";
+import { type VenuesList } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
+// ISR: historical data only changes on an admin import; served from cache and refreshed daily.
+export const revalidate = 86400;
 export const metadata: Metadata = { title: "Venues" };
 
 export default async function VenuesPage() {

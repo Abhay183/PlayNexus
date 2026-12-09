@@ -1,0 +1,25 @@
+{
+  "moduleKey": "chroma-clash",
+  "slug": "chroma-clash",
+  "title": "Chroma Clash",
+  "shortDescription": "Shed your hand before three cunning CPUs. Match colours and symbols, unleash wilds and +4s, and call \"Last card!\" before you're caught.",
+  "description": "An original colour-matching card game for 2–4 players: you against one to three CPU opponents. Everyone starts with seven cards. Play a card that matches the current colour, number or symbol, change the colour with wilds, and hit opponents with Skips, Reverses, +2s and Wild +4s. Down to one card? Call \"Last card!\" – forget, and a sharp-eyed CPU will make you draw two. Go out first to score every card still held by your rivals. Each suit has its own colour and shape, so the game is colour-blind friendly. Easy CPUs play loosely and sometimes forget to call; Hard CPUs remember which colours you lack, save their wilds and time their +4s. Every round is dealt from a server seed and re-played on the server to verify your score.",
+  "instructions": "Match the top card of the discard pile by colour, or by number or symbol. Wilds can be played on anything and let you choose the next colour; a Wild +4 can only be played when you hold no card of the current colour. If you can't (or don't want to) play, draw one card – you may play it straight away if it fits, or keep it. Skip makes the next player miss a turn, Reverse changes direction (with two players it works like Skip), +2 and Wild +4 make the next player draw and lose their turn. Optional house rule: Stacking lets you answer a +2/+4 with another to pass the total on. When you play your second-to-last card, press \"Last card!\" (before or right after playing) – if a CPU catches you first, you draw 2. You can catch a CPU that forgets, too. Choose 1–3 CPUs and the stacking rule before your first move. Scoring: if you go out first, you score the cards left in the CPU hands – numbers count their face value, Skip/Reverse/+2 count 20 and wilds 50. If a CPU goes out first, you score 0.",
+  "controls": [
+    { "action": "Play a card", "keys": "Click / tap a card, or ←/→ then Enter" },
+    { "action": "Draw / keep the drawn card", "keys": "D, or tap the draw pile" },
+    { "action": "Call \"Last card!\"", "keys": "L" },
+    { "action": "Catch a CPU that forgot to call", "keys": "C" },
+    { "action": "Pick a wild colour", "keys": "1–4, or arrows + Enter" },
+    { "action": "Pause", "keys": "Esc / P" }
+  ],
+  "categories": ["card", "strategy", "casual", "classic"],
+  "difficulty": "EASY",
+  "accentColor": "#FF5C9A",
+  "multiplayer": false,
+  "scoreOrder": "HIGHER_IS_BETTER",
+  "maxScore": 1240,
+  "maxScorePerSecond": 150,
+  "minSessionSec": 5,
+  "client": { "touchControls": "none", "hasDifficulty": true, "aspect": 1.6, "fluid": true }
+}

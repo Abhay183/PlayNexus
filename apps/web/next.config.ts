@@ -27,7 +27,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/games/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      // Static game artwork in public/games/<module>/… only. Must NOT match the /games and /games/<slug> pages:
+      // a 1-day `public` browser/proxy cache on HTML would serve stale (and, before ISR, per-user) pages.
+      { source: "/games/:module/:file+", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
     ];
   },
 };

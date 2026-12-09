@@ -26,12 +26,18 @@ function messageFrom(body: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function api<T>(path: string, init: RequestInit & { json?: unknown; revalidate?: number } = {}): Promise<T> {
-  const { json, revalidate, headers, ...rest } = init;
+/**
+ * `revalidate`/`tags` (server only) put the response in Next's shared data cache. Only use them for anonymous,
+ * non-personalised reads – never together with a forwarded `cookie` header (see lib/server-api.ts).
+ */
+export async function api<T>(path: string, init: RequestInit & { json?: unknown; revalidate?: number; tags?: string[] } = {}): Promise<T> {
+  const { json, revalidate, tags, headers, ...rest } = init;
   const method = (rest.method ?? (json !== undefined ? "POST" : "GET")).toUpperCase();
   const h = new Headers(headers);
   if (json !== undefined) h.set("Content-Type", "application/json");
   if (method !== "GET" && method !== "HEAD") h.set("x-playnexus-client", "web");
+  // Safety net: a request carrying the visitor's identity (or a mutation) is never put in the shared cache.
+  const cacheable = revalidate !== undefined && (method === "GET" || method === "HEAD") && !h.has("cookie") && !h.has("authorization");
 
   const res = await fetch(`${baseUrl()}/api${path}`, {
     ...rest,
@@ -39,7 +45,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
     headers: h,
     body: json !== undefined ? JSON.stringify(json) : rest.body,
     credentials: "include",
-    ...(isServer ? (revalidate !== undefined ? { next: { revalidate } } : { cache: "no-store" as const }) : {}),
+    ...(isServer ? (cacheable ? { next: { revalidate, ...(tags ? { tags } : {}) } } : { cache: "no-store" as const }) : {}),
   });
   const text = await res.text();
   const body = text ? safeJson(text) : null;
@@ -51,11 +57,4 @@ function safeJson(text: string): unknown {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-/** Server-side helper that turns API failures into null so pages can render an error state. */
-export async function tryApi<T>(path: string, revalidate = 30): Promise<T | null> {
-  try {
-    return await api<T>(path, { revalidate });
-  } catch {
-    return null;
-  }
-}
+// Server components: use publicGet()/histGet() from lib/server-api.ts for cached public reads.

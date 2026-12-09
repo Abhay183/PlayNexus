@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Gamepad2, ShieldCheck, Trophy, Users } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet, TAGS } from "@/lib/server-api";
 import type { GameCard } from "@/lib/types";
 import { Logo } from "@/components/ui/logo";
 import { Mascot } from "@/components/ui/mascot";
@@ -13,7 +13,7 @@ const PERKS = [
 ];
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
-  const list = await tryApi<{ items: GameCard[] }>("/games?pageSize=12&sort=popular", 300);
+  const list = await publicGet<{ items: GameCard[] }>("/games?pageSize=12&sort=popular", 300, [TAGS.games]);
   const art = (list?.items ?? []).filter((g) => g.thumbnailUrl).slice(0, 9);
   return (
     <div className="mx-auto grid min-h-[calc(100dvh-65px)] max-w-[1400px] items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.1fr_minmax(0,460px)] lg:gap-16">

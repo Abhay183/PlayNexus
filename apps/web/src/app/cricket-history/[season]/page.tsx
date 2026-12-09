@@ -5,7 +5,8 @@ import { Crown, Medal } from "lucide-react";
 import { cn } from "@/lib/format";
 import { HistHeading, MatchLink, NotInSource, Panel, PlayerLink, SectionNav, Stat, TableWrap, td, tdR, th, thR, TeamLink } from "@/components/cricket-history/ui";
 import { BatLeaderTable, BowlLeaderTable, FiguresTable, ScoresTable, TotalsTable } from "@/components/cricket-history/leader-tables";
-import { fmtDate, fmtNrr, histGet, histPath, type SeasonDetail } from "@/lib/history-api";
+import { fmtDate, fmtNrr, histPath, type SeasonDetail } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
 export const dynamic = "force-dynamic";
 const TABS = [{ k: "overview", label: "Overview" }, { k: "table", label: "Points table" }, { k: "results", label: "Results" }, { k: "stats", label: "Stats leaders" }] as const;

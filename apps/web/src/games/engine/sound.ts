@@ -320,7 +320,7 @@ export const music = new MusicPlayer();
 export const GAME_THEMES: Record<string, MusicTheme> = {
   snake: "arcade", "brick-breaker": "arcade", "space-shooter": "space", "sky-glide": "chill", "highway-racer": "drive",
   "endless-runner": "drive", "fruit-slash": "sport", "merge-2048": "puzzle", minesweeper: "tense", "memory-match": "puzzle",
-  sudoku: "chill", "penalty-shootout": "sport", "table-tennis": "sport", basketball: "sport", "tic-tac-toe": "puzzle", "cricket-batting": "sport","cricket-bowling": "sport", "mini-golf": "chill", chess: "chill", "pattern-mind": "puzzle", "world-quiz": "chill", "word-forge": "puzzle",nonogram: "chill","code-breaker": "puzzle", "power-link": "chill", "math-sprint": "puzzle", "trivia-quiz": "puzzle",
+  sudoku: "chill", "penalty-shootout": "sport", "table-tennis": "sport", basketball: "sport", "tic-tac-toe": "puzzle", "cricket-batting": "sport","cricket-bowling": "sport", "mini-golf": "chill", chess: "chill", "pattern-mind": "puzzle", "world-quiz": "chill", "word-forge": "puzzle",nonogram: "chill","code-breaker": "puzzle", "power-link": "chill", "math-sprint": "puzzle", "trivia-quiz": "puzzle", "chroma-clash": "chill",
 };
 
 /* ------------------------------------------------------------------ game API */

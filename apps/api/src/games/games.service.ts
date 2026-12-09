@@ -175,7 +175,8 @@ export class GamesService {
     });
     if (!g) throw new NotFoundException("Game not found");
     const [uniquePlayers, best, favorite, myBest, favoritesCount] = await Promise.all([
-      this.prisma.gameSession.findMany({ where: { gameId: g.id, userId: { not: null } }, distinct: ["userId"], select: { userId: true } }).then((r) => r.length),
+      // COUNT(DISTINCT) in the database instead of loading every distinct userId row into memory.
+      this.prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(DISTINCT "userId")::int AS n FROM "GameSession" WHERE "gameId" = ${g.id} AND "userId" IS NOT NULL`.then((r) => r[0]?.n ?? 0),
       this.prisma.gameScore.findFirst({ where: { gameId: g.id }, orderBy: { score: g.scoreOrder === "LOWER_IS_BETTER" ? "asc" : "desc" }, select: { score: true, user: { select: { username: true } } } }),
       userId ? this.prisma.gameFavorite.findUnique({ where: { userId_gameId: { userId, gameId: g.id } } }) : null,
       userId ? this.prisma.gameScore.aggregate({ where: { userId, gameId: g.id }, _max: { score: true } }) : null,

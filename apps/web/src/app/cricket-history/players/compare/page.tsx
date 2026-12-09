@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { HistHeading, Monogram, NotImported, Panel, PlayerLink, SectionNav, TableWrap, td, tdR, th, thR } from "@/components/cricket-history/ui";
 import { ComparePicker } from "@/components/cricket-history/compare-picker";
-import { histGet, type Compare, type Overview, type PlayerCore } from "@/lib/history-api";
+import { type Compare, type Overview, type PlayerCore } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Compare players" };

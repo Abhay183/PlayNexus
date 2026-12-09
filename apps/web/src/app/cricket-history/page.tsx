@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Crown, Trophy } from "lucide-react";
 import { HistHeading, MatchLink, NotImported, Panel, PlayerLink, SectionNav, Stat, TableWrap, td, tdR, th, thR, TeamLink } from "@/components/cricket-history/ui";
 import { PlayerSearch } from "@/components/cricket-history/player-search";
-import { fmtDate, histGet, histPath, type Overview } from "@/lib/history-api";
+import { fmtDate, histPath, type Overview } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
+// ISR: historical data only changes on an admin import; served from cache and refreshed daily.
+export const revalidate = 86400;
 
 export default async function CricketHistoryHub() {
   const o = await histGet<Overview>("/overview");

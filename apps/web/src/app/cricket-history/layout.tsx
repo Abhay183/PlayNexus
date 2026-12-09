@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AttributionFooter } from "@/components/cricket-history/ui";
-import { histGet, type Overview } from "@/lib/history-api";
+import type { Overview } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
 export const metadata: Metadata = {
   title: { default: "IPL history (Cricsheet data)", template: "%s · IPL history · PlayNexus" },

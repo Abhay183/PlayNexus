@@ -35,6 +35,7 @@ export const GAME_LOADERS: Record<string, Loader> = {
   "power-link": () => import("./power-link"),
   "math-sprint": () => import("./math-sprint"),
   "trivia-quiz": () => import("./trivia-quiz"),
+  "chroma-clash": () => import("./chroma-clash"),
 };
 
 import snakeMeta from "./snake/meta.json";
@@ -64,10 +65,11 @@ import cipherCrackMeta from "./code-breaker/meta.json";
 import powerLinkMeta from "./power-link/meta.json";
 import mathSprintMeta from "./math-sprint/meta.json";
 import triviaQuizMeta from "./trivia-quiz/meta.json";
+import chromaClashMeta from "./chroma-clash/meta.json";
 
 const metas = [
   snakeMeta, brickMeta, shooterMeta, glideMeta, racerMeta, runnerMeta, fruitMeta,
-  mergeMeta, minesMeta, memoryMeta, sudokuMeta, penaltyMeta, basketMeta, tttMeta, boundaryBlitzMeta, wicketHunterMeta, tableTennisMeta, miniGolfMeta, chessMeta, patternMindMeta, worldQuizMeta, wordForgeMeta, nonogramMeta, cipherCrackMeta, powerLinkMeta, mathSprintMeta, triviaQuizMeta,
+  mergeMeta, minesMeta, memoryMeta, sudokuMeta, penaltyMeta, basketMeta, tttMeta, boundaryBlitzMeta, wicketHunterMeta, tableTennisMeta, miniGolfMeta, chessMeta, patternMindMeta, worldQuizMeta, wordForgeMeta, nonogramMeta, cipherCrackMeta, powerLinkMeta, mathSprintMeta, triviaQuizMeta, chromaClashMeta,
 ];
 
 export const GAME_CLIENT_META: Record<string, GameClientMeta> = Object.fromEntries(

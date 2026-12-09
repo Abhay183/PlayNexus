@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Orbit } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { DiscoveryData } from "@/lib/discovery";
 import { activeWorlds } from "@/lib/worlds";
 import { SectionHeader } from "@/components/ui/primitives";
@@ -8,7 +8,7 @@ import { WorldChip } from "./world-portal";
 
 /** Compact "Explore Worlds" strip for the home page. Renders nothing if the catalogue can't be loaded. */
 export async function HomeWorlds() {
-  const data = await tryApi<DiscoveryData>("/games/discovery", 60);
+  const data = await publicGet<DiscoveryData>("/games/discovery", REVALIDATE.catalogue, [TAGS.games]);
   if (!data) return null;
   const worlds = activeWorlds(data.games);
   if (worlds.length < 2) return null;

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { HistHeading, MatchLink, NotImported, Panel, PlayerLink, SectionNav, TableWrap, td, tdR, th, thR, TeamLink } from "@/components/cricket-history/ui";
 import { BatLeaderTable, BowlLeaderTable, FiguresTable, ScoresTable, TotalsTable } from "@/components/cricket-history/leader-tables";
-import { fmtDate, histGet, type Records } from "@/lib/history-api";
+import { fmtDate, type Records } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
+// ISR: historical data only changes on an admin import; served from cache and refreshed daily.
+export const revalidate = 86400;
 export const metadata: Metadata = { title: "Records" };
 
 export default async function RecordsPage() {

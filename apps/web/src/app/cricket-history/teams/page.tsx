@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { HistHeading, Monogram, NotImported, Panel, SectionNav, TableWrap, td, tdR, th, thR, TeamLink } from "@/components/cricket-history/ui";
-import { histGet, type TeamsList } from "@/lib/history-api";
+import { type TeamsList } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
+// ISR: historical data only changes on an admin import; served from cache and refreshed daily.
+export const revalidate = 86400;
 export const metadata: Metadata = { title: "Teams" };
 
 export default async function TeamsPage() {

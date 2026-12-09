@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { CurrentUser, RequireAuth } from "../common/decorators";
+import { PublicCache } from "../common/http-cache";
 import type { AuthUser } from "../common/types";
 import { ListGamesQuery, ReportDto, ReviewDto } from "./games.dto";
 import { GamesService } from "./games.service";
@@ -10,20 +11,22 @@ import { SlugPipe } from "./slug.pipe";
 export class GamesController {
   constructor(private games: GamesService) {}
 
-  @Get("categories")
+  // Public catalogue reads (no per-user data) are CDN-cacheable. games/:slug, recommended and reviews are not:
+  // the first two vary by session, and reviews must show a player's own review right after posting.
+  @Get("categories") @PublicCache(300)
   categories() { return this.games.categories(); }
 
-  @Get("categories/:slug")
+  @Get("categories/:slug") @PublicCache(300)
   category(@Param("slug", SlugPipe) slug: string) { return this.games.category(slug); }
 
-  @Get("games")
+  @Get("games") @PublicCache(60)
   list(@Query() q: ListGamesQuery) { return this.games.list(q); }
 
-  @Get("games/home")
+  @Get("games/home") @PublicCache(30)
   home() { return this.games.home(); }
 
   /** Public aggregate metadata for discovery/worlds (no per-user data; cached 60s). */
-  @Get("games/discovery")
+  @Get("games/discovery") @PublicCache(60)
   discovery() { return this.games.discovery(); }
 
   @Get("games/recommended")
@@ -32,7 +35,7 @@ export class GamesController {
   @Get("games/:slug")
   detail(@Param("slug", SlugPipe) slug: string, @CurrentUser() user?: AuthUser) { return this.games.detail(slug, user?.id); }
 
-  @Get("games/:slug/similar")
+  @Get("games/:slug/similar") @PublicCache(120)
   similar(@Param("slug", SlugPipe) slug: string) { return this.games.similar(slug); }
 
   @Get("games/:slug/reviews")

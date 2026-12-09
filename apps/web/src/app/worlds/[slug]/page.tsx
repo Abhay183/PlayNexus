@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Crown, Gamepad2, Target, Users, Zap } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Challenge } from "@/lib/types";
 import type { DiscoveryData, DiscoveryGame } from "@/lib/discovery";
 import { activeWorlds, getWorld, MIN_WORLD_GAMES, worldGames } from "@/lib/worlds";
@@ -14,7 +14,9 @@ import { WorldArt } from "@/components/worlds/world-art";
 import { PortalTilt } from "@/components/worlds/portal-tilt";
 import { WorldChip } from "@/components/worlds/world-portal";
 
-export const dynamic = "force-dynamic";
+// ISR: worlds are rendered on first request and then served from cache (public data only).
+export const revalidate = 60;
+export function generateStaticParams() { return []; }
 
 // Explicit props type (equivalent to PageProps<"/worlds/[slug]">) so typecheck doesn't depend on generated route types.
 type WorldPageProps = { params: Promise<{ slug: string }> };
@@ -22,7 +24,7 @@ type WorldPageProps = { params: Promise<{ slug: string }> };
 const loadWorld = async (slug: string) => {
   const world = /^[a-z0-9-]{1,40}$/.test(slug) ? getWorld(slug) : null;
   if (!world) return null;
-  const data = await tryApi<DiscoveryData>("/games/discovery", 60);
+  const data = await publicGet<DiscoveryData>("/games/discovery", REVALIDATE.catalogue, [TAGS.games]);
   return { world, data };
 };
 
@@ -45,7 +47,7 @@ export default async function WorldPage({ params }: WorldPageProps) {
   const games = worldGames(world, data.games);
   if (games.length < MIN_WORLD_GAMES) notFound();
 
-  const challenges = (await tryApi<Challenge[]>("/challenges/today", 60)) ?? [];
+  const challenges = (await publicGet<Challenge[]>("/challenges/today", REVALIDATE.live, [TAGS.games])) ?? [];
   const slugs = new Set(games.map((g) => g.slug));
   const worldChallenges = challenges.filter((c) => slugs.has(c.game.slug));
   // Real record to beat: best score on the most-played world game that has one.

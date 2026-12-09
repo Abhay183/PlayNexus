@@ -184,6 +184,11 @@ const REJECT_MESSAGES: Record<string, string> = {
   above_max_score: "This score couldn't be verified, so it wasn't recorded.",
   session_expired: "This session expired before it was submitted.",
   invalid_score: "The score was invalid.",
+  replay_missing: "This round couldn't be verified, so it wasn't recorded.",
+  replay_malformed: "This round couldn't be verified, so it wasn't recorded.",
+  replay_illegal: "This round couldn't be verified, so it wasn't recorded.",
+  replay_incomplete: "This round couldn't be verified, so it wasn't recorded.",
+  replay_mismatch: "This score didn't match the verified replay, so it wasn't recorded.",
 };
 
 export interface RunResult { game: GameResult; server: FinishResult | null; error: string | null; submitting: boolean; elapsed: number; prevBest: number | null }
@@ -241,6 +246,17 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
           <h2 className={cn("mt-1 font-gaming text-4xl font-bold uppercase tracking-wide sm:text-5xl", won === true || newBest ? "text-warning" : won === false ? "text-danger" : "text-fg")}>{title}</h2>
           <p className="mt-4 font-gaming text-7xl font-bold leading-none text-gradient tabular-nums">{formatNumber(shown)}</p>
           <p className="mt-1 text-xs uppercase tracking-widest text-muted">Final score</p>
+
+          {result.game.breakdown && result.game.breakdown.length > 0 && (
+            <dl className="mx-auto mt-4 max-w-sm space-y-1 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-left text-sm">
+              {result.game.breakdown.map((b, i) => (
+                <div key={i} className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 truncate text-muted">{b.label}</dt>
+                  <dd className="shrink-0 font-semibold tabular-nums">{b.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
 
           <div className="mt-6 grid grid-cols-3 gap-2">
             <Stat icon={<Trophy size={14} />} label="Best" value={best !== null ? formatNumber(best) : "—"} tone="text-warning" />

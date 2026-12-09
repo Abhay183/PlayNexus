@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Category } from "@/lib/types";
 import { GameBrowser, PageHeading } from "@/components/games/game-browser";
 
 export const dynamic = "force-dynamic";
 
-const getCategory = (slug: string) => (/^[a-z0-9-]{1,40}$/.test(slug) ? tryApi<Category>(`/categories/${slug}`, 60) : Promise.resolve(null));
+const getCategory = (slug: string) => (/^[a-z0-9-]{1,40}$/.test(slug) ? publicGet<Category>(`/categories/${slug}`, REVALIDATE.categories, [TAGS.categories]) : Promise.resolve(null));
 
 export async function generateMetadata({ params }: PageProps<"/categories/[slug]">): Promise<Metadata> {
   const { slug } = await params;

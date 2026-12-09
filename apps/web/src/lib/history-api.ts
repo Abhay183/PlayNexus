@@ -2,7 +2,6 @@
  * Typed client for the historical IPL data center (apps/api/src/cricket-history, /api/history/*).
  * Data: Cricsheet ball-by-ball (ODC-By 1.0). Read-only and completely separate from PlayNexus gameplay.
  */
-import { api, ApiError } from "./api";
 
 export interface HistSource { name: string; url: string; licence: string; licenceUrl: string; attribution: string; importedAt: string | null; dataVersion: string | null; archiveSha256: string | null }
 interface Wrapped { source: HistSource; imported: boolean }
@@ -109,16 +108,6 @@ export interface AdminImports {
   totals: { matches: number; players: number };
   coverage: { season: number; matches: number; leagueMatches: number; finalInData: boolean }[];
   latestFailures: { importId: string; status: string; items: { file: string; matchId: number | null; issues: string[] }[] } | null;
-}
-
-/** Server-side fetch: data changes only on import, so a short revalidate is fine. 404 → null; other errors throw (error boundary). */
-export async function histGet<T>(path: string): Promise<T | null> {
-  try {
-    return await api<T>(`/history${path}`, { revalidate: 120 });
-  } catch (e) {
-    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
-    throw e;
-  }
 }
 
 export const histPath = {

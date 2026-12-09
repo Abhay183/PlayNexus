@@ -47,3 +47,15 @@ export function useFavoriteSlugs(enabled: boolean) {
     staleTime: 60_000,
   });
 }
+
+/** The signed-in viewer's own data for a game (personal best, favourite). Fetched client-side so the game page itself can be cached for everyone. */
+export function useGameViewer(slug: string) {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: ["game", slug, "viewer", me?.id ?? null],
+    queryFn: () => api<{ viewer: { favorite: boolean; personalBest: number | null } | null }>(`/games/${slug}`),
+    enabled: !!me,
+    select: (g) => g.viewer,
+    staleTime: 30_000,
+  });
+}

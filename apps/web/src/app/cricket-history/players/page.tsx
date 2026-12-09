@@ -4,7 +4,8 @@ import { cn } from "@/lib/format";
 import { Pagination } from "@/components/ui/pagination";
 import { HistHeading, Monogram, NotImported, Panel, PlayerLink, SectionNav, TableWrap, td, tdR, th, thR } from "@/components/cricket-history/ui";
 import { PlayerSearch } from "@/components/cricket-history/player-search";
-import { histGet, type PlayersPage } from "@/lib/history-api";
+import { type PlayersPage } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Players" };

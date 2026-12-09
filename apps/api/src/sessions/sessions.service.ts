@@ -4,7 +4,8 @@ import { utcDay } from "../common/dates";
 import { PrismaService } from "../prisma/prisma.service";
 import { DAILY_GAME_XP_CAP, xpForRun } from "../progression/levels";
 import { ProgressionService } from "../progression/progression.service";
-import { validateScore } from "./score-validation";
+import { replayVerifier, sessionSeed } from "./replays";
+import { validateScore, type ValidationResult } from "./score-validation";
 import type { FinishSessionDto, StartSessionDto } from "./sessions.dto";
 
 @Injectable()
@@ -18,13 +19,14 @@ export class SessionsService {
       this.prisma.gameSession.create({ data: { gameId: game.id, userId: userId ?? null, difficulty: dto.difficulty ?? "NORMAL" }, select: { id: true, startedAt: true } }),
       this.prisma.game.update({ where: { id: game.id }, data: { playCount: { increment: 1 } } }),
     ]);
-    return session;
+    // Deterministic games deal from this seed; the server re-derives it to verify the replay.
+    return { ...session, seed: sessionSeed(session.id) };
   }
 
   async finish(sessionId: string, dto: FinishSessionDto, userId?: string) {
     const session = await this.prisma.gameSession.findUnique({
       where: { id: sessionId },
-      include: { game: { select: { id: true, slug: true, title: true, minSessionSec: true, maxScore: true, maxScorePerSecond: true, scoreOrder: true, categories: { select: { category: { select: { slug: true } } } } } } },
+      include: { game: { select: { id: true, slug: true, title: true, moduleKey: true, minSessionSec: true, maxScore: true, maxScorePerSecond: true, scoreOrder: true, categories: { select: { category: { select: { slug: true } } } } } } },
     });
     if (!session) throw new NotFoundException("Session not found");
     if (session.status !== "STARTED") throw new BadRequestException("Session already finished");
@@ -32,7 +34,14 @@ export class SessionsService {
 
     const endedAt = new Date();
     const durationSec = Math.round((endedAt.getTime() - session.startedAt.getTime()) / 1000);
-    const verdict = validateScore(dto.score, durationSec, session.game);
+    let verdict: ValidationResult = validateScore(dto.score, durationSec, session.game);
+    // Replay-verified games: the round is re-played from the session seed; the client's claim must match it exactly.
+    const verify = replayVerifier(session.game.moduleKey);
+    if (verify && verdict.ok) {
+      const replay = verify(sessionSeed(session.id), session.difficulty, dto.proof);
+      if (!replay.ok) verdict = { ok: false, reason: replay.reason };
+      else if (replay.score !== dto.score || replay.won !== (dto.won ?? false)) verdict = { ok: false, reason: "replay_mismatch" };
+    }
 
     // Atomically claim the session so double submissions cannot both succeed.
     const claimed = await this.prisma.gameSession.updateMany({

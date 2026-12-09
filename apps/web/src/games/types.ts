@@ -30,6 +30,13 @@ export interface GameResult {
   score: number;
   /** For games with a win condition (puzzles, versus AI). */
   won?: boolean;
+  /**
+   * Replay log for games the server verifies by re-playing the round from the session seed
+   * (see apps/api/src/sessions/replays). Sent to the API as-is; the client's score must match it.
+   */
+  proof?: unknown;
+  /** Optional score breakdown lines shown on the launcher's game-over screen. */
+  breakdown?: { label: string; value: string }[];
 }
 
 export interface GameContext {
@@ -49,6 +56,11 @@ export interface GameContext {
   quality?: GameQuality;
   /** True when the player (or their OS) asked for reduced motion: prefer fewer shakes, flashes and particles. */
   reducedMotion?: boolean;
+  /**
+   * Server-issued seed of the current run's session (resolves to null when there is no session,
+   * e.g. offline). Deterministic, replay-verified games deal from it. Call it from start()/restart().
+   */
+  sessionSeed?: () => Promise<string | null>;
 }
 
 export type GameQuality = "high" | "balanced" | "performance";

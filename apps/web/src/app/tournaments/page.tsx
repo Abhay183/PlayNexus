@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Radio, Trophy, UserPlus } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet } from "@/lib/server-api";
 import type { TournamentListItem } from "@/lib/tournaments";
 import { EmptyState, SectionHeader } from "@/components/ui/primitives";
 import { LinkButton } from "@/components/ui/button";
@@ -19,7 +19,7 @@ function Grid({ items }: { items: TournamentListItem[] }) {
 }
 
 export default async function TournamentsPage() {
-  const list = await tryApi<TournamentListItem[]>("/tournaments", 15);
+  const list = await publicGet<TournamentListItem[]>("/tournaments", 15);
   const open = list?.filter((t) => t.status === "REGISTRATION") ?? [];
   const live = list?.filter((t) => t.status === "IN_PROGRESS") ?? [];
   const done = (list?.filter((t) => t.status === "COMPLETED") ?? []).sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""));

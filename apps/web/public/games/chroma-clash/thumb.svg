@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1c2856"/><stop offset=".55" stop-color="#10173a"/><stop offset="1" stop-color="#090B14"/></radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF5C9A" stop-opacity=".45"/><stop offset="1" stop-color="#FF5C9A" stop-opacity="0"/></radialGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#805CFF"/><stop offset="1" stop-color="#00D4FF"/></linearGradient>
+    <linearGradient id="b0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A1D63"/><stop offset=".6" stop-color="#11162A"/></linearGradient>
+    <linearGradient id="b1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06415A"/><stop offset=".6" stop-color="#11162A"/></linearGradient>
+    <linearGradient id="b2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5A3A0A"/><stop offset=".6" stop-color="#11162A"/></linearGradient>
+    <linearGradient id="b3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C1233"/><stop offset=".6" stop-color="#11162A"/></linearGradient>
+    <radialGradient id="p0" cx=".5" cy=".38" r=".7"><stop offset="0" stop-color="#8B6BFF"/><stop offset="1" stop-color="#2A1D63"/></radialGradient>
+    <radialGradient id="p1" cx=".5" cy=".38" r=".7"><stop offset="0" stop-color="#1FD6FF"/><stop offset="1" stop-color="#06415A"/></radialGradient>
+    <radialGradient id="p2" cx=".5" cy=".38" r=".7"><stop offset="0" stop-color="#FFB547"/><stop offset="1" stop-color="#5A3A0A"/></radialGradient>
+    <radialGradient id="p3" cx=".5" cy=".38" r=".7"><stop offset="0" stop-color="#FF5C9A"/><stop offset="1" stop-color="#5C1233"/></radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#000" flood-opacity=".6"/></filter>
+  </defs>
+  <rect width="320" height="200" fill="url(#bg)"/>
+  <ellipse cx="160" cy="104" rx="148" ry="84" fill="none" stroke="#fff" stroke-opacity=".06" stroke-width="8"/>
+  <ellipse cx="160" cy="104" rx="148" ry="84" fill="none" stroke="#fff" stroke-opacity=".12" stroke-dasharray="3 7"/>
+  <circle cx="160" cy="100" r="95" fill="url(#glow)"/>
+
+  <!-- fanned cards: violet star 7, cyan circle skip, amber triangle +2, rose diamond 4, wild -->
+  <g filter="url(#sh)">
+    <g transform="translate(160 178) rotate(-30) translate(-30 -142)">
+      <rect x="1" y="1" width="58" height="88" rx="8" fill="url(#b0)" stroke="#8B6BFF" stroke-width="2"/>
+      <path d="M30 28 44 36V56L30 64 16 56V36Z" fill="url(#p0)" stroke="#fff" stroke-opacity=".35"/>
+      <text x="30" y="47" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="22" fill="#fff" text-anchor="middle" dominant-baseline="central">7</text>
+      <path d="M10 16 11.5 20.5 16 22 11.5 23.5 10 28 8.5 23.5 4 22 8.5 20.5Z" fill="#8B6BFF"/>
+    </g>
+    <g transform="translate(160 178) rotate(-15) translate(-30 -142)">
+      <rect x="1" y="1" width="58" height="88" rx="8" fill="url(#b1)" stroke="#1FD6FF" stroke-width="2"/>
+      <path d="M30 28 44 36V56L30 64 16 56V36Z" fill="url(#p1)" stroke="#fff" stroke-opacity=".35"/>
+      <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><circle cx="30" cy="46" r="8"/><path d="m24.5 51.5 11-11"/></g>
+      <circle cx="10" cy="22" r="5" fill="#1FD6FF"/>
+    </g>
+    <g transform="translate(160 178) rotate(0) translate(-30 -142)">
+      <rect x="1" y="1" width="58" height="88" rx="8" fill="url(#b2)" stroke="#FFB547" stroke-width="2"/>
+      <path d="M30 28 44 36V56L30 64 16 56V36Z" fill="url(#p2)" stroke="#fff" stroke-opacity=".35"/>
+      <text x="30" y="47" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="17" fill="#fff" text-anchor="middle" dominant-baseline="central">+2</text>
+      <path d="M10 17 15.5 27H4.5Z" fill="#FFB547"/>
+    </g>
+    <g transform="translate(160 178) rotate(15) translate(-30 -142)">
+      <rect x="1" y="1" width="58" height="88" rx="8" fill="url(#b3)" stroke="#FF5C9A" stroke-width="2"/>
+      <path d="M30 28 44 36V56L30 64 16 56V36Z" fill="url(#p3)" stroke="#fff" stroke-opacity=".35"/>
+      <text x="30" y="47" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="22" fill="#fff" text-anchor="middle" dominant-baseline="central">4</text>
+      <path d="M10 16.5 15.5 22 10 27.5 4.5 22Z" fill="#FF5C9A"/>
+    </g>
+    <g transform="translate(160 178) rotate(30) translate(-30 -142)">
+      <rect x="1" y="1" width="58" height="88" rx="8" fill="#10142a" stroke="url(#em)" stroke-width="2"/>
+      <path d="M30 27a19 19 0 0 1 19 19" fill="none" stroke="#1FD6FF" stroke-width="5" stroke-linecap="round"/>
+      <path d="M49 46a19 19 0 0 1-19 19" fill="none" stroke="#FFB547" stroke-width="5" stroke-linecap="round"/>
+      <path d="M30 65a19 19 0 0 1-19-19" fill="none" stroke="#FF5C9A" stroke-width="5" stroke-linecap="round"/>
+      <path d="M11 46a19 19 0 0 1 19-19" fill="none" stroke="#8B6BFF" stroke-width="5" stroke-linecap="round"/>
+      <text x="30" y="47" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="15" fill="#fff" text-anchor="middle" dominant-baseline="central">+4</text>
+    </g>
+  </g>
+
+  <!-- title -->
+  <text x="160" y="32" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="25" letter-spacing="1" fill="#fff" text-anchor="middle">CHROMA <tspan fill="#FF5C9A">CLASH</tspan></text>
+  <g transform="translate(104 42)">
+    <path d="M6 0 7.6 4.4 12 6 7.6 7.6 6 12 4.4 7.6 0 6 4.4 4.4Z" fill="#8B6BFF"/>
+    <circle cx="40" cy="6" r="5.4" fill="#1FD6FF"/>
+    <path d="M74 0.5 80 11.5H68Z" fill="#FFB547"/>
+    <path d="M108 0 114 6 108 12 102 6Z" fill="#FF5C9A"/>
+  </g>
+</svg>

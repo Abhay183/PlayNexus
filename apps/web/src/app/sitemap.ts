@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { tryApi } from "@/lib/api";
+import { publicGet, TAGS } from "@/lib/server-api";
 import { siteUrl } from "@/lib/format";
 import type { Category, GameCard, Paginated } from "@/lib/types";
 
@@ -8,10 +8,10 @@ export const revalidate = 3600;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
   const statics = ["", "/games", "/trending", "/new", "/categories", "/leaderboards", "/multiplayer", "/about", "/help", "/contact", "/privacy", "/terms"];
-  const [cats, firstPage] = await Promise.all([tryApi<Category[]>("/categories", 3600), tryApi<Paginated<GameCard>>("/games?pageSize=48&sort=newest", 3600)]);
+  const [cats, firstPage] = await Promise.all([publicGet<Category[]>("/categories", 3600, [TAGS.categories]), publicGet<Paginated<GameCard>>("/games?pageSize=48&sort=newest", 3600, [TAGS.games])]);
   const games: GameCard[] = [...(firstPage?.items ?? [])];
   for (let p = 2; firstPage && p <= firstPage.totalPages; p++) {
-    const next = await tryApi<Paginated<GameCard>>(`/games?pageSize=48&sort=newest&page=${p}`, 3600);
+    const next = await publicGet<Paginated<GameCard>>(`/games?pageSize=48&sort=newest&page=${p}`, 3600, [TAGS.games]);
     if (next) games.push(...next.items);
   }
   return [

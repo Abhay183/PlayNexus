@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsIn, IsInt, IsOptional, Matches, Max, Min } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, Matches, Max, Min } from "class-validator";
 
 export class StartSessionDto {
   @Matches(/^[a-z0-9-]{1,80}$/)
@@ -15,4 +15,8 @@ export class FinishSessionDto {
 
   @IsOptional() @IsBoolean()
   won?: boolean;
+
+  /** Replay log for games verified by re-playing the round on the server (see sessions/replays). */
+  @IsOptional() @IsObject()
+  proof?: Record<string, unknown>;
 }

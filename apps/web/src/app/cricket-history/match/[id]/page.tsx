@@ -4,9 +4,12 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { HistHeading, NotInSource, Panel, PlayerLink, SectionNav, TableWrap, td, tdR, th, thR, TeamLink } from "@/components/cricket-history/ui";
 import { MatchCharts } from "@/components/cricket-history/match-charts";
-import { fmtDate, histGet, histPath, type MatchDetail, type MatchInnings } from "@/lib/history-api";
+import { fmtDate, histPath, type MatchDetail, type MatchInnings } from "@/lib/history-api";
+import { histGet } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
+// ISR: historical data only changes on an admin import; served from cache and refreshed daily.
+export const revalidate = 86400;
+export function generateStaticParams() { return []; } // rendered on first request, then cached
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;

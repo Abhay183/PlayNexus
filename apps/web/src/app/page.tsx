@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Crown, Gamepad2, Sparkles, Target, TrendingUp, Users, Zap, Star, Megaphone } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Challenge, HomeData, Leaderboard } from "@/lib/types";
 import { formatNumber, timeAgo } from "@/lib/format";
 import { GameRail } from "@/components/games/game-rail";
@@ -16,7 +16,9 @@ import { SportsArena } from "@/components/home/sports-arena";
 import { BrainZone } from "@/components/home/brain-zone";
 import { HomeWorlds } from "@/components/worlds/home-worlds";
 
-export const dynamic = "force-dynamic";
+// ISR: the HTML is identical for every visitor (personal rails/daily reward load client-side after hydration),
+// so it is served from the CDN and regenerated in the background at most once a minute.
+export const revalidate = 60;
 
 interface Highlights {
   achievements: { at: string; user: { username: string; profile: { displayName: string; avatarUrl: string | null } | null }; achievement: { name: string } }[];
@@ -25,11 +27,11 @@ interface Highlights {
 
 export default async function HomePage() {
   const [home, challenges, leaders, highlights, announcements] = await Promise.all([
-    tryApi<HomeData>("/games/home", 30),
-    tryApi<Challenge[]>("/challenges/today", 60),
-    tryApi<Leaderboard>("/leaderboards/global?period=weekly", 30),
-    tryApi<Highlights>("/community/highlights", 30),
-    tryApi<{ id: string; title: string; body: string }[]>("/announcements", 60),
+    publicGet<HomeData>("/games/home", REVALIDATE.live, [TAGS.games]),
+    publicGet<Challenge[]>("/challenges/today", REVALIDATE.live, [TAGS.games]),
+    publicGet<Leaderboard>("/leaderboards/global?period=weekly", REVALIDATE.live, [TAGS.leaderboards]),
+    publicGet<Highlights>("/community/highlights", REVALIDATE.live, [TAGS.community]),
+    publicGet<{ id: string; title: string; body: string }[]>("/announcements", REVALIDATE.live, [TAGS.community]),
   ]);
 
   if (!home) {

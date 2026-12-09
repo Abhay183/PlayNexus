@@ -1,5 +1,6 @@
 import { Controller, Get, Module } from "@nestjs/common";
 import { appCache } from "../common/cache";
+import { PublicCache } from "../common/http-cache";
 import { PrismaService } from "../prisma/prisma.service";
 
 /** Real recent activity from public (non-private) profiles. */
@@ -7,7 +8,7 @@ import { PrismaService } from "../prisma/prisma.service";
 export class CommunityController {
   constructor(private prisma: PrismaService) {}
 
-  @Get("highlights")
+  @Get("highlights") @PublicCache(30)
   highlights() {
     return appCache.wrap("community:highlights", 30_000, async () => {
       const publicUser = { status: "ACTIVE" as const, profile: { isPrivate: false } };

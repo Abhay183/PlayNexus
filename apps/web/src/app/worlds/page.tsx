@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Compass, Orbit } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { DiscoveryData } from "@/lib/discovery";
 import { activeWorlds } from "@/lib/worlds";
 import { LinkButton } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/primitives";
 import { WorldPortal } from "@/components/worlds/world-portal";
 import s from "@/components/worlds/worlds.module.css";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120; // ISR – public discovery metadata only
 export const metadata: Metadata = {
   title: "Nexus Worlds – Explore Games by Universe",
   description: "Explore PlayNexus by theme: Mindscape, Sportsverse, Arcade Galaxy, Social Arena and more – every world built from real games you can play free.",
@@ -30,7 +30,7 @@ function spans(n: number): number[] {
 }
 
 export default async function WorldsPage() {
-  const data = await tryApi<DiscoveryData>("/games/discovery", 60);
+  const data = await publicGet<DiscoveryData>("/games/discovery", REVALIDATE.catalogue, [TAGS.games]);
   const worlds = data ? activeWorlds(data.games) : [];
   const layout = spans(worlds.length);
 

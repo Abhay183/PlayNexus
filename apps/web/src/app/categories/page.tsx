@@ -2,19 +2,19 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Category, GameCard } from "@/lib/types";
 import { PageHeading } from "@/components/games/game-browser";
 import { CategoryIcon } from "@/components/games/category-icon";
 import { EmptyState } from "@/components/ui/primitives";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120; // ISR – public catalogue only
 export const metadata: Metadata = { title: "Game Categories", description: "Browse free online games by category: racing, action, puzzle, sports, multiplayer and more.", alternates: { canonical: "/categories" } };
 
 export default async function CategoriesPage() {
   const [cats, list] = await Promise.all([
-    tryApi<Category[]>("/categories", 60),
-    tryApi<{ items: GameCard[] }>("/games?pageSize=48&sort=popular", 60),
+    publicGet<Category[]>("/categories", REVALIDATE.categories, [TAGS.categories]),
+    publicGet<{ items: GameCard[] }>("/games?pageSize=48&sort=popular", REVALIDATE.catalogue, [TAGS.games]),
   ]);
   // Real artwork per category, taken from the games that are actually in it.
   const art = new Map<string, GameCard[]>();

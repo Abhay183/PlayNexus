@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { tryApi } from "@/lib/api";
+import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Category, GameCard, Paginated } from "@/lib/types";
 import { EmptyState } from "@/components/ui/primitives";
 import { Pagination } from "@/components/ui/pagination";
@@ -21,7 +21,7 @@ export async function GameBrowser({ basePath, searchParams, fixed = {}, hideCate
   for (const [k, v] of Object.entries(fixed)) qs.set(k, v);
   qs.set("pageSize", "24");
 
-  const [data, categories] = await Promise.all([tryApi<Paginated<GameCard>>(`/games?${qs}`, 15), tryApi<Category[]>("/categories", 60)]);
+  const [data, categories] = await Promise.all([publicGet<Paginated<GameCard>>(`/games?${qs}`, REVALIDATE.live, [TAGS.games]), publicGet<Category[]>("/categories", REVALIDATE.categories, [TAGS.categories])]);
 
   const hrefFor = (p: number) => {
     const n = new URLSearchParams();

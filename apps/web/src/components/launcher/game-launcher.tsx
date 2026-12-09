@@ -24,7 +24,7 @@ import { Countdown, fmtTime, GameOverScreen, HowToPlay, Layer, makeConfetti, Pau
 type Phase = "loading" | "error" | "ready" | "countdown" | "playing" | "paused" | "over";
 
 /** Turn-based / thinking games start instantly; action games get a 3-2-1 countdown. */
-const NO_COUNTDOWN = new Set(["merge-2048", "minesweeper", "memory-match", "sudoku", "tic-tac-toe", "chess", "mini-golf"]);
+const NO_COUNTDOWN = new Set(["merge-2048", "minesweeper", "memory-match", "sudoku", "tic-tac-toe", "chess", "mini-golf", "chroma-clash"]);
 const localBestKey = (slug: string) => `pn:best:${slug}`;
 
 export function GameLauncher({ game }: { game: GameDetail }) {
@@ -38,7 +38,7 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<GameInstance | null>(null);
   const moduleRef = useRef<Awaited<ReturnType<NonNullable<typeof loader>>>["default"] | null>(null);
-  const sessionRef = useRef<Promise<string | null> | null>(null);
+  const sessionRef = useRef<Promise<{ id: string; seed: string | null } | null> | null>(null);
   const phaseRef = useRef<Phase>("loading");
   const countdownRef = useRef<number | null>(null);
   const elapsedRef = useRef(0);
@@ -94,8 +94,8 @@ export function GameLauncher({ game }: { game: GameDetail }) {
 
   /* ---------- sessions & results ---------- */
   const startSession = useCallback(() => {
-    sessionRef.current = api<{ id: string }>("/sessions", { json: { gameSlug: game.slug, difficulty } })
-      .then((s) => s.id)
+    sessionRef.current = api<{ id: string; seed?: string }>("/sessions", { json: { gameSlug: game.slug, difficulty } })
+      .then((s) => ({ id: s.id, seed: s.seed ?? null }))
       .catch(() => null);
   }, [game.slug, difficulty]);
 
@@ -111,10 +111,10 @@ export function GameLauncher({ game }: { game: GameDetail }) {
       if (r.score > (prevBest ?? 0)) { localStorage.setItem(localBestKey(game.slug), String(r.score)); setBest(r.score); }
       if ((r.score > 0 && (prevBest === null || r.score > prevBest)) || r.won) celebrate();
     }
-    const sid = await sessionRef.current;
+    const sid = (await sessionRef.current)?.id ?? null;
     if (!sid) { setResult({ ...base, server: null, error: "Couldn't reach the server – this run wasn't saved.", submitting: false }); return; }
     try {
-      const server = await api<FinishResult>(`/sessions/${sid}/finish`, { json: { score: r.score, won: r.won } });
+      const server = await api<FinishResult>(`/sessions/${sid}/finish`, { json: { score: r.score, won: r.won, ...(r.proof !== undefined ? { proof: r.proof } : {}) } });
       setResult({ ...base, server, error: null, submitting: false });
       if (signedIn && server.accepted) {
         if (server.personalBest !== undefined) setBest(server.personalBest);
@@ -197,6 +197,9 @@ export function GameLauncher({ game }: { game: GameDetail }) {
         reducedMotion: eff.reducedMotion,
         sound: createSound(),
         reportScore: (s) => setScore(s),
+        // Seed of the run's server session (replay-verified games deal from it); read lazily because
+        // the session starts right before start()/restart() and a replay starts a new one.
+        sessionSeed: () => (sessionRef.current ?? Promise.resolve(null)).then((x) => x?.seed ?? null),
         // Through a ref: the instance lives across replays, so it must always reach the latest callback.
         gameOver: (r) => void gameOverRef.current(r),
       });
