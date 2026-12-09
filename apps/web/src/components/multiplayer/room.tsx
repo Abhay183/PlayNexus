@@ -175,7 +175,7 @@ export function Room({ code }: { code: string }) {
           </p>
         </div>
         <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", conn === "connected" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
-          {conn === "connected" ? <Wifi size={13} /> : <WifiOff size={13} />}<span className="hidden sm:inline">{conn === "connected" ? "Live" : "Reconnecting…"}</span>
+          {conn === "connected" ? <Wifi size={13} /> : <WifiOff size={13} />}<span className="hidden sm:inline">{conn === "connected" ? "Live" : conn === "unavailable" ? "Offline" : "Reconnecting…"}</span>
         </span>
         <button onClick={() => copy("code", code)} data-tip="Copy room code" data-tip-align="end"
           className="inline-flex items-center gap-2 rounded-xl border border-line bg-bg-2 px-3 py-1.5 font-gaming text-base font-bold tracking-[0.15em] sm:text-lg sm:tracking-[0.25em] transition hover:border-[var(--accent)]" aria-label={`Copy room code ${code}`}>

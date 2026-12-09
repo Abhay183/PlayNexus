@@ -196,7 +196,7 @@ export function Lobby() {
                       )}
                       <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted">
                         <Wifi size={12} className={state === "connected" ? "text-success" : "text-warning"} />
-                        {state === "connected" ? "Connected to game server" : state === "error" ? "Can't reach the game server" : "Connecting…"}
+                        {state === "connected" ? "Connected to game server" : state === "unavailable" ? "Live multiplayer isn't available on this server yet" : state === "error" ? "Can't reach the game server" : "Connecting…"}
                       </p>
                     </div>
 

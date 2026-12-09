@@ -6,7 +6,7 @@ import { ArrowLeft, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn, timeAgo } from "@/lib/format";
 import { useMe } from "@/lib/hooks";
-import { getSocket } from "@/lib/socket";
+import { getSocket, realtimeAvailable } from "@/lib/socket";
 import { Alert, Avatar, Card, EmptyState, Skeleton, Textarea } from "@/components/ui/primitives";
 import { Button, LinkButton } from "@/components/ui/button";
 import { PresenceDot, presenceText } from "./user-row";
@@ -80,12 +80,15 @@ function ThreadView({ id, onBack, livePeer }: { id: string; onBack: () => void; 
     },
     staleTime: Infinity,
     retry: false,
+    // Without a realtime server, poll the open thread so new messages still arrive.
+    refetchInterval: realtimeAvailable ? false : 10_000,
   });
 
   const append = (m: Msg) => qc.setQueryData<Thread>(key, (t) => (t && !t.items.some((x) => x.id === m.id) ? { ...t, items: [...t.items, m] } : t));
 
   useEffect(() => {
     const s = getSocket();
+    if (!s) return; // realtime off: the thread query's polling keeps it fresh
     const threadKey = ["conversations", "thread", id];
     const onMessage = (p: { conversationId: string; message: Msg }) => {
       if (p.conversationId !== id) return;
