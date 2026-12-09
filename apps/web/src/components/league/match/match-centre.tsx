@@ -887,8 +887,9 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       </div>
       {inn && (
         <>
-          <div className="hidden sm:block"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} result={done ? scard?.result?.text : null} /></div>
-          <div className="sm:hidden"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} compact result={done ? scard?.result?.text : null} /></div>
+          <div className="hidden [@media(min-width:640px)_and_(min-height:521px)]:block [@media(min-width:640px)_and_(orientation:portrait)]:block"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} result={done ? scard?.result?.text : null} /></div>
+          {/* Compact bug on phones, including phone landscape where the stage is only ~500px wide. */}
+          <div className="[@media(min-width:640px)_and_(min-height:521px)]:hidden [@media(min-width:640px)_and_(orientation:portrait)]:hidden"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} compact result={done ? scard?.result?.text : null} /></div>
         </>
       )}
     </div>

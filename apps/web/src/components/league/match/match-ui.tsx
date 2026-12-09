@@ -86,7 +86,7 @@ export function DockAction({ tone = "primary", children, kbd, className, ...p }:
       type="button"
       {...p}
       className={cn(
-        "flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12",
+        "flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10",
         tone === "primary" && "bg-gradient-to-r from-violet to-[#4f7dff] text-white shadow-[0_12px_30px_-12px_rgb(128_92_255/0.9)] hover:brightness-110 active:scale-[0.99] disabled:opacity-50",
         tone === "swing" && "bg-warning font-extrabold uppercase tracking-wide text-[#2A1A00] shadow-[0_12px_30px_-12px_rgb(255_181_71/0.95)] active:scale-[0.98]",
         tone === "idle" && "border border-line bg-[#1a2033] text-muted",
