@@ -15,7 +15,7 @@ export type MotionChoice = "auto" | "reduce" | "full";
 export type TextSize = 100 | 112 | 125;
 /** 3D cricket match: renderer quality ("auto" follows the site-wide quality + a frame-time probe). */
 export type MatchQuality = "auto" | "high" | "medium" | "low";
-export const MATCH_CAMERAS = ["auto", "broadcast", "bowler", "batter", "ball", "boundary", "overview"] as const;
+export const MATCH_CAMERAS = ["auto", "broadcast", "bowler", "batter", "ball", "boundary", "overview", "side", "spider"] as const;
 export type MatchCamera = (typeof MATCH_CAMERAS)[number];
 
 export interface Preferences {

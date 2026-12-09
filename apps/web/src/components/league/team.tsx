@@ -28,7 +28,15 @@ export function teamInk(team: Team | undefined): string {
   if (!team) return "#F7F8FC";
   const { primary, accent, secondary } = team.colors;
   for (const c of [primary, accent, secondary]) if (contrast(c, CARD_BG) >= 4.5) return c;
-  return [primary, accent, secondary].sort((a, b) => contrast(b, CARD_BG) - contrast(a, CARD_BG))[0];
+  // None reads well: lighten the best candidate towards white until it reaches 4.5:1.
+  let c = [primary, accent, secondary].filter((x) => /^#[0-9a-f]{6}$/i.test(x)).sort((a, b) => contrast(b, CARD_BG) - contrast(a, CARD_BG))[0] ?? "#F7F8FC";
+  for (let i = 0; i < 10 && contrast(c, CARD_BG) < 4.5; i++) c = lighten(c, 0.15);
+  return c;
+}
+
+function lighten(hex: string, f: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * f).toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** A team colour for non-text marks (bars, borders) – ≥ 3:1 on dark cards. */

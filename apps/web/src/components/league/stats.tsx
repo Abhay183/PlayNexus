@@ -217,8 +217,8 @@ export function SquadView({ teamId, players }: { teamId: string; players: Player
                     {st ? (
                       <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted">
                         <span><b className="font-gaming text-sm tabular-nums text-fg">{st.matches}</b> M</span>
-                        {st.innings > 0 && <span><b className="font-gaming text-sm tabular-nums text-fg">{st.runs}</b> runs · SR {st.strikeRate.toFixed(0)}</span>}
-                        {st.bowlBalls > 0 && <span><b className="font-gaming text-sm tabular-nums text-fg">{st.wickets}</b> wkts · econ {st.economy?.toFixed(2)}</span>}
+                        {st.innings > 0 && <span><b className="font-gaming text-sm tabular-nums text-fg">{st.runs}</b> run{st.runs === 1 ? "" : "s"} · SR {st.strikeRate.toFixed(0)}</span>}
+                        {st.bowlBalls > 0 && <span><b className="font-gaming text-sm tabular-nums text-fg">{st.wickets}</b> wkt{st.wickets === 1 ? "" : "s"} · econ {st.economy?.toFixed(2)}</span>}
                         {st.potm > 0 && <span className="text-warning">{st.potm}× POTM</span>}
                       </span>
                     ) : <span className="text-muted">Hasn&apos;t played yet</span>}

@@ -42,7 +42,7 @@ export function EventBanner({ b }: { b: Banner | null }) {
   const team = b.team ? L.team(b.team) : undefined;
   const big = b.tone === "four" || b.tone === "six";
   return (
-    <div key={b.id} className="pointer-events-none absolute inset-x-0 top-[5%] z-20 flex justify-center px-3 sm:top-[6%]" data-testid="event-banner" data-tone={b.tone}>
+    <div key={b.id} className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-3 lg:top-[6%]" data-testid="event-banner" data-tone={b.tone}>
       <div className="pn-wipe flex max-w-[min(92%,560px)] items-stretch overflow-hidden rounded-lg shadow-[0_14px_40px_-10px_rgb(0_0_0/0.85)]">
         <div className={cn("w-1.5 shrink-0", t.bar)} aria-hidden />
         {team && (
@@ -208,7 +208,12 @@ export function ScoreBar({ inn, card, compact = false, result }: { inn: InningsS
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-white/10 px-2 py-1">
-          <div className="flex min-w-0 items-baseline gap-2 overflow-hidden">{batter(inn.striker, true)}{batter(inn.nonStriker, false)}</div>
+          {batter(inn.striker, true)}{batter(inn.nonStriker, false)}
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-white/10 px-2 py-1">
+          {inn.bowler ? (
+            <span className="flex items-baseline gap-1 whitespace-nowrap"><span className="text-white/60">{name(inn.bowler)}</span><b className="font-gaming text-[13px] tabular-nums">{bowl ? `${bowl.wickets}-${bowl.runs}` : "0-0"}</b><span className="text-[10px] tabular-nums text-white/55">({bowl?.overs ?? "0.0"})</span></span>
+          ) : <span />}
           <OverChips inn={inn} compact />
         </div>
         {inn.freeHit && <div className="bg-warning px-2 py-0.5 text-center text-[10px] font-extrabold tracking-widest text-[#241400]">FREE HIT</div>}

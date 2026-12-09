@@ -70,9 +70,9 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
 }
 
 /** Small uppercase group label with an optional key hint on the right. */
-export function GroupLabel({ children, keys, id }: { children: ReactNode; keys?: string; id?: string }) {
+export function GroupLabel({ children, keys, id, phoneHidden }: { children: ReactNode; keys?: string; id?: string; phoneHidden?: boolean }) {
   return (
-    <div className="mb-1 flex items-center justify-between gap-2 px-0.5">
+    <div className={cn("mb-1 flex items-center justify-between gap-2 px-0.5", phoneHidden && "max-sm:sr-only")}>
       <span id={id} className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted">{children}</span>
       {keys && <span className="hidden text-[10px] font-semibold text-muted/80 lg:inline">{keys}</span>}
     </div>
@@ -86,10 +86,10 @@ export function DockAction({ tone = "primary", children, kbd, className, ...p }:
       type="button"
       {...p}
       className={cn(
-        "flex h-14 w-full select-none items-center justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12",
+        "flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12",
         tone === "primary" && "bg-gradient-to-r from-violet to-[#4f7dff] text-white shadow-[0_12px_30px_-12px_rgb(128_92_255/0.9)] hover:brightness-110 active:scale-[0.99] disabled:opacity-50",
         tone === "swing" && "bg-warning font-extrabold uppercase tracking-wide text-[#2A1A00] shadow-[0_12px_30px_-12px_rgb(255_181_71/0.95)] active:scale-[0.98]",
-        tone === "idle" && "border border-line bg-white/[0.04] text-muted",
+        tone === "idle" && "border border-line bg-[#1a2033] text-muted",
         className,
       )}
     >

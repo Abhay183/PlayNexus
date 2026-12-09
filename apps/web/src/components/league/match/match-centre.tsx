@@ -55,8 +55,8 @@ import { useLeague } from "../league-data";
 import { DIFFICULTY_LABEL } from "@/lib/league-api";
 
 type Interlude = { kind: "break" | "super"; from: number } | null;
-const CAM_LABEL: Record<MatchCamera, string> = { auto: "Director (auto)", broadcast: "Broadcast", bowler: "Bowler end", batter: "Batter close-up", ball: "Ball tracking", boundary: "Boundary", overview: "Overview (top-down)" };
-const REPLAY_CAMS: { id: CameraMode | "auto"; label: string }[] = [{ id: "auto", label: "Director" }, { id: "broadcast", label: "Broadcast" }, { id: "batter", label: "Batter" }, { id: "ball", label: "Ball" }, { id: "wicket", label: "Stumps" }, { id: "overview", label: "Overview" }];
+const CAM_LABEL: Record<MatchCamera, string> = { auto: "Director (auto)", broadcast: "Broadcast", bowler: "Bowler end", batter: "Batter close-up", ball: "Ball tracking", boundary: "Boundary", overview: "Overview (top-down)", side: "Side-on", spider: "Spider cam (aerial)" };
+const REPLAY_CAMS: { id: CameraMode | "auto"; label: string }[] = [{ id: "auto", label: "Director" }, { id: "broadcast", label: "Broadcast" }, { id: "batter", label: "Batter" }, { id: "ball", label: "Ball" }, { id: "wicket", label: "Stumps" }, { id: "side", label: "Side-on" }, { id: "spider", label: "Spider cam" }, { id: "overview", label: "Overview" }];
 const DISMISS: Record<string, string> = { bowled: "Bowled", caught: "Caught", lbw: "LBW", run_out: "Run out", stumped: "Stumped", hit_wicket: "Hit wicket" };
 /** Landscape phones (classes written out in full so Tailwind sees them): `[@media(orientation:landscape)_and_(max-height:520px)]:` – the stage fills the screen, controls float over it. */
 
@@ -205,6 +205,13 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const onOverlay = useCallback((k: OverlayKind, p: OverlayPayload) => {
     const s = truth.current;
     const cur = s ? currentInnings(s) : null;
+    // Overlays that skip() jumped over: drop transient stings (the score bug already shows the runs); keep a
+    // wicket very briefly so a dismissal is never silent; the NEW BATTER card is dropped.
+    if (p.skipped) {
+      if (k === "WICKET") pushBanner("wicket", `${DISMISS[p.dismissal ?? "bowled"] ?? "Out"}`, p.batter?.name, 900, cur?.bowlingTeam);
+      else if (k === "REPLAY" && !p.on) { replayingRef.current = false; setReplaying(false); }
+      return;
+    }
     switch (k) {
       case "FOUR": pushBanner("four", "FOUR", undefined, 1700, cur?.battingTeam); break;
       case "SIX": pushBanner("six", "SIX", undefined, 1900, cur?.battingTeam); break;
@@ -419,6 +426,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     setError(null);
     setReplayable(false);
     setCard(null);
+    setQueue([]);
     audio.wake();
     const d = s.pending.delivery;
     ballDel.current = d;
@@ -471,6 +479,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     setError(null);
     setReplayable(false);
     setCard(null);
+    setQueue([]);
     audio.wake();
   }, [machine, audio]);
 
@@ -902,7 +911,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       onTap={onStageTap}
       label={pending?.kind === "BAT" ? "Match view – tap to face the ball, tap again to swing, tap during a replay or outcome to skip" : "Match view – tap to skip an outcome or replay"}
       className={cn(
-        "h-[56svh] min-h-[300px] rounded-2xl border border-line shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)] sm:aspect-video sm:h-auto sm:min-h-0 lg:max-h-[74vh]",
+        "h-[54svh] min-h-[300px] rounded-2xl border border-line shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)] sm:aspect-video sm:h-auto sm:min-h-0 lg:max-h-[74vh]",
         "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[61] [@media(orientation:landscape)_and_(max-height:520px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:520px)]:h-[100dvh] [@media(orientation:landscape)_and_(max-height:520px)]:max-h-none [@media(orientation:landscape)_and_(max-height:520px)]:rounded-none [@media(orientation:landscape)_and_(max-height:520px)]:border-0",
       )}
     >
@@ -938,7 +947,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
 
   const bowlerP = pending?.kind === "BAT" || pending?.kind === "BOWL" ? L.player(pending.bowler) : undefined;
   const dockHead = (eyebrow: string, title: ReactNode, right?: ReactNode) => (
-    <div className="mb-3 flex items-end justify-between gap-3 [@media(orientation:landscape)_and_(max-height:520px)]:mb-1.5">
+    <div className="mb-3 flex items-end justify-between gap-3 max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:mb-1.5">
       <div className="min-w-0">
         <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan">{eyebrow}</div>
         <h2 className="font-display text-base font-bold leading-tight">{title}</h2>

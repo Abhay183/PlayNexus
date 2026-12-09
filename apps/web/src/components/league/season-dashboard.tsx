@@ -154,7 +154,7 @@ export function SeasonDashboard({ id }: { id: string }) {
               ) : <NextMatchCard d={d} onAdvance={() => advance.mutate()} advancing={advance.isPending} />}
               <section aria-labelledby="recent-h">
                 <SectionTitle id="recent-h" action={recent.length ? <button onClick={() => setTab("fixtures")} className="inline-flex items-center gap-1 text-sm font-semibold text-violet-soft hover:underline">All fixtures <ArrowRight className="h-4 w-4" /></button> : null}>Recent results</SectionTitle>
-                {recent.length ? <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{recent.map((f) => <FixtureRow key={f.id} f={f} userTeam={user} showMatchday />)}</div>
+                {recent.length ? <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">{recent.map((f) => <FixtureRow key={f.id} f={f} userTeam={user} showMatchday />)}</div>
                   : <EmptyState mascot="sleep" tone="cyan" title="No results yet" description="Results appear here as fixtures are played or simulated." />}
               </section>
             </div>
@@ -206,7 +206,7 @@ export function heroStats(r: { position: number; points: number; won: number; lo
     { label: "Position", short: "Pos", value: <>{ordinal(r.position)}<span className="ml-1 hidden text-xs font-semibold text-muted sm:inline">/ {teams}</span></>, tone: "accent" },
     { label: "Points", short: "Pts", value: r.points },
     { label: "Played", short: "P", value: r.played },
-    { label: "W–L", hint: "Won – lost (ties after the slash)", value: `${r.won}–${r.lost}${r.tied ? `/${r.tied}` : ""}` },
+    { label: "W–L", hint: "Won – lost", value: `${r.won}–${r.lost}` },
     { label: "NRR", hint: "Net run rate", value: `${r.nrr > 0 ? "+" : r.nrr < 0 ? "−" : ""}${Math.abs(r.nrr).toFixed(3)}`, tone: r.nrr > 0 ? "success" : r.nrr < 0 ? "danger" : "default" },
   ];
 }

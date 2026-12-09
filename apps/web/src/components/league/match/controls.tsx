@@ -57,14 +57,14 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
       <div>
-        <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"}>Shot</GroupLabel>
+        <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"} phoneHidden>Shot</GroupLabel>
         <ShotGrid shot={shot} onShot={onShot} ids={shots} />
         <p id="shot-hint" className="mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted" aria-live="polite" title={`${longLabel}: ${hint}`}>
           <b className="font-semibold text-fg">{longLabel}</b> · {hint}
         </p>
       </div>
       <div>
-        <GroupLabel keys="← ↑ →">{fixedDirection ? `Direction · fixed for this shot` : "Direction"}</GroupLabel>
+        <GroupLabel keys="← ↑ →" phoneHidden={!fixedDirection}>{fixedDirection ? `Direction · fixed for this shot` : "Direction"}</GroupLabel>
         <Segmented
           label="Direction" value={fixedDirection ?? dir} onChange={onDir}
           options={dirs.map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ARROWS[i], disabled: !!fixedDirection && fixedDirection !== d }))}
@@ -82,7 +82,7 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
           {phase === "incoming" ? "SWING!" : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
         </DockAction>
       )}
-      <p className="text-center text-[11px] leading-4 text-muted [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
+      <p className="text-center text-[11px] leading-4 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
         {wide ? "It's drifting wide – any shot, it won't count." : phase === "incoming" ? "Swing as the ball reaches the bat – tap the pitch, Space or the button." : "Read the length and line, then swing as the ball arrives."}
       </p>
     </div>
@@ -160,7 +160,7 @@ export function SkillMeter({ onLock }: { onLock: (accuracy: number) => void }) {
   }, [onLock]);
   const lock = () => { if (locked.current) return; locked.current = true; onLock(Math.max(0, Math.min(1, 1 - Math.abs(posRef.current - 0.5) * 2))); };
   return (
-    <button type="button" onPointerDown={(e) => { e.preventDefault(); lock(); }} className="block h-14 w-full touch-manipulation select-none rounded-2xl border border-white/10 bg-[#070a14] px-3 py-2 text-left shadow-inner [@media(orientation:landscape)_and_(max-height:520px)]:h-12" aria-label="Accuracy meter – tap or press Space to release the ball">
+    <button type="button" onPointerDown={(e) => { e.preventDefault(); lock(); }} className="block h-14 w-full max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 touch-manipulation select-none rounded-2xl border border-white/10 bg-[#070a14] px-3 py-2 text-left shadow-inner [@media(orientation:landscape)_and_(max-height:520px)]:h-12" aria-label="Accuracy meter – tap or press Space to release the ball">
       <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em]"><span className="text-warning">Release</span><span className="text-muted">Stop in the green · Space / tap</span></div>
       <div className="relative h-4 overflow-hidden rounded-full bg-[linear-gradient(90deg,#FF4D6D,#FFB547_30%,#22C98A_46%,#22C98A_54%,#FFB547_70%,#FF4D6D)]">
         <div className="absolute inset-y-0 left-1/2 w-[8%] -translate-x-1/2 border-x-2 border-white/80" aria-hidden />

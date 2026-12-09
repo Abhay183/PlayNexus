@@ -179,7 +179,7 @@ export function TournamentDashboard({ id }: { id: string }) {
                 ) : <NextMatchCard d={{ season: t, nextMatch: d.nextMatch, nextAction: d.nextAction }} onAdvance={() => advance.mutate()} advancing={advance.isPending} what="tournament" />}
                 <section aria-labelledby="recent-h">
                   <SectionTitle id="recent-h" action={recent.length ? <button onClick={() => setTab("fixtures")} className="inline-flex items-center gap-1 text-sm font-semibold text-violet-soft hover:underline">All fixtures <ArrowRight className="h-4 w-4" /></button> : null}>Recent results</SectionTitle>
-                  {recent.length ? <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{recent.map((f) => <FixtureRow key={f.id} f={f} userTeam={user} showMatchday={t.format !== "KNOCKOUT"} />)}</div>
+                  {recent.length ? <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">{recent.map((f) => <FixtureRow key={f.id} f={f} userTeam={user} showMatchday={t.format !== "KNOCKOUT"} />)}</div>
                     : <EmptyState mascot="sleep" tone="cyan" title="No results yet" description="Results appear here as fixtures are played or simulated." />}
                 </section>
               </div>
@@ -263,7 +263,7 @@ function FinalOnly({ d }: { d: TournamentDetail }) {
   return (
     <div className="max-w-xl space-y-2">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-warning">Final · 1st v 2nd</h3>
-      {p.final ? <FixtureRow f={p.final} userTeam={d.tournament.teamId} /> : <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">The final is drawn once every league match is complete: the top two on the table meet.</p>}
+      {p.final ? <FixtureRow f={p.final} userTeam={d.tournament.teamId} hideStage /> : <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">The final is drawn once every league match is complete: the top two on the table meet.</p>}
     </div>
   );
 }

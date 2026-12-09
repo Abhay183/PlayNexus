@@ -22,12 +22,12 @@ function StatusTag({ f }: { f: FixtureSummary }) {
  * main-innings score and overs, then the result in full. Completed matches link to their scorecard; the
  * user's own fixtures link to the match centre.
  */
-export function FixtureRow({ f, userTeam, compact, showMatchday }: { f: FixtureSummary; userTeam: string; compact?: boolean; showMatchday?: boolean }) {
+export function FixtureRow({ f, userTeam, compact, showMatchday, hideStage }: { f: FixtureSummary; userTeam: string; compact?: boolean; showMatchday?: boolean; hideStage?: boolean }) {
   const L = useLeague();
   const { teamName, teamShort } = L;
   const done = f.status === "COMPLETED";
   const href = done || f.isUserMatch ? `/league/match/${f.id}` : null;
-  const stage = f.stage !== "LEAGUE" || f.group ? fixtureStageText(f) : showMatchday ? `Matchday ${f.matchday}` : null;
+  const stage = hideStage ? null : f.stage !== "LEAGUE" || f.group ? fixtureStageText(f) : showMatchday ? `Matchday ${f.matchday}` : null;
   const side = (team: string) => {
     const t = f.result?.teams[team];
     const won = done && f.result?.winner === team;
@@ -103,7 +103,7 @@ export function PlayoffBracket({ playoffs, userTeam: user }: { playoffs: SeasonD
         <span className="font-bold uppercase tracking-wider text-warning">{label}</span>
         <span className="truncate text-muted">{note}</span>
       </div>
-      {f ? <FixtureRow f={f} userTeam={user} /> : (
+      {f ? <FixtureRow f={f} userTeam={user} hideStage /> : (
         <div className="space-y-1.5 rounded-xl border border-dashed border-line bg-card/40 p-2.5 text-sm">
           {[a, b].map((t, i) => (
             <div key={i} className="flex h-9 items-center gap-2.5 rounded-lg bg-bg-2/60 px-2.5">
