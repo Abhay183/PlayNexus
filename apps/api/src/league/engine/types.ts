@@ -172,6 +172,25 @@ export interface Wicket {
 
 export type BallMode = "AI" | "USER_BAT" | "USER_BOWL";
 
+/**
+ * Engine v4 fielding layer: the notable piece of fielding on a delivery (null when there was none – dots, routine
+ * singles, sixes, bowled / lbw, wides). `fielder` is a player id from the FIELDING side's XI (the keeper for
+ * keeper catches and edges, the bowler for caught & bowled). See fielding.ts for the rules and rates.
+ */
+export type FieldingPlay =
+  | { kind: "catch"; fielder: string; style: "regulation" | "diving" | "running" | "boundary" | "keeper" | "caught_and_bowled" }
+  | { kind: "dropped"; fielder: string; chance: "hard" | "regulation" | "sitter" }
+  /** Dive / slide at the rope: the ball stays in, runs = 4 − saved (saved 1 or 2). */
+  | { kind: "boundary_save"; fielder: string; saved: number }
+  /** Infield dive that stops a single (→ 0) or a ball racing to the fence (→ 0 / 1). */
+  | { kind: "diving_stop"; fielder: string; saved: number }
+  /** Fumble: `extra` run(s) given away (already included in `runs`). */
+  | { kind: "misfield"; fielder: string; extra: number }
+  /** hit = true → the wicket on this ball is the run out (wicket.fielder === fielder). */
+  | { kind: "run_out_chance"; fielder: string; direct: boolean; hit: boolean }
+  /** A boundary four the fielder chased / dived for but couldn't stop. */
+  | { kind: "beaten"; fielder: string };
+
 export interface BallEvent {
   /** Delivery index within the innings (0-based, counts extras). */
   n: number;
@@ -207,6 +226,8 @@ export interface BallEvent {
   score: [number, number];
   /** v3: field setting in force for this ball. */
   field?: FieldPreset;
+  /** v4: fielding play on this ball (null = nothing notable). Absent on v1–v3 events. */
+  fielding?: FieldingPlay | null;
 }
 
 export interface InningsState {

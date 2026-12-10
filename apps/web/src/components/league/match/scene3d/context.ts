@@ -4,6 +4,7 @@
  */
 import type { BallEvent, InningsState, MatchState, Player, Team } from "../../../../league/engine/types";
 import { effectiveOut, fieldPositions } from "../../../../league/engine/field";
+import { ballFielders } from "../../../../league/engine/match";
 import { indexRoster } from "../../../../league/engine/roster";
 import type { Kit, MatchContext, ScenePlayer, SceneTeams } from "./types";
 
@@ -41,6 +42,16 @@ export function sceneContextFor(st: MatchState, inn: InningsState, ev?: BallEven
   const lefty = striker?.bat === "L";
   const spots = fieldPositions(preset, out, lefty);
   const fielderIds = xi.players.filter((id) => id !== bowlerId && id !== xi.keeper).slice(0, 9);
+  // Engine v4 events: the fielders stand where the engine placed them for this ball (so the fielder it named for a
+  // catch / save / drop is the one in that region). Right-hander coordinates → mirrored for a left-hander.
+  const placed = ev && ev.fielding !== undefined ? ballFielders(st, inn.index, ev) : null;
+  if (placed && placed.length) {
+    return {
+      striker: sp(striker, strikerId), nonStriker: sp(idx.player(nonId), nonId), bowler: sp(bowler, bowlerId), keeper: sp(idx.player(xi.keeper), xi.keeper),
+      fielders: placed.slice(0, 9).map((f) => ({ ...sp(idx.player(f.playerId), f.playerId), spot: lefty ? { ...f.spot, x: -f.spot.x } : f.spot })),
+      bowlerType: bowler && spinTypes.has(bowler.bowl) ? "spin" : "pace", handedness: lefty ? "L" : "R", field: preset, teams: teamsFor(st, inn),
+    };
+  }
   return {
     striker: sp(striker, strikerId),
     nonStriker: sp(idx.player(nonId), nonId),

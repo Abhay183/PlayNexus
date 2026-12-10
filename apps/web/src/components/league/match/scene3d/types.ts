@@ -73,7 +73,12 @@ export interface MatchContext {
 export type CameraMode =
   | "broadcast" | "bowler" | "batter" | "ball" | "boundary" | "wicket" | "celebration" | "pavilion" | "overview"
   /** Side-on (square of the wicket) and the aerial "spider" camera – manual picks; the director never cuts to them. */
-  | "side" | "spider";
+  | "side" | "spider"
+  /**
+   * Fielding cams (v3): "chase" tracks the chasing fielder and the ball together (looking out from the middle),
+   * "closeup" frames one player (catch, drop, dive, reaction), "rope" is a low camera on the rope beside the fielder.
+   */
+  | "chase" | "closeup" | "rope";
 /** "auto" lets the director pick per sequence; any other mode is a manual override. */
 export type CameraChoice = CameraMode | "auto";
 

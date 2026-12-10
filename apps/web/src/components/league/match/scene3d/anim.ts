@@ -120,6 +120,76 @@ export const CLIPS: Record<string, ClipDef> = {
   keep: { dur: 2, loop: true, keys: [[0, KEEP], [1, { ...KEEP, hz: -0.22 }], [2, KEEP]] },
   keepTake: { dur: 0.9, mark: 0.25, keys: [[0, KEEP], [0.25, { lean: 0.3, hipFL: 0.8, hipFR: 0.8, kneeL: 1.0, kneeR: 1.0, hipAL: 0.35, hipAR: 0.35, ik: 2, hx: 0, hy: 0.45, hz: 0.25, headP: 0.2 }], [0.9, { lean: 0.25, hipFL: 0.4, hipFR: 0.4, kneeL: 0.5, kneeR: 0.5, ik: 2, hx: 0, hy: 0.3, hz: 0.15 }]] },
   stump: { dur: 0.9, mark: 0.4, keys: [[0, KEEP], [0.2, { lean: 0.4, hipFL: 1.0, hipFR: 1.0, kneeL: 1.3, kneeR: 1.3, hipAL: 0.4, hipAR: 0.4, ik: 2, hx: 0, hy: 0.5, hz: 0.1 }], [0.4, { lean: 0.8, hipFL: 1.0, hipFR: 1.1, kneeL: 1.2, kneeR: 1.3, ik: 2, hx: 0, hy: 0.85, hz: -0.25 }], [0.9, { lean: 0.3, hipFL: 0.5, hipFR: 0.5, kneeL: 0.6, kneeR: 0.6, ik: 2, hx: 0, hy: 0.5, hz: 0.3 }]] },
+  // ---------------- fielding effort (v3 scene: dives, slides, leaps, fumbles, drops, relays)
+  /** Forward full-length dive: take-off, airborne at full stretch (mark), belly landing, lying with the arms out. */
+  diveFwd: { dur: 1.3, mark: 0.3, keys: [
+    [0, { lean: 0.55, hipFL: 0.6, kneeL: 0.7, hipFR: -0.3, kneeR: 0.4, shFL: 1.2, shFR: 1.2, elbL: 0.5, elbR: 0.5, headP: -0.2 }],
+    [0.14, { bodyP: 0.85, hop: 0.35, lean: 0.2, hipFL: 0.1, kneeL: 0.2, hipFR: -0.4, kneeR: 0.5, ik: 2, hx: 0, hy: 0.35, hz: 0.95, headP: -0.7 }],
+    [0.3, { bodyP: 1.45, hop: 0.28, lean: 0.05, hipFL: -0.1, kneeL: 0.15, hipFR: -0.2, kneeR: 0.35, ik: 2, hx: 0, hy: 0.12, hz: 1.12, headP: -0.9 }],
+    [0.48, { bodyP: 1.52, hop: 0, lean: 0, hipFL: -0.1, kneeL: 0.3, hipFR: -0.15, kneeR: 0.5, ik: 2, hx: 0, hy: 0.1, hz: 1.08, headP: -0.85 }],
+    [1.3, { bodyP: 1.5, hop: 0, lean: 0.05, hipFL: -0.1, kneeL: 0.5, hipFR: -0.1, kneeR: 0.7, ik: 2, hx: 0.05, hy: 0.15, hz: 0.95, headP: -0.75, headY: 0.2 }]] },
+  /** Up from a forward dive (prone → crouch → ready). */
+  getUp: { dur: 0.9, keys: [
+    [0, { bodyP: 1.5, kneeL: 0.5, kneeR: 0.7, hipFL: -0.1, hipFR: -0.1, ik: 2, hx: 0.05, hy: 0.15, hz: 0.95, headP: -0.75 }],
+    [0.32, { bodyP: 0.85, lean: 0.3, hipFL: 1.5, kneeL: 2.0, hipFR: 0.6, kneeR: 1.2, ik: 0, shFL: 1.5, shFR: 1.5, elbL: 0.3, elbR: 0.3, headP: -0.4 }],
+    [0.62, { bodyP: 0.15, lean: 0.6, hipFL: 1.0, kneeL: 1.2, hipFR: 0.5, kneeR: 0.8, shFL: 0.8, shFR: 0.8, headP: -0.2 }],
+    [0.9, READY]] },
+  /** Up from a sideways dive (diveRight end pose → ready). */
+  sideUp: { dur: 0.9, keys: [
+    [0, { bodyR: 1.45, ik: 2, hx: 0.6, hy: 0.35, hz: 0.25, hipAL: 0.3, kneeL: 0.9, kneeR: 1.0 }],
+    [0.35, { bodyR: 0.65, lean: 0.5, hipFL: 1.2, kneeL: 1.5, hipFR: 1.0, kneeR: 1.6, ik: 0, shFR: 0.8, elbR: 0.4, shFL: 0.5 }],
+    [0.9, READY]] },
+  /** Sliding stop on the left hip; the right hand sweeps the ball back infield at the mark. */
+  slideFlick: { dur: 1.4, mark: 0.45, keys: [
+    [0, { lean: 0.5, kneeL: 0.8, kneeR: 0.6, shFL: 0.8, shFR: 0.8, elbL: 1, elbR: 1 }],
+    [0.22, { bodyR: -1.1, lean: 0.25, hipFL: 0.9, kneeL: 0.3, hipFR: 0.4, kneeR: 1.5, hipAR: 0.3, shFL: 0.6, shAL: 1.0, elbL: 0.2, shFR: 1.3, shAR: 0.2, elbR: 0.2, headP: 0.3 }],
+    [0.45, { bodyR: -1.15, lean: 0.2, hipFL: 0.9, kneeL: 0.3, hipFR: 0.4, kneeR: 1.5, shFL: 0.6, shAL: 1.0, shFR: 0.7, shAR: 0.5, elbR: 0.1, twist: 0.3, headP: 0.35 }],
+    [0.62, { bodyR: -1.15, lean: 0.2, shFR: -0.9, shAR: 0.9, elbR: 0.2, twist: -0.4, headY: -0.6, headP: 0.1 }],
+    [1.4, { bodyR: -1.05, lean: 0.3, kneeL: 0.4, kneeR: 1.3, shFR: 0.3, shAR: 0.3, shFL: 0.4, shAL: 0.9, headY: -0.4, twist: -0.2 }]] },
+  /** Leap at the rope, both arms at full stretch (mark = top of the jump). */
+  leap: { dur: 1.2, mark: 0.42, keys: [
+    [0, { lean: 0.2, kneeL: 0.5, kneeR: 0.5, headP: -0.6 }],
+    [0.18, { lean: 0.35, hipFL: 0.7, hipFR: 0.7, kneeL: 1.1, kneeR: 1.1, shFL: -0.4, shFR: -0.4, headP: -0.7 }],
+    [0.42, { hop: 0.7, lean: -0.15, hipFL: 0.1, hipFR: -0.1, kneeL: 0.25, kneeR: 0.5, shFL: 3.0, shFR: 3.12, shAL: 0.1, shAR: 0.05, elbL: 0.05, elbR: 0, headP: -0.95 }],
+    [0.7, { hop: 0, lean: 0.25, kneeL: 0.8, kneeR: 0.8, hipFL: 0.6, hipFR: 0.6, shFL: 1.5, shFR: 1.5, elbL: 0.3, elbR: 0.3, headP: -0.5 }],
+    [1.2, { lean: 0.1, kneeL: 0.2, kneeR: 0.2, hipFL: 0.1, hipFR: 0.1, shFL: 0.3, shFR: 0.3, headP: -0.4 }]] },
+  /** Hands on hips, watching the ball sail away. */
+  watch: { dur: 3, loop: true, keys: [[0, { shAL: 0.65, shAR: 0.65, shFL: -0.25, shFR: -0.25, elbL: 1.9, elbR: 1.9, headP: -0.5 }], [1.5, { shAL: 0.7, shAR: 0.62, shFL: -0.25, shFR: -0.2, elbL: 1.9, elbR: 1.95, headP: -0.45, headY: 0.15 }], [3, { shAL: 0.65, shAR: 0.65, shFL: -0.25, shFR: -0.25, elbL: 1.9, elbR: 1.9, headP: -0.5 }]] },
+  /** Misfield: goes down to gather (mark), the ball squirts away, head turns after it. */
+  fumble: { dur: 1.2, mark: 0.3, keys: [
+    [0, { lean: 0.45, kneeL: 0.5, kneeR: 0.4 }],
+    [0.3, { lean: 1.1, hipFL: 0.9, kneeL: 1.1, hipFR: 0.3, kneeR: 0.6, ik: 2, hx: 0, hy: 0.55, hz: -0.65, headP: 0.5 }],
+    [0.45, { lean: 0.95, hipFL: 0.9, kneeL: 1.1, hipFR: 0.3, kneeR: 0.6, ik: 2, hx: 0.15, hy: 0.4, hz: -0.4, headP: 0.6, headY: 0.4 }],
+    [0.75, { lean: 0.5, hipFL: 0.4, kneeL: 0.5, ik: 0, shFL: 0.4, shFR: 0.6, elbL: 0.8, elbR: 0.8, headY: 1.1, twist: 0.4 }],
+    [1.2, { lean: 0.4, kneeL: 0.4, ik: 0, headY: 0.9, twist: 0.3 }]] },
+  /** Hands cupped low in front while running in (upper-body overlay for running catches). */
+  catchCup: { dur: 1, loop: true, keys: [[0, { ik: 2, hx: 0, hy: 0.42, hz: 0.05, headP: 0.45 }], [1, { ik: 2, hx: 0, hy: 0.42, hz: 0.05, headP: 0.45 }]] },
+  /** Low catch at the end of a run (knees bent, hands at the shins). */
+  catchLow: { dur: 1.0, mark: 0.3, keys: [[0, { lean: 0.5, ik: 2, hx: 0, hy: 0.5, hz: 0 }], [0.3, { lean: 0.75, hipFL: 0.8, hipFR: 0.6, kneeL: 1.0, kneeR: 0.8, ik: 2, hx: 0, hy: 0.45, hz: -0.35, headP: 0.6 }], [1.0, { lean: 0.2, ik: 2, hx: 0, hy: 0.3, hz: 0.25, headP: 0.2 }]] },
+  /** Dropped: the ball bursts out of the hands after the mark, a grab at it, then down on the haunches. */
+  dropCatch: { dur: 1.4, mark: 0.35, keys: [
+    [0, { ...READY, ik: 2, hx: 0, hy: 0.45, hz: 0.45 }],
+    [0.35, { lean: 0.1, ik: 2, hx: 0, hy: 0.35, hz: 0.45, headP: 0.4, kneeL: 0.35, kneeR: 0.35 }],
+    [0.5, { lean: 0.35, ik: 2, hx: 0.1, hy: 0.55, hz: 0.1, headP: 0.6 }],
+    [0.75, { lean: 0.85, hipFL: 0.7, hipFR: 0.7, kneeL: 0.9, kneeR: 0.9, ik: 2, hx: 0, hy: 0.6, hz: -0.55, headP: 0.6 }],
+    [1.4, { lean: 0.7, hipFL: 0.6, hipFR: 0.6, kneeL: 0.8, kneeR: 0.8, ik: 2, hx: 0, hy: 0.5, hz: -0.5, headP: 0.5 }]] },
+  /** Boundary relay: caught overhead at the rope, then tossed up and back infield (mark) before stepping over. */
+  relayToss: { dur: 1.0, mark: 0.35, keys: [
+    [0, { ik: 2, hx: 0, hy: 0.25, hz: 1.0, headP: -0.8, lean: -0.2 }],
+    [0.2, { ik: 2, hx: 0, hy: 0.05, hz: 0.7, lean: -0.3, headP: -0.3, kneeL: 0.4 }],
+    [0.35, { ik: 2, hx: 0, hy: 0.55, hz: 1.05, lean: -0.35, headP: -0.6, hop: 0.15 }],
+    [0.7, { ik: 0, shFL: 2.2, shFR: 2.2, lean: -0.25, hop: 0, kneeL: 0.5, kneeR: 0.3, headP: -0.4 }],
+    [1.0, { ik: 0, shFL: 1.0, shFR: 1.0, lean: -0.1 }]] },
+  /** Runner breaks the stumps with the ball in hand (bowler / fielder at the stumps). */
+  breakStumps: { dur: 0.8, mark: 0.28, keys: [[0, { lean: 0.3, ik: 2, hx: 0.1, hy: 0.45, hz: 0.2 }], [0.28, { lean: 0.8, hipFL: 0.7, hipFR: 0.7, kneeL: 0.9, kneeR: 0.8, ik: 2, hx: 0.15, hy: 0.75, hz: -0.45, headP: 0.5 }], [0.8, { lean: 0.3, ik: 0, shFR: 2.6, elbR: 0.2, shFL: 0.4, headP: -0.3 }]] },
+  // ---------------- wicket celebrations (fielding side)
+  /** Catcher throws the ball high in the air (release at the mark). */
+  tossUp: { dur: 1.2, mark: 0.32, keys: [[0, { shFR: 0.6, elbR: 1.4, lean: 0.1 }], [0.2, { shFR: 0.2, elbR: 1.0, lean: 0.25, kneeL: 0.5, kneeR: 0.5 }], [0.32, { shFR: 2.9, elbR: 0.1, lean: -0.25, headP: -0.7, hop: 0.1 }], [0.7, { shFR: 2.9, shFL: 2.3, elbR: 0.1, headP: -0.6, lean: -0.2, hop: 0.05 }], [1.2, { shFR: 2.6, shFL: 2.6, shAL: 0.5, shAR: 0.5, headP: -0.4 }]] },
+  /** Arms out wide (the bowler's "aeroplane" run-away) – used as an upper-body overlay while running. */
+  aeroplane: { dur: 1.2, loop: true, keys: [[0, { shAL: 1.5, shAR: 1.5, shFL: 0.1, shFR: 0.1, elbL: 0.1, elbR: 0.1, headP: -0.3 }], [0.6, { shAL: 1.35, shAR: 1.65, shFL: 0.2, shFR: 0.0, elbL: 0.15, elbR: 0.05, headP: -0.4, headY: 0.2 }], [1.2, { shAL: 1.5, shAR: 1.5, shFL: 0.1, shFR: 0.1, elbL: 0.1, elbR: 0.1, headP: -0.3 }]] },
+  highFive: { dur: 0.9, mark: 0.35, keys: [[0, { shFR: 1.0, elbR: 0.8 }], [0.25, { shFR: 2.6, shAR: 0.25, elbR: 0.4, lean: -0.1 }], [0.35, { shFR: 2.75, shAR: 0.1, elbR: 0.1, hop: 0.12, lean: -0.15, headP: -0.3 }], [0.9, { shFR: 1.2, elbR: 0.8, hop: 0 }]] },
+  /** Arms round the team-mates, bobbing. */
+  huddle: { dur: 1.2, loop: true, keys: [[0, { lean: 0.38, hipFL: 0.3, hipFR: 0.3, kneeL: 0.45, kneeR: 0.45, shFL: 1.25, shFR: 1.25, shAL: 1.15, shAR: 1.15, elbL: 0.35, elbR: 0.35, headP: 0.35 }], [0.6, { lean: 0.42, hipFL: 0.35, hipFR: 0.35, kneeL: 0.7, kneeR: 0.7, shFL: 1.3, shFR: 1.3, shAL: 1.1, shAR: 1.1, elbL: 0.4, elbR: 0.4, headP: 0.4, hop: 0.06 }], [1.2, { lean: 0.38, hipFL: 0.3, hipFR: 0.3, kneeL: 0.45, kneeR: 0.45, shFL: 1.25, shFR: 1.25, shAL: 1.15, shAR: 1.15, elbL: 0.35, elbR: 0.35, headP: 0.35 }]] },
   // ---------------- umpire
   umpIdle: { dur: 3, loop: true, keys: [[0, UMP], [1.5, { ...UMP, lean: 0.04 }], [3, UMP]] },
   umpWatch: { dur: 2, loop: true, keys: [[0, { lean: 0.42, hipFL: 0.35, hipFR: 0.35, kneeL: 0.4, kneeR: 0.4, shFL: 0.75, shFR: 0.75, elbL: 0.25, elbR: 0.25, headP: -0.35 }], [2, { lean: 0.42, hipFL: 0.35, hipFR: 0.35, kneeL: 0.4, kneeR: 0.4, shFL: 0.75, shFR: 0.75, elbL: 0.25, elbR: 0.25, headP: -0.35 }]] },

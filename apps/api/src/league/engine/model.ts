@@ -65,8 +65,21 @@ export const DIFFICULTY_TUNING: Record<Difficulty, DifficultyTuning> = {
   HARD: { perfect: 42, good: 100, zero: 190, accuracyBonus: -0.03, riskMul: 1.15, contactMul: 0.95 },
 };
 
+/**
+ * Engine v4 tuning: v2/v3 had Normal (riskMul 1.35) harsher than Hard (1.15). From v4 every knob is monotonic –
+ * wider timing windows, more contact and less dismissal risk the easier the level. Bowling accuracy is unchanged.
+ */
+export const DIFFICULTY_TUNING_V4: Record<Difficulty, DifficultyTuning> = {
+  BEGINNER: { perfect: 130, good: 260, zero: 300, accuracyBonus: 0.16, riskMul: 0.6, contactMul: 1.1 },
+  EASY: { perfect: 95, good: 200, zero: 260, accuracyBonus: 0.1, riskMul: 0.8, contactMul: 1.06 },
+  NORMAL: { perfect: 70, good: 150, zero: 230, accuracyBonus: 0.03, riskMul: 1, contactMul: 1 },
+  HARD: { perfect: 42, good: 100, zero: 190, accuracyBonus: -0.03, riskMul: 1.2, contactMul: 0.95 },
+  LEGEND: { perfect: 32, good: 80, zero: 170, accuracyBonus: -0.07, riskMul: 1.38, contactMul: 0.92 },
+};
+
 /** Tuning for a match's engine version (state.v). */
-export const tuningFor = (difficulty: Difficulty, version: number): DifficultyTuning => (version <= 1 ? DIFFICULTY_TUNING_V1 : DIFFICULTY_TUNING)[difficulty];
+export const tuningFor = (difficulty: Difficulty, version: number): DifficultyTuning =>
+  (version <= 1 ? DIFFICULTY_TUNING_V1 : version >= 4 ? DIFFICULTY_TUNING_V4 : DIFFICULTY_TUNING)[difficulty];
 
 /* ------------------------------ delivery execution ------------------------------ */
 

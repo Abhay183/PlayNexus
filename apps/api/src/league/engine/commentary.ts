@@ -3,7 +3,7 @@
  * match RNG so they replay identically; every line reflects what actually happened.
  */
 import type { Rng } from "./rng";
-import type { Delivery, DismissalKind } from "./types";
+import type { Delivery, DismissalKind, FieldingPlay } from "./types";
 
 export interface CommentaryInput {
   bowler: string;
@@ -19,6 +19,8 @@ export interface CommentaryInput {
   milestone: string | null;
   /** v3: the user's stroke (adds the shot name to boundary lines). */
   shot?: "defend" | "ground" | "loft" | "drive" | "cut" | "pull" | "sweep";
+  /** v4: the fielding play on this ball and the fielder's short name. */
+  fielding?: { play: FieldingPlay; fielder: string };
 }
 
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
@@ -68,6 +70,37 @@ const T = {
   shotFour: { drive: "drives", cut: "cuts", pull: "pulls", sweep: "sweeps", ground: "punches" } as Record<string, string>,
 };
 
+/** v4 fielding lines ({field} = fielder, {region} = where it happened, {at} = "at deep cover" / "behind the stumps", {n}/{s} = runs). */
+const F = {
+  catch: {
+    regulation: ["OUT! {bat} picks out {field} {at} – a simple catch.", "Caught! {field} settles under it {at}. {bat} has to go.", "Straight down the throat of {field} {at}. {bat} is gone."],
+    diving: ["WHAT A CATCH! {field} flings himself full length {at} and comes up with the ball. {bat} can't believe it.", "Taken at full stretch! {field} dives {at} – {bat} is out.", "Stunning grab by {field}, horizontal {at}. {bat} departs."],
+    running: ["{field} covers a lot of ground from {region}, keeps his eyes on it and holds on! {bat} is out.", "Long run, safe hands – {field} takes it on the move {at}. {bat} goes.", "Skied! {field} charges in from {region} and pouches it. {bat} has to walk."],
+    boundary: ["Caught on the rope! {field} judges it perfectly {at}, toes inside the line. {bat} is gone.", "{bat} went for the big one but {field} takes it right on the boundary {at}!", "Juggled, then held – {field} keeps his balance at the rope {at}. Out!"],
+    keeper: ["Edged and taken! {field} gloves it behind – {bat} is out.", "Nicked off! Caught behind by {field}.", "Thin edge, and {field} makes no mistake behind the stumps. {bat} goes."],
+    caught_and_bowled: ["Caught and bowled! {bowl} holds on – {bat} is gone.", "Return catch! {bowl} sticks out a hand in his follow-through and it sticks. {bat} is out."],
+  },
+  dropped: {
+    sitter: ["DROPPED! That's a sitter – {field} puts it down {at}. {bat} gets a life.", "Oh no! {field} spills a straightforward chance {at}. {bat} survives."],
+    regulation: ["Dropped! {field} gets two hands to it {at} but it pops out. {bat} lives on.", "Put down! A regulation chance to {field} {at} goes begging."],
+    hard: ["Dropped! {field} dives {at}, gets a hand to it, can't hold on. A tough chance.", "Half a chance – {field} {at} gets there but it bursts through his fingers. {bat} survives."],
+  },
+  droppedRuns: ["They scamper {n} run{s}.", "{n} run{s} taken while the ball was loose."],
+  boundarySave: ["Brilliant save on the rope! {field} slides {at} and flicks it back – they run {n}.", "Superb athleticism from {field} {at}: dives, palms it in before touching the rope. {n} run{s}.", "Saved! {field} hunts it down {at} and keeps it to {n}."],
+  divingStop: ["Superb stop! {field} dives {at} and saves {saved} – {runsText}.", "Full-length dive from {field} {at} cuts it off. {runsText}."],
+  misfield: ["Misfield {at}! {field} lets it through his hands – an extra run.", "Fumbled by {field} {at}, and they come back for another."],
+  misfieldRope: ["Misfield! It goes through {field} {at} and runs away to the boundary. Four."],
+  runOutHit: {
+    direct: ["Direct hit! {field} swoops from {region} and breaks the stumps – {bat} is short of his ground!", "Bullseye! {field} throws down the stumps from {region}. {bat} is run out."],
+    relay: ["Run out! {field} gets the ball in quickly from {region} and the bails come off – {bat} is gone.", "Mix-up in the middle and {field} makes them pay with a flat throw from {region}. {bat} is run out."],
+  },
+  runOutMiss: {
+    direct: ["{field} has a shy at the stumps from {region} and misses – {bat} would have been gone!", "Missed! {field} goes for the direct hit from {region}; a hit and that was out."],
+    relay: ["Fumbled! The throw from {field} {at} beats the bowler's hands – a run-out chance goes begging.", "Should have been a run out – {field}'s throw from {region} is wide of the stumps."],
+  },
+  beaten: ["FOUR! {field} gives chase towards {region} but it beats him to the rope.", "FOUR! {field} dives {at} – just too late, it's over the line.", "FOUR! No stopping that one, {field} {at} can only watch it go."],
+};
+
 const LINE_WORDS: Record<string, string> = { "wide-off": "outside off", "down-leg": "down the leg side", off: "outside off", middle: "outside off", leg: "down the leg side" };
 
 /** Builds a short, accurate commentary line for one delivery. */
@@ -83,6 +116,30 @@ export function commentaryLine(c: CommentaryInput, rng: Rng): string {
   if (c.extras?.kind === "nb") {
     v.nbWhy = c.delivery.length === "bouncer" ? "second bouncer of the over" : c.delivery.length === "full_toss" ? "high full toss above the waist" : "overstepped";
     parts.push(fill(rng.pick(T.noBall), v));
+  }
+  const fp = c.fielding?.play;
+  if (fp && c.fielding) {
+    // Catches / drops by the keeper or the bowler: "behind the stumps" / "in his follow-through" reads better than the region name.
+    const region = c.region ?? "the deep";
+    const at = c.region === "the keeper" ? "behind the stumps" : c.region === "the bowler" ? "in his follow-through" : `at ${region}`;
+    const fv: Record<string, string> = { ...v, field: c.fielding.fielder, region, at, n: String(c.runs), s: c.runs === 1 ? "" : "s" };
+    if (c.wicket) fv.bat = c.wicket.batter;
+    let line: string | null = null;
+    if (fp.kind === "catch" && c.wicket?.kind === "caught") line = fill(rng.pick(F.catch[fp.style]), fv);
+    else if (fp.kind === "run_out_chance" && fp.hit && c.wicket?.kind === "run_out") line = fill(rng.pick(fp.direct ? F.runOutHit.direct : F.runOutHit.relay), fv);
+    else if (!c.wicket) {
+      if (fp.kind === "dropped") line = fill(rng.pick(F.dropped[fp.chance]), fv) + (c.runs ? " " + fill(rng.pick(F.droppedRuns), fv) : "");
+      else if (fp.kind === "boundary_save") line = fill(rng.pick(F.boundarySave), fv);
+      else if (fp.kind === "diving_stop") line = fill(rng.pick(F.divingStop), { ...fv, saved: fp.saved === 1 ? "a run" : `${fp.saved} runs`, runsText: c.runs ? `just ${c.runs} run${c.runs === 1 ? "" : "s"}` : "no run" });
+      else if (fp.kind === "misfield") line = fill(rng.pick(c.boundary === 4 ? F.misfieldRope : F.misfield), fv);
+      else if (fp.kind === "run_out_chance" && !fp.hit) line = fill(rng.pick(fp.direct ? F.runOutMiss.direct : F.runOutMiss.relay), fv) + (c.runs ? ` ${c.runs === 1 ? "One" : "Two"} run${c.runs === 1 ? "" : "s"}.` : "");
+      else if (fp.kind === "beaten" && c.boundary === 4) line = fill(rng.pick(F.beaten), fv);
+    }
+    if (line) {
+      parts.push(line);
+      if (c.milestone) parts.push(c.milestone);
+      return parts.join(" ");
+    }
   }
   if (c.wicket) {
     v.field = c.wicket.fielder ?? "the fielder";

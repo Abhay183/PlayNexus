@@ -8,10 +8,11 @@ import type { Difficulty, InningsState, Overs, Phase, Player, Ratings, Roster, X
  * Engine / outcome-model version stamped on new matches (state.v) and seasons (engineVersion).
  * v1: original model. v2: rebalanced user batting + wider Easy/Normal timing windows (model.ts).
  * Older matches keep their own version, so stored seasons and saved exhibitions replay exactly.
- * AI-vs-AI outcomes and user bowling are identical in every version.
+ * v3: bowling plans, shot families, fields, conditions. v4: monotonic difficulty (risk rises Beginner → Legend) and
+ * the fielding layer (catches by style, drops, boundary saves, diving stops, misfields, run-out chances – fielding.ts).
  */
-export const ENGINE_VERSION = 3;
-export const SUPPORTED_ENGINE_VERSIONS: readonly number[] = [1, 2, 3];
+export const ENGINE_VERSION = 4;
+export const SUPPORTED_ENGINE_VERSIONS: readonly number[] = [1, 2, 3, 4];
 /** Overs allowed in engine v1–v2 (and the classic presets). */
 export const OVERS_OPTIONS: readonly Overs[] = [2, 5, 10, 20];
 /** Engine v3: presets shown in the UI; any whole number MIN_OVERS..MAX_OVERS is allowed. */

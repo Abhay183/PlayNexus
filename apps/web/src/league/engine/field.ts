@@ -119,7 +119,7 @@ export interface FieldSpot {
 }
 
 /** Positions (for a right-hander; mirror x for a left-hander) – keeper and bowler are added by the UI. */
-const SPOTS: Record<string, [number, number]> = {
+export const SPOT_XY: Readonly<Record<string, readonly [number, number]>> = {
   "Slip": [0.12, 0.16], "2nd slip": [0.2, 0.15], "Gully": [0.3, 0.1], "Short leg": [-0.12, 0.02], "Silly point": [0.12, -0.03],
   "Point": [0.42, 0.0], "Cover": [0.38, -0.25], "Extra cover": [0.26, -0.38], "Mid-off": [0.12, -0.45], "Mid-on": [-0.12, -0.45],
   "Midwicket": [-0.38, -0.2], "Square leg": [-0.42, 0.05], "Short fine leg": [-0.25, 0.3], "Short third man": [0.28, 0.3],
@@ -148,7 +148,7 @@ export function fieldPositions(preset: FieldPreset, maxOut: number, leftHanded =
     ...L.deep.map((n, i): [string, boolean] => (i < keep ? [n, true] : [L.ringFallback[i], false])),
   ];
   return names.map(([name, deep]) => {
-    const [x, y] = SPOTS[name];
+    const [x, y] = SPOT_XY[name];
     return { name, x: leftHanded ? -x : x, y, deep };
   });
 }

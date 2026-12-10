@@ -9,7 +9,7 @@
 import type { ConditionEffect } from "./conditions";
 import type { FieldEffect } from "./field";
 import {
-  DIFFICULTY_TUNING, isSpinType, LENGTH_LABELS, LINE_LABELS, timingQuality, type RawOutcome, type UserBatOutcome,
+  isSpinType, tuningFor, LENGTH_LABELS, LINE_LABELS, timingQuality, type RawOutcome, type UserBatOutcome,
 } from "./model";
 import type { Rng } from "./rng";
 import { batScore, bowlScore } from "./rules";
@@ -308,12 +308,14 @@ export interface UserBatOutcomeV3 extends UserBatOutcome, RawOutcomeV3 {
  * Field and conditions apply: deep fields cut boundaries, close catchers take more edges, seam / turn add deception.
  */
 export function userBatOutcomeV3(
-  d: Delivery, input: BatInput, bat: Ratings, bowl: Ratings, difficulty: Difficulty, spin: boolean, fx: FieldEffect, cond: ConditionEffect, rng: Rng,
+  d: Delivery, input: BatInput, bat: Ratings, bowl: Ratings, difficulty: Difficulty, spin: boolean, fx: FieldEffect, cond: ConditionEffect, rng: Rng, version = 3,
 ): UserBatOutcomeV3 {
-  const tune = DIFFICULTY_TUNING[difficulty];
+  // v3 uses the v2 tuning table; v4 the monotonic one (model.ts DIFFICULTY_TUNING_V4). Same formula otherwise.
+  const tv = version >= 4 ? 4 : 2;
+  const tune = tuningFor(difficulty, tv);
   const shot = input.shot;
   const direction = FIXED_DIRECTION[shot] ?? input.direction;
-  const tq = timingQuality(input.timing, bat.tech, difficulty, 2);
+  const tq = timingQuality(input.timing, bat.tech, difficulty, tv);
   const f = shotFit(shot, direction, d, spin);
   const deception = clamp(d.quality * (bowl.skill / 100) * (DECEPTION[d.kind] ?? 0.1) + Math.max(0, cond.dq) * 0.6, 0, 0.6);
   let c = tq * f.length * (0.55 + 0.45 * f.line) * (0.8 + 0.3 * (batScore(bat) / 100)) * (1 - deception * (1 - tq * 0.6)) * tune.contactMul;
@@ -383,4 +385,58 @@ export function userBatOutcomeV3(
     if (rng.chance(0.01)) return { ...base, runs: 0, out: false, byes: { kind: "b", runs: rng.chance(0.15) ? 4 : 1 }, hint: null };
   }
   return { ...base, runs, out: false, byes: null, hint: null };
+}
+
+/* ------------------------------ auto shot (batting intent → stroke) ------------------------------ */
+
+/**
+ * Batting intents for "auto shot" mode: the player chooses what they want to do and (optionally) where, and the stroke
+ * that best fits the actual delivery is played. It's a UI helper – the server still receives a plain BatInput (shot +
+ * direction + timing), so it needs no new trust: any shot could be sent anyway.
+ */
+export type BatIntent = "defend" | "rotate" | "attack" | "loft";
+export const BAT_INTENTS: readonly BatIntent[] = ["defend", "rotate", "attack", "loft"];
+export const INTENT_LABELS: Record<BatIntent, string> = { defend: "Defend", rotate: "Rotate", attack: "Attack", loft: "Loft" };
+export const INTENT_NOTES: Record<BatIntent, string> = {
+  defend: "Block it – safest, the odd single.",
+  rotate: "Work it into a gap for one or two.",
+  attack: "Drive, cut, pull or sweep along the ground – the right stroke for the ball.",
+  loft: "Go aerial – loft or pull for six. Riskiest.",
+};
+/** Candidate strokes per intent, in tie-break order. */
+export const INTENT_SHOTS: Record<BatIntent, readonly Shot[]> = {
+  defend: ["defend"],
+  rotate: ["ground", "sweep"],
+  attack: ["drive", "cut", "pull", "sweep", "ground"],
+  loft: ["loft", "pull"],
+};
+const DIRS: readonly Direction[] = ["off", "straight", "leg"];
+
+/**
+ * The stroke (and direction) that best fits a delivery for an intent, using the engine's own shotFit. `preferred` is the
+ * player's chosen direction: other directions only win when they fit clearly better (a 0.12 penalty), and a stroke with a
+ * fixed direction (cut → off, pull / sweep → leg) pays a smaller 0.06 penalty when it isn't the preferred side.
+ */
+export function autoShot(intent: BatIntent, preferred: Direction, d: Pick<Delivery, "length" | "line">, spin: boolean): { shot: Shot; direction: Direction; fit: number } {
+  let best: { shot: Shot; direction: Direction; fit: number } | null = null;
+  let bestScore = -Infinity;
+  for (const shot of INTENT_SHOTS[intent]) {
+    const fixed = FIXED_DIRECTION[shot];
+    for (const dir of fixed ? [fixed] : DIRS) {
+      const fit = shotFit(shot, dir, d, spin).fit;
+      const score = fit - (dir === preferred ? 0 : fixed ? 0.06 : 0.12);
+      if (score > bestScore + 1e-9) { bestScore = score; best = { shot, direction: fixed ? preferred : dir, fit: Math.round(fit * 100) / 100 }; }
+    }
+  }
+  return best!;
+}
+
+const BALL_NOUN: Record<Length, string> = { yorker: "a yorker", full: "a full ball", good: "a good-length ball", short: "a short ball", bouncer: "a bouncer", full_toss: "a full toss" };
+const BALL_WAS: Record<Length, string> = { yorker: "a yorker", full: "full", good: "a good length", short: "short", bouncer: "a bouncer", full_toss: "a full toss" };
+
+/** One-line feedback on a shot choice (fit from shotFit), e.g. "Good pull for a short ball" / "Wrong shot – that was full". */
+export function shotChoiceNote(shot: Shot, fit: number, d: Pick<Delivery, "length" | "line">): string {
+  if (fit >= 0.8) return `Good ${SHOT_LABELS[shot].toLowerCase()} for ${BALL_NOUN[d.length]}`;
+  if (fit >= 0.6) return `${SHOT_LABELS[shot]} was OK for ${BALL_NOUN[d.length]}`;
+  return `Wrong shot – that was ${BALL_WAS[d.length]}`;
 }

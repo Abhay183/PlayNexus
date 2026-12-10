@@ -11,15 +11,19 @@ import type { BallEvent, Delivery, Direction, Shot } from "../../../../league/en
 import { fieldPositions } from "../../../../league/engine/field";
 import { CLIPS, clipMark, type Gait, GAIT_SPEED } from "./anim";
 import { clamp, dist2, hash32, mulberry, type V2, type V3, yawTo } from "./math";
-import { arcMs, type BallSeg, flyTimeAtDistance, flyTo, planDelivery, rollTimeFraction, rollTo, type DeliveryPlan } from "./physics";
+import { arcMs, type BallSample, type BallSeg, flyTimeAtDistance, flyTo, planDelivery, rollTimeFraction, rollTo, sampleBall, type DeliveryPlan } from "./physics";
+import {
+  type BallAt, type CatchStyle, DIVE_FWD, DIVE_SIDE, type DivePlan, eventFielding, type FieldingPlay, isV4Fielding, LEAP, planBeatenDive, planDivingStop, SPRINT, sprintAccelFrac, sprintDist, sprintMs,
+} from "./fielding";
 import type { CameraMode, MatchContext, OverlayKind, OverlayPayload, SceneCue, ScenePlayer } from "./types";
 import {
-  BOARD_R, BOUNDARY_R, CONTACT_Y, PITCH_LEN, distToRing, fromCentre, homes, offSign, pavilionGate, regionDir, runupMs, spotToWorld, standHeightAt, type Homes,
+  BOARD_R, BOUNDARY_R, CENTRE_Y, CONTACT_Y, PITCH_LEN, REGION_ANGLE, distToRing, fromCentre, homes, offSign, pavilionGate, regionDir, runupMs, spotToWorld, standHeightAt, type Homes,
 } from "./world";
 
 export type ActorId = string;
 export type Face = { k: "yaw"; v: number } | { k: "at"; x: number; y: number } | { k: "move" };
-export type Ease = "lin" | "dec" | "acc" | "smooth";
+/** "run": standing-start sprint (accelerates for `Action.acc` of the move, then top speed). */
+export type Ease = "lin" | "dec" | "acc" | "smooth" | "run";
 
 export interface Action {
   /** Clip start (ms). */
@@ -44,6 +48,8 @@ export interface Action {
   rate?: number;
   /** Hidden (off camera / not in the match yet). */
   hide?: boolean;
+  /** "run" ease: fraction of the move spent accelerating. */
+  acc?: number;
 }
 
 export type ActorKind = "batter" | "bowler" | "keeper" | "fielder" | "umpire";
@@ -95,6 +101,16 @@ export interface Timeline {
   kind: string;
   walkOff: number | null;
   newBatter: number | null;
+  /** Fielding play shown on this ball (engine v4 play, or the one derived from a v1–v3 event), null if none. */
+  fielding: FieldingPlay | null;
+  /** Where `fielding` came from. */
+  fieldingSource: "engine" | "derived" | null;
+  /** Visual play ("beaten-dive", "chase-slide", "leap", "rope-save", "diving-stop", "misfield", "drop", "relay-catch", "direct-hit", …). */
+  play: string;
+  /** The decisive fielding effort (tests / dev tools): who, when, hands vs ball and the gap between them (m). */
+  effort: { actor: ActorId; t: number; hands: V3; ball: V3; margin: number } | null;
+  /** Wicket celebration variant ("run-away", "catch-toss", "run-out-stumps", "keeper-whoop", "hat-trick", "last-wicket"), null if none. */
+  celebration: string | null;
 }
 
 export interface BuildInput {
@@ -159,6 +175,41 @@ export class Builder {
     tr.actions.push({ t, clip: o.clip ?? "idle", gait, upper: o.upper, from: [p[0], p[1]], to: [to[0], to[1]], m0: t, m1: t + ms, ease: o.ease ?? "smooth", face: o.face ?? { k: "move" }, hide: o.hide });
     this.pos.set(id, [to[0], to[1]]);
     return t + ms;
+  }
+  /**
+   * Flat-out sprint from a standing start (fielding model in fielding.ts: acceleration then top speed) to `to`.
+   * Returns the arrival time.
+   */
+  sprint(id: ActorId, t: number, to: V2, o: { clip?: string; face?: Face; upper?: string; gait?: Gait } = {}): number {
+    const tr = this.tracks.get(id); if (!tr) return t;
+    const p = this.where(id);
+    const d = dist2(p[0], p[1], to[0], to[1]);
+    if (d < 0.05) { this.play(id, t, o.clip ?? "ready", o.face ?? { k: "move" }); return t; }
+    const ms = Math.max(140, sprintMs(d));
+    tr.actions.push({ t, clip: o.clip ?? "ready", gait: o.gait ?? (d > 5 ? "sprint" : "run"), upper: o.upper, from: [p[0], p[1]], to: [to[0], to[1]], m0: t, m1: t + ms, ease: "run", acc: sprintAccelFrac(d), face: o.face ?? { k: "move" } });
+    this.pos.set(id, [to[0], to[1]]);
+    return t + ms;
+  }
+  /**
+   * Run from `t0` to arrive at `to` at `tArrive`: a flat-out sprint when that is what it takes (starting later if he
+   * has time to spare would look like standing still, so with time in hand he runs at a matching pace instead).
+   */
+  runTo(id: ActorId, t0: number, tArrive: number, to: V2, o: { clip?: string; face?: Face; upper?: string } = {}): number {
+    const tr = this.tracks.get(id); if (!tr) return t0;
+    const p = this.where(id);
+    const d = dist2(p[0], p[1], to[0], to[1]);
+    const need = sprintMs(d);
+    if (need >= tArrive - t0 - 150) return this.sprint(id, Math.max(t0, tArrive - need), to, o);
+    const ms = tArrive - t0;
+    const v = d / (ms / 1000);
+    tr.actions.push({ t: t0, clip: o.clip ?? "ready", gait: v > 5.5 ? "sprint" : v > 3.2 ? "run" : "jog", upper: o.upper, from: [p[0], p[1]], to: [to[0], to[1]], m0: t0, m1: tArrive, ease: "run", acc: 0.3, face: o.face ?? { k: "move" } });
+    this.pos.set(id, [to[0], to[1]]);
+    return tArrive;
+  }
+  /** Does the actor have any action starting after `t`? – used to leave busy players alone. */
+  busyAfter(id: ActorId, t: number): boolean {
+    const tr = this.tracks.get(id);
+    return !!tr && tr.actions.some((a) => a.t > t);
   }
   /** A clip that also moves the root (dives, delivery stride, slides). */
   lunge(id: ActorId, t: number, clip: string, to: V2, ms: number, face: Face, o: Partial<Action> = {}) {
@@ -279,7 +330,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
 
   const tl: Timeline = {
     seed: eSeed, release: R, arrive: A, contact: null, outcome: null, signal: null, end: A + 1200, pending: !ev, plan, ball, tracks: [], cues, overlays, cams, stumps, crowd,
-    chaser: null, kind: "delivery", walkOff: null, newBatter: null,
+    chaser: null, kind: "delivery", walkOff: null, newBatter: null, fielding: null, fieldingSource: null, play: "", effort: null, celebration: null,
   };
 
   /* ---------- user swing (visual) */
@@ -345,8 +396,11 @@ export function buildTimeline(inp: BuildInput): Timeline {
     return tk;
   };
 
-  /** Batters run `n` runs from A+lead; returns when the last run is complete. `victim` stops short on run n+1. */
-  const runBetween = (n: number, t0: number, victim: ActorId | null = null, shortBy = 1.4, attemptAt = 0): { done: number; victimEnd: 0 | 1; attemptStart: number } => {
+  /**
+   * Batters run `n` runs from t0; returns when the last run is complete. `victim` stops short on run n+1 (run out);
+   * `safeDive` dives in at the end of the last run (a close call that he makes).
+   */
+  const runBetween = (n: number, t0: number, victim: ActorId | null = null, shortBy = 1.4, attemptAt = 0, safeDive: ActorId | null = null): { done: number; victimEnd: 0 | 1; attemptStart: number } => {
     const lanes: Record<string, number> = { striker: 0.95 * off, nonStriker: -0.95 * off };
     const ends: Record<string, 0 | 1> = { striker: 0, nonStriker: 1 };
     let t = t0;
@@ -362,18 +416,26 @@ export function buildTimeline(inp: BuildInput): Timeline {
       for (const id of ["striker", "nonStriker"] as const) {
         const toEnd: 0 | 1 = ends[id] === 0 ? 1 : 0;
         const ty = toEnd === 1 ? PITCH_LEN - 1.55 : 1.55;
-        let target: V2 = [lanes[id], ty];
-        if (attempt && id === victim) target = [lanes[id], toEnd === 1 ? ty - shortBy : ty + shortBy];
-        b.move(id, t, target, "sprint", { ms: RUN_MOVE, ease: "smooth", upper: "runCarry", clip: "groundBat", face: { k: "move" } });
-        if (attempt && id === victim) b.lunge(id, t + RUN_MOVE - 200, "diveCrease", [lanes[id], toEnd === 1 ? ty - shortBy * 0.45 : ty + shortBy * 0.45], 350, { k: "move" });
-        else b.play(id, t + RUN_MOVE, "groundBat", at(lanes[id], toEnd === 1 ? 0 : PITCH_LEN));
+        const sgn = toEnd === 1 ? 1 : -1;
+        const short = attempt && id === victim;
+        const safe = !attempt && safeDive === id && k === n - 1;
+        if (short || safe) {
+          // Flat out, then a full-length dive for the crease (short of it on a run out, just in on a close call).
+          const fin: V2 = [lanes[id], short ? ty - sgn * shortBy * 0.45 : ty + sgn * 0.25];
+          b.move(id, t, [fin[0], fin[1] - sgn * 1.7], "sprint", { ms: RUN_MOVE - 200, ease: "lin", upper: "runCarry", clip: "runCarry", face: { k: "move" } });
+          b.lunge(id, t + RUN_MOVE - 200, "diveCrease", fin, 350, { k: "move" });
+          if (safe) { b.play(id, t + RUN_MOVE + 900, "getUp", { k: "move" }); }
+        } else {
+          b.move(id, t, [lanes[id], ty], "sprint", { ms: RUN_MOVE, ease: "smooth", upper: "runCarry", clip: "groundBat", face: { k: "move" } });
+          b.play(id, t + RUN_MOVE, "groundBat", at(lanes[id], toEnd === 1 ? 0 : PITCH_LEN));
+        }
         ends[id] = toEnd;
       }
       t += RUN_MS;
     }
     const victimEnd = victim ? ends[victim] : 0;
     // After the last completed run: stand and face the other end.
-    if (!victim && n > 0) for (const id of ["striker", "nonStriker"] as const) b.play(id, t0 + n * RUN_MS - RUN_MS + RUN_MOVE + 700, "nsIdle", at(0, ends[id] === 0 ? PITCH_LEN : 0));
+    if (!victim && n > 0) for (const id of ["striker", "nonStriker"] as const) b.play(id, t0 + n * RUN_MS - RUN_MS + RUN_MOVE + (safeDive === id ? 1800 : 700), "nsIdle", at(0, ends[id] === 0 ? PITCH_LEN : 0));
     return { done: t0 + n * RUN_MS - (RUN_MS - RUN_MOVE), victimEnd, attemptStart };
   };
 
@@ -418,6 +480,75 @@ export function buildTimeline(inp: BuildInput): Timeline {
     b.play(who, t, clip, who === "umpBowl" ? yawFace(Math.PI) : at(0, 1));
     tl.signal = tl.signal === null ? t : Math.max(tl.signal, t);
     cue(t + 200, "umpire", 0.6);
+  };
+
+  /* ----------------- fielding (scene v3): the engine's v4 play, or one derived from a v1–v3 result */
+  const fpE = eventFielding(ev);
+  const v4 = isV4Fielding(ev);
+  if (fpE) { tl.fielding = fpE; tl.fieldingSource = "engine"; }
+  const earliest = A + SPRINT.react;
+  const tmpV: V3 = [0, 0, 0];
+  const bsTmp: BallSample = { visible: false, held: null, seg: -1 };
+  const ballAt: BallAt = (t, out) => { sampleBall(ball, t, out, bsTmp); return out; };
+  /** Scene actor of a fielding-side player id. */
+  const actorOf = (pid: string | null | undefined): ActorId | null => {
+    if (!pid) return null;
+    if (pid === ctx.keeper.id) return "keeper";
+    if (pid === ctx.bowler.id) return "bowler";
+    return fs.find((f) => f.player && f.player === pid)?.id ?? null;
+  };
+  const playerOf = (id: ActorId): string => b.tracks.get(id)?.player ?? "";
+  /** Duration (ms) of a ground hit from the contact point to `stop` (same model as groundHit). */
+  const groundTime = (stop: V2, v0: number, e: number): number => {
+    const D = Math.hypot(stop[0] - contactPt[0], stop[1] - contactPt[1]);
+    const hopD = Math.min(D * 0.18, 6);
+    const hopMs = Math.max(120, Math.min((hopD / v0) * 1000 * 1.1, arcMs(contactPt[2], 0.036, contactPt[2] + 0.5)));
+    return hopMs + Math.max(150, ((2 * (D - hopD)) / (v0 * (1 + e))) * 1000);
+  };
+  /** Hit speed that brings the ball to `stop` after `ms` (clamped to a plausible 9–42 m/s). */
+  const groundSpeedFor = (stop: V2, ms: number, e: number): number => {
+    let lo = 9, hi = 42;
+    for (let i = 0; i < 32; i++) { const m = (lo + hi) / 2; if (groundTime(stop, m, e) > ms) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  /** First moment (ms) the ball is beyond the rope, scanning [t0, t1]. */
+  const crossTime = (t0: number, t1: number): number => {
+    for (let t = t0; t <= t1; t += 5) { ballAt(t, tmpV); if (fromCentre(tmpV[0], tmpV[1]) >= BOUNDARY_R) return t; }
+    return t1;
+  };
+  /** Fielder who gets closest to `pt` by `t` (flat-out sprint from his spot). */
+  const fastestTo = (pt: V2, t: number): ActorId => {
+    let best = fs[0].id, bd = Infinity;
+    for (const f of fs) {
+      const short = dist2(f.home[0], f.home[1], pt[0], pt[1]) - sprintDist(t - earliest);
+      if (short < bd) { bd = short; best = f.id; }
+    }
+    return best;
+  };
+  /** Up to `count` free fielders nearest to `pt` run in as back-up, stopping `short` metres away. */
+  const backUp = (pt: V2, t: number, exclude: ActorId[], short: number, count = 1): ActorId[] => {
+    const out: ActorId[] = [];
+    const free = fs.filter((f) => !exclude.includes(f.id) && !b.busyAfter(f.id, A)).map((f) => ({ f, d: dist2(b.where(f.id)[0], b.where(f.id)[1], pt[0], pt[1]) })).sort((x, y) => x.d - y.d);
+    for (const { f, d } of free.slice(0, count)) {
+      if (d < short + 3) continue;
+      const p = b.where(f.id);
+      const k = (d - short) / d;
+      const tA = b.sprint(f.id, t + out.length * 90, [p[0] + (pt[0] - p[0]) * k, p[1] + (pt[1] - p[1]) * k], { clip: "ready" });
+      b.play(f.id, tA, "ready", at(pt[0], pt[1]));
+      out.push(f.id);
+    }
+    return out;
+  };
+  /** Everyone not involved turns to the ball and takes a few steps in (the whole side reacts, not just one man). */
+  const reactField = (pt: V2, t: number) => {
+    fs.forEach((f, i) => {
+      if (b.busyAfter(f.id, A)) return;
+      const p = b.where(f.id);
+      const d = dist2(p[0], p[1], pt[0], pt[1]);
+      if (d < 1) return;
+      const k = Math.min(2.4, 0.6 + d * 0.05) / d;
+      b.move(f.id, t + ((i * 53) % 220), [p[0] + (pt[0] - p[0]) * k, p[1] + (pt[1] - p[1]) * k], d > 30 ? "jog" : "walk", { ms: 850, clip: "ready", face: at(pt[0], pt[1]) });
+    });
   };
 
   /* ----------------- no-ball / free hit flags */
@@ -501,31 +632,78 @@ export function buildTimeline(inp: BuildInput): Timeline {
     cue(A, "bat", 1);
     const dd = dir ?? [0, 1];
     const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
-    const landR = 76 + rnd() * 11;
+    let landR = 76 + rnd() * 11;
+    let apex = 13 + rnd() * 6;
+    // The deep fielder nearest to where it clears the rope goes for it: a leap at the rope when he can get there.
+    const under: V2 = [contactPt[0] + dd[0] * (ropeD - 0.7), contactPt[1] + dd[1] * (ropeD - 0.7)];
+    const ch = nearestFielder(fs, under[0], under[1]);
+    const dF = dist2(ch.home[0], ch.home[1], under[0], under[1]);
+    const leap = dF < 24 && rnd() < 0.8;
+    if (leap) {
+      // Just clears the rope into the first rows, over his fingertips by 0.3–1.2 m, with a believable hang time.
+      const hT = LEAP.reach + 0.3 + rnd() * 0.9;
+      let bestE = Infinity;
+      for (let r = 73.5; r <= 79; r += 0.5) {
+        const lD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1], r);
+        const lp: V3 = [contactPt[0] + dd[0] * lD, contactPt[1] + dd[1] * lD, standHeightAt(r) + 0.5];
+        for (let a = 8; a <= 26; a += 0.5) {
+          const sg = flyTo(A, contactPt, lp, arcMs(contactPt[2], lp[2], a, 13), 0.18, 0, 13);
+          const tr = flyTimeAtDistance(sg, ropeD);
+          sampleBall([sg], A + tr, tmpV, bsTmp);
+          const e = Math.abs(tmpV[2] - hT) + (tr < 2300 ? (2300 - tr) / 200 : 0);
+          if (e < bestE) { bestE = e; apex = a; landR = r; }
+        }
+      }
+    }
     const landD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1], landR);
     const land: V3 = [contactPt[0] + dd[0] * landD, contactPt[1] + dd[1] * landD, standHeightAt(landR) + 0.5];
-    const apex = 13 + rnd() * 6;
     const ms = arcMs(contactPt[2], land[2], apex, 13);
     const seg = flyTo(A, contactPt, land, ms, 0.18, 0, 13);
     ball.push(seg);
     const tCross = A + flyTimeAtDistance(seg, ropeD);
     ball.push({ k: "hidden", t0: A + ms, t1: A + ms + 60000 });
-    const ropeP: V2 = [contactPt[0] + dd[0] * (ropeD - 2.5), contactPt[1] + dd[1] * (ropeD - 2.5)];
-    const ch = nearestFielder(fs, ropeP[0], ropeP[1]);
     tl.chaser = ch.id;
-    b.move(ch.id, A + 200, ropeP, "sprint", { clip: "catchHigh", face: at(land[0], land[1]) });
-    b.play(ch.id, A + ms + 200, "idle", at(0, 0));
+    if (leap) {
+      const tJump = tCross - LEAP.mark;
+      const ux = (under[0] - ch.home[0]) / Math.max(dF, 1e-3), uy = (under[1] - ch.home[1]) / Math.max(dF, 1e-3);
+      const run = Math.min(dF, sprintDist(tJump - 120 - earliest));
+      const spot: V2 = [ch.home[0] + ux * run, ch.home[1] + uy * run];
+      // Ball behind him and close → backpedal facing the bat; otherwise turn and sprint, then turn to leap.
+      const outward = ux * ch.home[0] + uy * (ch.home[1] - CENTRE_Y) > 0.3 * fromCentre(ch.home[0], ch.home[1]);
+      if (run > 0.3) {
+        if (run < 4.5 && outward) b.move(ch.id, earliest, spot, "back", { ms: Math.max(350, Math.min(tJump - 80 - earliest, (run / 3.2) * 1000)), clip: "ready", face: at(contactPt[0], contactPt[1]) });
+        else b.sprint(ch.id, Math.max(earliest, tJump - 120 - sprintMs(run)), spot, { clip: "ready" });
+      }
+      b.play(ch.id, tJump, "leap", at(contactPt[0], contactPt[1]));
+      b.play(ch.id, tJump + 1300, "watch", at(land[0], land[1]));
+      ballAt(tCross, tmpV);
+      tl.effort = { actor: ch.id, t: tCross, hands: [spot[0], spot[1], LEAP.reach], ball: [tmpV[0], tmpV[1], tmpV[2]], margin: Math.hypot(tmpV[0] - spot[0], tmpV[1] - spot[1], tmpV[2] - LEAP.reach) };
+      tl.play = "leap";
+      reactField(under, A + 400);
+      if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(Math.max(A + 600, tCross - 950), "rope", ch.id); cam(tCross + 1150, "celebration", "striker"); }
+      else cam(A + 300, "overview", "ball");
+    } else {
+      // Out of reach: the nearest fielder chases towards the rope and watches it sail into the crowd.
+      const ropeP: V2 = [contactPt[0] + dd[0] * (ropeD - 2.5), contactPt[1] + dd[1] * (ropeD - 2.5)];
+      const d = dist2(ch.home[0], ch.home[1], ropeP[0], ropeP[1]);
+      const run = Math.min(d, sprintDist(tCross - earliest) * 0.85);
+      const k = run / Math.max(d, 1e-3);
+      b.sprint(ch.id, earliest, [ch.home[0] + (ropeP[0] - ch.home[0]) * k, ch.home[1] + (ropeP[1] - ch.home[1]) * k], { clip: "watch", face: { k: "move" } });
+      b.play(ch.id, tCross + 300, "watch", at(land[0], land[1]));
+      tl.play = "watch-six";
+      reactField(ropeP, A + 400);
+      if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(A + ms + 400, "celebration", "striker"); }
+      else cam(A + 300, "overview", "ball");
+    }
     cue(A + 150, "whoosh", 0.7);
     tl.outcome = tCross;
     cue(tCross, "six", 1); cue(tCross + 100, "crowdBig", 1);
     overlay(tCross, "SIX", { runs: 6 });
     crowd.push({ t: A + 400, level: 0.6, wave: false }, { t: tCross, level: 1, wave: true });
-    ump(A + ms + 300, "sigSix");
+    ump(Math.max(A + ms, tCross + 600) + 300, "sigSix");
     b.play("striker", A + 1300, "batCelebrate", yawFace(strikerYaw));
     b.move("nonStriker", A + 900, [H.nonStriker[0] * 0.3, PITCH_LEN * 0.55], "walk", { clip: "gloveTouch", face: at(0, 0), upper: "batWalkIn" });
-    if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(A + ms + 400, "celebration", "striker"); }
-    else cam(A + 300, "overview", "ball");
-    end = A + ms + 1900;
+    end = Math.max(A + ms, tCross + 600) + 1900;
   } else if (ev.boundary === 4) {
     tl.kind = "four";
     tl.contact = A;
@@ -535,13 +713,44 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const L = distToRing(contactPt[0], contactPt[1], dd[0], dd[1], BOARD_R - 0.8);
     const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
     const stop: V2 = [contactPt[0] + dd[0] * L, contactPt[1] + dd[1] * L];
-    const tStop = groundHit(stop, 30, 0.25, A);
-    const tCross = tStop - (tStop - A) * (1 - rollTimeFraction(clamp((ropeD - 2) / L, 0, 1), 0.25));
-    const chasePt: V2 = [contactPt[0] + dd[0] * (ropeD - 3), contactPt[1] + dd[1] * (ropeD - 3)];
-    const ch = nearestFielder(fs, chasePt[0], chasePt[1]);
-    tl.chaser = ch.id;
-    const tArr = b.move(ch.id, A + 220, chasePt, "sprint", { clip: "ready", face: { k: "move" } });
-    if (tArr > tCross - 350) { b.lunge(ch.id, Math.max(A + 400, tCross - 380), "slide", [chasePt[0] + dd[0] * 1.5, chasePt[1] + dd[1] * 1.5], 600, { k: "move" }); cue(tCross - 300, "dive", 0.6); }
+    const crossPt: V2 = [contactPt[0] + dd[0] * ropeD, contactPt[1] + dd[1] * ropeD];
+    let tCross: number;
+    let chaser: ActorId;
+    if (fpE?.kind === "misfield") {
+      // A fumble in the ring lets it through to the rope.
+      ({ tCross, chaser } = misfieldToRope(fpE, dd, stop));
+    } else {
+      const tStop = groundHit(stop, 30, 0.25, A);
+      tCross = crossTime(A, tStop);
+      const tHop = ball[ball.length - 1].t0;
+      const named = fpE?.kind === "beaten" ? actorOf(fpE.fielder) : null;
+      // v1–v3: derive the chase; v4 with no play = nobody got near it (no close dive).
+      const notable = fpE ? fpE.kind === "beaten" : !v4;
+      const margin = 0.22 + rnd() * 0.36;
+      let best: { id: ActorId; p: DivePlan; late: boolean } | null = null;
+      if (notable) {
+        const cands = named && named.startsWith("f") ? fs.filter((f) => f.id === named) : fs;
+        for (const f of cands) {
+          const p = planBeatenDive(f.home, ballAt, earliest, tHop, tCross - 100, margin);
+          if (!p) continue;
+          // Prefer a fielder who reacts at once (a big wait would mean he could have stopped it).
+          const late = p.start - earliest > 350;
+          if (!best || (best.late && !late) || (best.late === late && p.tPass < best.p.tPass)) best = { id: f.id, p, late };
+        }
+      }
+      if (best) {
+        chaser = best.id;
+        beatenDive(best.id, best.p, stop);
+        tl.play = "beaten-dive";
+      } else {
+        chaser = named && named.startsWith("f") ? named : fastestTo(crossPt, tCross);
+        chaseToRope(chaser, crossPt, tCross, stop);
+        tl.play = "chase-slide";
+      }
+      if (!tl.fielding && notable) { tl.fielding = { kind: "beaten", fielder: playerOf(chaser) }; tl.fieldingSource = "derived"; }
+      backUp(stop, A + 450, [chaser], 12);
+    }
+    tl.chaser = chaser;
     tl.outcome = tCross;
     cue(tCross, "four", 1); cue(tCross + 80, "crowd", 0.9);
     overlay(tCross, "FOUR", { runs: 4 });
@@ -549,40 +758,28 @@ export function buildTimeline(inp: BuildInput): Timeline {
     ump(tCross + 400, "sigFour");
     b.move("striker", A + 700, [striker0[0] + 0.9 * off, 5.5], "jog", { clip: "batCelebrate", upper: "runCarry", face: { k: "move" } });
     b.move("nonStriker", A + 700, [-0.6 * off, 12], "jog", { clip: "gloveTouch", upper: "runCarry", face: at(0, 5) });
-    if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(tCross - 500, "boundary", "ball"); cam(tCross + 1100, "celebration", "striker"); }
-    else cam(tCross - 200, "overview", "ball");
+    reactField(stop, A + 300);
+    if (!inp.reducedMotion) {
+      const effT = tl.effort ? tl.effort.t : tCross;
+      cam(A + 250, "ball", "ball", false);
+      cam(clamp(effT - 1300, A + 450, A + 900), "chase", chaser);
+      cam(tCross + 1100, "celebration", "striker");
+    } else cam(tCross - 200, "overview", "ball");
     end = tCross + 2300;
   } else if (ev.runs > 0) {
     tl.kind = `runs-${ev.runs}`;
     tl.contact = A;
     playShot(autoShot(), shotAim());
     cue(A, "bat", 0.5 + ev.runs * 0.1);
-    const n = ev.runs;
-    const dd = dir ?? [0.5 * off, 0.86];
-    const { stop, ch } = gapStop(n, dd);
-    const tStop = groundHit(stop, n === 1 ? 18 : 27, n === 1 ? 0.25 : 0.15, A);
-    tl.chaser = ch.id;
-    const r = runBetween(n, A + 380);
-    const tArr = b.move(ch.id, A + 220, stop, n === 1 ? "run" : "sprint", { clip: "ready", face: { k: "move" } });
-    const tPick = Math.max(tArr, tStop);
-    if (n >= 3 && tArr > tStop - 200) { b.lunge(ch.id, tPick - 420, "slide", stop, 400, { k: "move" }); cue(tPick - 300, "dive", 0.5); }
-    else b.play(ch.id, tPick - 320, "pickup", at(0, 0));
-    cue(tPick, "pickup", 0.4);
-    ball.push({ k: "held", t0: tPick, t1: tPick + 300, actor: ch.id, p: [stop[0], stop[1], 1] });
-    // Throw to the end the striker last ran to (keeper end on even runs).
-    const toKeeper = n % 2 === 0 || stop[1] < 10;
-    if (toKeeper) keeperToStumps(A + 300); else bowlerToStumps(A + 1100);
-    const relEarliest = tPick + (n >= 3 ? 380 : 250);
-    const target: V3 = toKeeper ? [0.3 * off, -0.55, 0.9] : [0.5 * side, PITCH_LEN + 0.4, 1.1];
-    const D = Math.hypot(target[0] - stop[0], target[1] - stop[1]);
-    const rel = Math.max(relEarliest, r.done + 120 - Math.max(320, (D / 28) * 1000));
-    ball[ball.length - 1].t1 = rel;
-    const ta = throwTo(ch.id, rel, target, toKeeper ? "keeper" : "bowler");
-    tl.outcome = r.done;
-    overlay(r.done + 100, "RUNS", { runs: n });
-    if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(Math.max(r.done - 900, A + 1200), "broadcast", undefined, false); }
-    end = Math.max(ta, r.done) + 700;
-    b.move(ch.id, ta + 300, homeOf(ch.id), "walk", { clip: "ready", face: at(0, 0) });
+    end = fieldedBall(ev.runs);
+  } else if (fpE?.kind === "dropped" || fpE?.kind === "diving_stop" || fpE?.kind === "run_out_chance" || fieldedDot()) {
+    // A dot the fielders worked for: a dropped chance, a diving stop, a shy at the stumps or a ring stop.
+    tl.kind = "dot-fielded";
+    tl.contact = A;
+    playShot(inputShot ? inputShot.clip : "drive", shotAim());
+    cue(A, "bat", 0.45);
+    end = fieldedBall(0);
+    overlay(end - 700, "DOT");
   } else {
     // Dot ball: defended into the ground, or left / beaten through to the keeper.
     const shot = inputShot ? inputShot.clip : ev.contact !== null ? autoShot() : rnd() < 0.6 ? "defend" : rnd() < 0.5 ? "leave" : "drive";
@@ -626,8 +823,12 @@ export function buildTimeline(inp: BuildInput): Timeline {
     return f ? f.home : b.where(id);
   }
 
-  /** Where a 1/2/3 stops and who fields it: ones go to the nearest ring fielder, twos/threes into the gap. */
-  function gapStop(n: number, dd: V2): { stop: V2; ch: FielderHome } {
+  /**
+   * Where a 1/2/3 is fielded and by whom: ones by the ring fielder nearest the ball's line, twos / threes by the
+   * fielder who can cut it off soonest in the gap (flat-out sprint to the nearest point of the line). `tf` = when he
+   * can be there.
+   */
+  function gapStop(n: number, dd: V2): { stop: V2; ch: FielderHome; tf: number } {
     if (n === 1) {
       // Fielder closest to the ball's line inside the ring.
       let best = fs[0], bd = Infinity, bs = 18;
@@ -637,22 +838,20 @@ export function buildTimeline(inp: BuildInput): Timeline {
         const perp = Math.abs((f.home[0] - contactPt[0]) * dd[1] - (f.home[1] - contactPt[1]) * dd[0]);
         if (perp < bd) { bd = perp; best = f; bs = along; }
       }
-      if (bd === Infinity) { const s: V2 = [contactPt[0] + dd[0] * 20, contactPt[1] + dd[1] * 20]; return { stop: s, ch: nearestFielder(fs, s[0], s[1]) }; }
-      return { stop: [contactPt[0] + dd[0] * bs, contactPt[1] + dd[1] * bs], ch: best };
+      const s0: V2 = bd === Infinity ? [contactPt[0] + dd[0] * 20, contactPt[1] + dd[1] * 20] : [contactPt[0] + dd[0] * bs, contactPt[1] + dd[1] * bs];
+      const ch = bd === Infinity ? nearestFielder(fs, s0[0], s0[1]) : best;
+      return { stop: s0, ch, tf: earliest + sprintMs(dist2(ch.home[0], ch.home[1], s0[0], s0[1])) };
     }
     const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
-    const lo = n === 2 ? 26 : ropeD - 12, hi = n === 2 ? ropeD - 10 : ropeD - 3;
-    // The fielder who can cut it off soonest: shortest perpendicular run to the ball's line.
-    let best: FielderHome | null = null, bd = Infinity, bl = (lo + hi) / 2;
+    const lo = n === 2 ? 24 : ropeD - 14, hi = n === 2 ? ropeD - 8 : ropeD - 3;
+    let best: FielderHome = fs[0], bt = Infinity, bl = (lo + hi) / 2;
     for (const f of fs) {
       const along = (f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1];
-      const perp = Math.abs((f.home[0] - contactPt[0]) * dd[1] - (f.home[1] - contactPt[1]) * dd[0]);
       const L = clamp(along, lo, hi);
-      const cost = perp + Math.abs(along - L);
-      if (cost < bd) { bd = cost; best = f; bl = L; }
+      const t = sprintMs(dist2(f.home[0], f.home[1], contactPt[0] + dd[0] * L, contactPt[1] + dd[1] * L));
+      if (t < bt) { bt = t; best = f; bl = L; }
     }
-    const stop: V2 = [contactPt[0] + dd[0] * bl, contactPt[1] + dd[1] * bl];
-    return { stop, ch: best ?? nearestFielder(fs, stop[0], stop[1]) };
+    return { stop: [contactPt[0] + dd[0] * bl, contactPt[1] + dd[1] * bl], ch: best, tf: earliest + bt };
   }
 
   function wicketSequence(): number {
@@ -663,6 +862,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const payload: OverlayPayload = { dismissal: kind, batter: batterP, bowler: wk!.bowler ? bowlerP : undefined, fielder: fielderP };
     let tW = A; // decisive moment
     let celebrant: ActorId = "bowler";
+    let runOutEnd: 0 | 1 = 0;
     let finger = true;
     const victim: ActorId = victimActor ?? "striker";
     switch (kind) {
@@ -726,12 +926,17 @@ export function buildTimeline(inp: BuildInput): Timeline {
         else if (fid && fid === bowlerP.id) catcher = "bowler";
         else { const f = fs.find((x) => x.player && x.player === fid); catcher = f ? f.id : nearestFielder(fs, 25 * off, 25).id; }
         tl.chaser = catcher;
+        const fpc = fpE?.kind === "catch" ? fpE : null;
+        const derive = (style: CatchStyle) => { if (!tl.fielding) { tl.fielding = { kind: "catch", fielder: fid ?? playerOf(catcher), style }; tl.fieldingSource = "derived"; } };
         if (catcher === "keeper") {
           tl.kind = "caught-keeper";
           playShot("drive", 1);
           cue(A, "edge", 0.6);
           const edgeFrom: V3 = [arrive[0] + 0.1 * off, arrive[1], arrive[2]];
           tW = keeperTakes(edgeFrom, A, rnd() < 0.45);
+          tl.play = "keeper-catch";
+          derive("keeper");
+          if (!inp.reducedMotion) cam(tW + 150, "closeup", "keeper");
         } else if (catcher === "bowler") {
           tl.kind = "caught-bowler";
           playShot("drive", 0);
@@ -743,47 +948,73 @@ export function buildTimeline(inp: BuildInput): Timeline {
           tW = A + ms;
           b.lunge("bowler", tW - 350, "catch", [cp[0], cp[1] + 0.4], 300, at(0, 0));
           ball.push({ k: "held", t0: tW, t1: tW + 60000, actor: "bowler", p: cp });
+          tl.play = "caught-and-bowled";
+          derive("caught_and_bowled");
         } else {
           const f = fs.find((x) => x.id === catcher)!;
           const fd = Math.hypot(f.home[0] - contactPt[0], f.home[1] - contactPt[1]);
           const close = fd < 22;
           const deep = fd > 40;
-          const dive = !deep && rnd() < (close ? 0.6 : 0.45);
-          // Catch point: the fielder's lateral offset (relative to the line from the bat).
-          const ux = (f.home[0] - contactPt[0]) / fd, uy = (f.home[1] - contactPt[1]) / fd;
-          const lat = (rnd() < 0.5 ? -1 : 1) * (dive ? 2.4 + rnd() * 1.2 : deep ? 4 + rnd() * 6 : rnd() * 1.2);
-          const along = deep ? -3 - rnd() * 5 : 0;
-          const cx = f.home[0] + -uy * lat + ux * along, cy = f.home[1] + ux * lat + uy * along;
-          const high = !dive && deep;
-          const cz = dive ? 0.55 : high ? 2.05 : 1.15;
-          const cp: V3 = [cx, cy, cz];
-          const apex = close ? Math.max(cz, contactPt[2]) + 0.6 : deep ? 9 + rnd() * 3 : 3.2 + rnd() * 2.5;
-          const ms = close ? Math.max(380, (fd / 26) * 1000) : arcMs(contactPt[2], cz, apex, deep ? 13 : 11);
-          ball.push(flyTo(A, contactPt, cp, ms, deep ? 0.12 : 0, 0, deep ? 13 : close ? 9.81 : 11));
-          tW = A + ms;
-          playShot(deep ? "loft" : close ? "drive" : "drive", close ? 1 : regionAimFor(cx, cy));
-          cue(A, close ? "edge" : "bat", 0.7);
-          // Facing yaw: towards the batter.
-          const face = at(0, 0);
-          if (dive) {
-            // Approach so the dive covers the last ~1.6 m.
-            const sgn = lat > 0 ? 1 : -1; // catcher's right-hand side is +lat when facing the batter? (decided by geometry below)
-            const pre: V2 = [cx - (-uy * sgn) * 1.6, cy - (ux * sgn) * 1.6];
-            const tA = b.move(catcher, A + 120, pre, "shuffle", { ms: Math.max(150, Math.min(ms - 420, 700)), clip: "ready", face });
-            // Fielder faces the batter (−u). His right is then (−uy, ux)·(−1)… compute the true side:
-            const yaw = yawTo(pre[0], pre[1], 0, 0);
-            const rx = Math.cos(yaw), ry = -Math.sin(yaw);
-            const toRight = (cx - pre[0]) * rx + (cy - pre[1]) * ry > 0;
-            b.lunge(catcher, Math.max(tA, tW - 380), "diveRight", [cx + (toRight ? 0.4 : -0.4) * rx, cy + (toRight ? 0.4 : -0.4) * ry], 420, face, { flip: !toRight });
-            cue(tW - 300, "dive", 0.8);
-            tl.kind = "caught-dive";
-          } else {
-            const tA = b.move(catcher, A + 200, [cx, cy - 0], deep ? "sprint" : "run", { clip: high ? "catchHigh" : "catch", face: deep ? at(contactPt[0], contactPt[1]) : face, ms: undefined });
-            b.play(catcher, Math.max(tA, tW - 350), high ? "catchHigh" : "catch", face);
-            tl.kind = deep ? "caught-deep" : "caught";
+          let style: CatchStyle;
+          if (fpc && fpc.style !== "keeper" && fpc.style !== "caught_and_bowled") style = fpc.style;
+          else {
+            const r = rnd();
+            const nearRope = fromCentre(f.home[0], f.home[1]) > 52;
+            style = deep ? (nearRope && r < 0.5 ? "boundary" : r < 0.8 ? "running" : "regulation") : close ? (r < 0.6 ? "diving" : "regulation") : r < 0.35 ? "diving" : r < 0.65 ? "running" : "regulation";
           }
-          ball.push({ k: "held", t0: tW, t1: tW + 60000, actor: catcher, p: cp });
-          if (!inp.reducedMotion && !close) cam(A + 250, "ball", "ball", false);
+          if (style === "diving" && deep) style = "running";
+          if (style === "boundary" && fromCentre(f.home[0], f.home[1]) < 42) style = "running";
+          if (style === "running" && close) style = "diving";
+          derive(style);
+          if (style === "boundary") {
+            playShot("loft", regionAimFor(f.home[0], f.home[1]));
+            cue(A, "bat", 0.8);
+            tW = boundaryCatch(f, fpc !== null);
+          } else if (style === "running") {
+            playShot(deep ? "loft" : "drive", regionAimFor(f.home[0], f.home[1]));
+            cue(A, "bat", 0.7);
+            tW = runningCatch(f);
+          } else {
+            const dive = style === "diving";
+            // Catch point: the fielder's lateral offset (relative to the line from the bat).
+            const ux = (f.home[0] - contactPt[0]) / fd, uy = (f.home[1] - contactPt[1]) / fd;
+            const lat = (rnd() < 0.5 ? -1 : 1) * (dive ? 2.4 + rnd() * 1.2 : deep ? 4 + rnd() * 6 : rnd() * 1.2);
+            const along = deep ? -3 - rnd() * 5 : 0;
+            const cx = f.home[0] + -uy * lat + ux * along, cy = f.home[1] + ux * lat + uy * along;
+            const high = !dive && deep;
+            const cz = dive ? 0.55 : high ? 2.05 : 1.15;
+            const cp: V3 = [cx, cy, cz];
+            const apex = close ? Math.max(cz, contactPt[2]) + 0.6 : deep ? 9 + rnd() * 3 : 3.2 + rnd() * 2.5;
+            const ms = close ? Math.max(380, (fd / 26) * 1000) : arcMs(contactPt[2], cz, apex, deep ? 13 : 11);
+            ball.push(flyTo(A, contactPt, cp, ms, deep ? 0.12 : 0, 0, deep ? 13 : close ? 9.81 : 11));
+            tW = A + ms;
+            playShot(deep ? "loft" : "drive", close ? 1 : regionAimFor(cx, cy));
+            cue(A, close ? "edge" : "bat", 0.7);
+            const face = at(0, 0);
+            if (dive) {
+              // Approach so the dive covers the last ~1.6 m.
+              const sgn = lat > 0 ? 1 : -1;
+              const pre: V2 = [cx - (-uy * sgn) * 1.6, cy - (ux * sgn) * 1.6];
+              const tA = b.move(catcher, A + 120, pre, "shuffle", { ms: Math.max(150, Math.min(ms - 420, 700)), clip: "ready", face });
+              const yaw = yawTo(pre[0], pre[1], 0, 0);
+              const rx = Math.cos(yaw), ry = -Math.sin(yaw);
+              const toRight = (cx - pre[0]) * rx + (cy - pre[1]) * ry > 0;
+              b.lunge(catcher, Math.max(tA, tW - 380), "diveRight", [cx + (toRight ? 0.4 : -0.4) * rx, cy + (toRight ? 0.4 : -0.4) * ry], 420, face, { flip: !toRight });
+              cue(tW - 300, "dive", 0.8);
+              b.play(catcher, tW + 950, "sideUp", face);
+              tl.kind = "caught-dive";
+              tl.play = "diving-catch";
+            } else {
+              const tA = b.move(catcher, A + 200, [cx, cy], deep ? "sprint" : "run", { clip: high ? "catchHigh" : "catch", face: deep ? at(contactPt[0], contactPt[1]) : face });
+              b.play(catcher, Math.max(tA, tW - 350), high ? "catchHigh" : "catch", face);
+              tl.kind = deep ? "caught-deep" : "caught";
+              tl.play = deep ? "deep-catch" : "catch";
+            }
+            ball.push({ k: "held", t0: tW, t1: tW + 60000, actor: catcher, p: cp });
+            if (!inp.reducedMotion) { if (!close) cam(A + 250, "ball", "ball", false); cam(Math.max(A + 300, tW - 600), "closeup", catcher); }
+          }
+          const fpos = b.where(catcher);
+          tl.effort = { actor: catcher, t: tW, hands: [fpos[0], fpos[1], 1], ball: ballAt(tW, [0, 0, 0]), margin: 0 };
         }
         cue(tW, "catch", 1);
         celebrant = catcher;
@@ -799,6 +1030,10 @@ export function buildTimeline(inp: BuildInput): Timeline {
         if (fid && fid === bowlerP.id) fielderId = "bowler";
         else { const f = fs.find((x) => x.player && x.player === fid); fielderId = f ? f.id : nearestFielder(fs, (dir ? dir[0] : 0.4 * off) * 25, (dir ? dir[1] : 0.9) * 25 + 1).id; }
         tl.chaser = fielderId;
+        const roc = fpE?.kind === "run_out_chance" ? fpE : null;
+        // Direct hit, or a throw to the keeper / bowler who whips the bails off.
+        const direct = fielderId === "bowler" ? true : roc ? roc.direct : rnd() < 0.6;
+        if (!tl.fielding) { tl.fielding = { kind: "run_out_chance", fielder: fid ?? playerOf(fielderId), direct, hit: true }; tl.fieldingSource = "derived"; }
         const fh = fielderId === "bowler" ? b.where("bowler") : fs.find((x) => x.id === fielderId)!.home;
         const fdist = Math.hypot(fh[0] - contactPt[0], fh[1] - contactPt[1]);
         const dd: V2 = fdist > 0.5 ? [(fh[0] - contactPt[0]) / fdist, (fh[1] - contactPt[1]) / fdist] : [0, 1];
@@ -808,74 +1043,78 @@ export function buildTimeline(inp: BuildInput): Timeline {
         // Which end does the victim run to on the fatal run? (striker starts at end 0.)
         const startEnd = victim === "striker" ? 0 : 1;
         const endY = ((startEnd + ev!.runs + 1) % 2 === 1 ? 1 : 0) === 1 ? PITCH_LEN : 0;
-        const tgt: V3 = [0, endY, 0.42];
+        const breakDelay = direct ? 0 : 230;
+        const tgt: V3 = direct ? [0, endY, 0.42] : endY > 5 ? [0.45 * side, PITCH_LEN + 0.5, 0.95] : [0.3 * off, -0.5, 0.9];
         const D = Math.hypot(tgt[0] - stop[0], tgt[1] - stop[1]);
         const thrMs = Math.max(320, (D / 44) * 1000);
         const relNat = tStop + 350;
-        const r = runBetween(ev!.runs, A + 380, victim, 1.3, relNat + thrMs + 150 - RUN_MOVE);
+        const r = runBetween(ev!.runs, A + 380, victim, 1.3, relNat + thrMs + breakDelay + 150 - RUN_MOVE);
         const tHit = r.attemptStart + RUN_MOVE - 150;
-        const rel = Math.max(relNat, tHit - thrMs);
+        const rel = Math.max(relNat, tHit - breakDelay - thrMs);
+        // The receiver is over the stumps before the throw (keeper / bowler).
+        if (r.victimEnd === 0) keeperToStumps(A + 300); else if (fielderId !== "bowler") bowlerToStumps(A + 900);
         b.move(fielderId, A + 180, [stop[0] + dd[0] * 0.6, stop[1] + dd[1] * 0.6], "run", { clip: "pickup", face: at(stop[0], stop[1]) });
         b.play(fielderId, Math.max(A + 300, tStop - 320), "pickup", at(stop[0], stop[1]));
         ball.push({ k: "held", t0: tStop, t1: rel, actor: fielderId, p: [stop[0], stop[1], 1] });
-        const ta = throwTo(fielderId, rel, tgt, null, true);
-        tW = ta;
-        stumps.push({ t: ta, end: r.victimEnd, struck: 0, dirY: endY > 5 ? 1 : -1 });
-        const pass: V3 = [0.4, endY + (endY > 5 ? 4 : -4), 0.036];
-        ball.push(flyTo(ta, tgt, pass, 350));
-        ball.push(rollTo(ta + 350, pass, [pass[0], pass[1] + (endY > 5 ? 3 : -3), 0], 700, 0));
-        cue(ta, "stumps", 1);
-        if (r.victimEnd === 0) keeperToStumps(A + 300); else bowlerToStumps(A + 900);
+        const receiver: ActorId | null = direct ? null : r.victimEnd === 0 ? "keeper" : "bowler";
+        const ta = throwTo(fielderId, rel, tgt, receiver, true);
+        const tBreak = ta + breakDelay;
+        stumps.push({ t: tBreak, end: r.victimEnd, struck: 0, dirY: endY > 5 ? 1 : -1 });
+        if (direct) {
+          const pass: V3 = [0.4, endY + (endY > 5 ? 4 : -4), 0.036];
+          ball.push(flyTo(ta, tgt, pass, 350));
+          ball.push(rollTo(ta + 350, pass, [pass[0], pass[1] + (endY > 5 ? 3 : -3), 0], 700, 0));
+          tl.play = "direct-hit";
+        } else {
+          b.play(receiver!, tBreak - clipMark("breakStumps") * 1000, "breakStumps", at(0, endY));
+          tl.play = "relay-break";
+        }
+        cue(tBreak, "stumps", 1);
+        tl.effort = { actor: direct ? fielderId : receiver!, t: tBreak, hands: [0, endY, 0.42], ball: ballAt(tBreak, [0, 0, 0]), margin: 0 };
+        backUp([0, endY + (endY > 5 ? 12 : -12)], rel - 800, [fielderId], 1);
+        if (!inp.reducedMotion && fdist > 12) cam(A + 300, "chase", fielderId);
         celebrant = fielderId;
-        tW = ta + 700;
+        runOutEnd = r.victimEnd;
+        tW = tBreak + 700;
         break;
       }
     }
-    // Decision, celebrations, walk-off, new batter (≤ ~6 s from contact overall).
+    // Decision, the fielding side's celebration, walk-off, new batter.
     if (finger) ump(tW - 50, "sigOut", kind === "stumped" ? "umpLeg" : "umpBowl");
     tl.outcome = tW;
     overlay(tW, "WICKET", payload);
     cue(tW + 60, "crowdBig", 0.9);
-    crowd.push({ t: tW, level: 0.9, wave: !!inp.hints?.lastWicket });
-    const cp = b.where(celebrant);
-    const celebSpot: V2 = [cp[0] + (cp[0] >= 0 ? 2.5 : -2.5), cp[1] + (celebrant === "bowler" ? -3 : 2)];
-    const celebClip = inp.hints?.hatTrick ? "kneeSlide" : "celebrate";
-    b.move(celebrant, tW + 200, celebSpot, "run", { ms: 700, clip: celebClip, face: { k: "move" } });
-    if (celebrant !== "bowler") {
-      const bp = b.where("bowler");
-      b.play("bowler", tW + 250, "fistPump", at(bp[0] + 1, bp[1] - 5));
-    }
-    // Nearby team-mates converge on the celebrant.
-    const mates = fs.filter((f) => f.id !== celebrant).map((f) => ({ f, d: dist2(f.home[0], f.home[1], celebSpot[0], celebSpot[1]) })).sort((x, y) => x.d - y.d).slice(0, inp.hints?.lastWicket ? 6 : 2);
-    mates.forEach(({ f }, i) => {
-      const a = (i / Math.max(1, mates.length)) * Math.PI * 2;
-      b.move(f.id, tW + 300, [celebSpot[0] + Math.cos(a) * 1.4, celebSpot[1] + Math.sin(a) * 1.4], "sprint", { clip: "celebrate", face: at(celebSpot[0], celebSpot[1]) });
-    });
-    if (celebrant !== "keeper" && kind !== "run_out") b.move("keeper", tW + 400, [celebSpot[0] - 1.3, celebSpot[1] + 1.2], "run", { clip: "celebrate", face: at(celebSpot[0], celebSpot[1]) });
-    // Batter: reaction, then the walk towards the pavilion.
     const rm = inp.reducedMotion;
+    const hat = !!inp.hints?.hatTrick, lastW = !!inp.hints?.lastWicket;
+    crowd.push({ t: tW, level: hat || lastW ? 1 : 0.9, wave: hat || lastW });
+    if (hat || lastW) cue(tW + 400, "crowdBig", 1);
+    const cel = celebrate(kind, tW, celebrant, !!rm, hat, lastW, runOutEnd);
+    // Batter: reaction, then the walk towards the pavilion (head down, bat under the arm).
     b.play(victim, tW + 150, "dismissed", { k: "yaw", v: victim === "striker" ? strikerYaw : Math.PI });
+    const partner = victim === "striker" ? "nonStriker" : "striker";
+    if (!rm && kind === "run_out") b.play(partner, tW + 300, "handsOnHead", at(b.where(victim)[0], b.where(victim)[1]));
     const gate = pavilionGate();
     const vp = b.where(victim);
-    const walkStart = tW + (rm ? 900 : 1150);
+    // He starts his walk while the fielders celebrate; the camera stays on them until the huddle has formed.
+    const walkStart = tW + (rm ? 900 : 1500);
+    const pavCut = Math.max(walkStart, cel.end);
     const toGate = Math.hypot(gate[0] - vp[0], gate[1] - vp[1]);
     const walkTo: V2 = [vp[0] + ((gate[0] - vp[0]) / toGate) * 6, vp[1] + ((gate[1] - vp[1]) / toGate) * 6];
     b.move(victim, walkStart, walkTo, "walk", { clip: "dismissed", upper: "batTuck", face: { k: "move" } });
     tl.walkOff = walkStart;
     overlay(walkStart, "WALK_OFF", { batter: batterP });
-    const camCeleb = tW + (rm ? 300 : 450);
     if (kind === "bowled" && !rm) cam(tW + 250, "wicket", "stumps0");
     if (kind === "run_out" && !rm) cam(tW - 900, "wicket", stumps[stumps.length - 1]?.end === 1 ? "stumps1" : "stumps0");
-    cam(kind === "bowled" && !rm ? tW + 1000 : kind === "run_out" && !rm ? tW + 100 : camCeleb, "celebration", celebrant);
-    cam(walkStart + 50, "pavilion", victim);
-    let endT = walkStart + 1300;
+    if (rm) cam(tW + 300, "celebration", celebrant);
+    cam(pavCut + 50, "pavilion", victim);
+    let endT = pavCut + 1300;
     // Incoming batter (if the UI told us who it is).
     const nx = inp.next;
     if (nx) {
       const known = new Set([ev!.striker, ev!.nonStriker]);
       const incoming = [nx.striker, nx.nonStriker].find((p) => !known.has(p.id));
       if (incoming) {
-        const tIn = walkStart + (rm ? 900 : 1250);
+        const tIn = pavCut + (rm ? 900 : 1100);
         const startP: V2 = [vp[0] + (gate[0] - vp[0]) * 0.45, vp[1] + (gate[1] - vp[1]) * 0.45];
         b.add("incoming", "batter", incoming.id, "batting", incoming.hand === "L", startP, "batWalkIn", { k: "move" }, true);
         b.tracks.get("incoming")!.actions.push({ t: tIn, clip: "batWalkIn", gait: "walk", upper: "batWalkIn", from: startP, to: [vp[0] + (gate[0] - vp[0]) * 0.3, vp[1] + (gate[1] - vp[1]) * 0.3], m0: tIn, m1: tIn + 4000, ease: "lin", face: { k: "move" } });
@@ -886,6 +1125,726 @@ export function buildTimeline(inp: BuildInput): Timeline {
       }
     }
     return endT;
+  }
+
+  /* ----------------- fielding plays (scene v3) */
+
+  /** Forward full-length dive that the ball beats by `p.margin` at full stretch; he gets up and watches it go. */
+  function beatenDive(id: ActorId, p: DivePlan, stop: V2) {
+    b.sprint(id, p.start, p.takeoff);
+    b.lunge(id, p.tTakeoff, "diveFwd", [p.takeoff[0] + p.dir[0] * DIVE_FWD.len, p.takeoff[1] + p.dir[1] * DIVE_FWD.len], DIVE_FWD.ms, { k: "move" });
+    cue(p.tTakeoff + 140, "dive", 0.8);
+    b.play(id, p.tTakeoff + 1450, "getUp", at(stop[0], stop[1]));
+    b.play(id, p.tTakeoff + 2350, "watch", at(stop[0], stop[1]));
+    tl.effort = { actor: id, t: p.tPass, hands: [p.hands[0], p.hands[1], 0.15], ball: [p.ball[0], p.ball[1], p.ball[2]], margin: p.margin };
+  }
+
+  /** Nobody can get close: the chaser sprints flat out for the rope and slides as it crosses, metres short. */
+  function chaseToRope(id: ActorId, C: V2, tCross: number, stop: V2) {
+    const h = b.where(id);
+    const D = dist2(h[0], h[1], C[0], C[1]);
+    const ux = (C[0] - h[0]) / Math.max(D, 1e-3), uy = (C[1] - h[1]) / Math.max(D, 1e-3);
+    const run = Math.min(D - 1.2, sprintDist(tCross - 300 - earliest));
+    if (run < 1.5) {
+      b.move(id, earliest, [h[0] + ux * 1.5, h[1] + uy * 1.5], "jog", { ms: 700, clip: "watch", face: at(stop[0], stop[1]) });
+      return;
+    }
+    const P: V2 = [h[0] + ux * run, h[1] + uy * run];
+    const tArr = b.sprint(id, Math.max(earliest, tCross - 300 - sprintMs(run)), P);
+    const slideTo: V2 = [P[0] + ux * 2.2, P[1] + uy * 2.2];
+    b.lunge(id, tArr, "slide", slideTo, 600, { k: "move" });
+    cue(tArr + 120, "dive", 0.6);
+    b.play(id, tArr + 1350, "sideUp", at(stop[0], stop[1]));
+    b.play(id, tArr + 2250, "watch", at(stop[0], stop[1]));
+    ballAt(tCross, tmpV);
+    const hx = slideTo[0] + ux * 0.6, hy = slideTo[1] + uy * 0.6;
+    tl.effort = { actor: id, t: tCross, hands: [hx, hy, 0.15], ball: [tmpV[0], tmpV[1], tmpV[2]], margin: Math.hypot(tmpV[0] - hx, tmpV[1] - hy) };
+  }
+
+  /** Four off a misfield: straight at a ring fielder, through his hands, he turns and chases it to the rope. */
+  function misfieldToRope(fp: Extract<FieldingPlay, { kind: "misfield" }>, dd: V2, stop: V2): { tCross: number; chaser: ActorId } {
+    const id = actorOf(fp.fielder);
+    const f = (id && fs.find((x) => x.id === id)) || ringFielder(dd);
+    const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
+    const along = clamp((f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1], 9, ropeD - 12);
+    const Hm: V2 = [contactPt[0] + dd[0] * along, contactPt[1] + dd[1] * along];
+    const tH = fumbleAt(f.id, Hm, 24);
+    // Through him and on to the boards.
+    ball.push(rollTo(tH, [Hm[0], Hm[1], 0.036], [stop[0], stop[1], 0], Math.max(900, (dist2(Hm[0], Hm[1], stop[0], stop[1]) / 13) * 1000), 0.2));
+    const tStop = ball[ball.length - 1].t1;
+    const tCross = crossTime(tH, tStop);
+    const tTurn = tH + 650;
+    const C: V2 = [stop[0] * 0.95, CENTRE_Y + (stop[1] - CENTRE_Y) * 0.95];
+    const tArr = b.sprint(f.id, tTurn, C);
+    b.play(f.id, Math.min(tArr, tCross + 400), "handsOnHead", at(stop[0], stop[1]));
+    tl.play = "misfield-four";
+    return { tCross, chaser: f.id };
+  }
+
+  /**
+   * The ball runs at fielder `id` to point `Hm` (hit speed ~v0, slowed so he gets there); he goes down to gather and
+   * it squirts through. Returns the fumble time.
+   */
+  function fumbleAt(id: ActorId, Hm: V2, v0: number): number {
+    const p = b.where(id);
+    const toH = dist2(p[0], p[1], Hm[0], Hm[1]);
+    const need = sprintMs(toH) + 250;
+    const tNat = A + groundTime(Hm, v0, 0.45);
+    const tH = Math.max(tNat, earliest + need);
+    groundHit(Hm, tH > tNat ? groundSpeedFor(Hm, tH - A, 0.45) : v0, 0.45, A);
+    const tGot = ball[ball.length - 1].t1;
+    // He gets in line, a stride behind where the ball arrives.
+    const behind: V2 = toH > 0.6 ? [Hm[0] + ((p[0] - Hm[0]) / toH) * 0.5, Hm[1] + ((p[1] - Hm[1]) / toH) * 0.5] : [p[0], p[1]];
+    if (toH > 0.6) b.sprint(id, Math.max(earliest, tGot - 250 - sprintMs(toH)), behind, { clip: "ready", face: at(contactPt[0], contactPt[1]), gait: toH < 4 ? "shuffle" : "run" });
+    b.play(id, tGot - clipMark("fumble") * 1000, "fumble", at(contactPt[0], contactPt[1]));
+    cue(tGot, "pickup", 0.3);
+    tl.chaser = id;
+    tl.effort = { actor: id, t: tGot, hands: [Hm[0], Hm[1], 0.1], ball: [Hm[0], Hm[1], 0.036], margin: 0 };
+    return tGot;
+  }
+
+  /** Ring fielder closest to the ball's line (8–40 m out). */
+  function ringFielder(dd: V2): FielderHome {
+    let best: FielderHome | null = null, bd = Infinity;
+    for (const f of fs) {
+      const along = (f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1];
+      if (along < 7 || along > 40) continue;
+      const perp = Math.abs((f.home[0] - contactPt[0]) * dd[1] - (f.home[1] - contactPt[1]) * dd[0]);
+      if (perp < bd) { bd = perp; best = f; }
+    }
+    return best ?? nearestFielder(fs, contactPt[0] + dd[0] * 22, contactPt[1] + dd[1] * 22);
+  }
+
+  /** Ends after n completed runs: striker starts at end 0. */
+  function endAfter(id: "striker" | "nonStriker", n: number): 0 | 1 {
+    const s0 = id === "striker" ? 0 : 1;
+    return ((s0 + n) % 2) as 0 | 1;
+  }
+
+  /**
+   * Fielder `id` has the ball in hand at `tHold` (at `pt`) and returns it: to the end the batters finish at, timed
+   * against their running (keeper / bowler take it over the stumps, a back-up fielder runs behind).
+   */
+  function returnThrow(id: ActorId, tHold: number, n: number, rDone: number, pt: V2, minHold = 320): number {
+    const toKeeper = n % 2 === 0 || pt[1] < 10;
+    if (toKeeper) keeperToStumps(Math.max(A + 300, tHold - 1600)); else bowlerToStumps(Math.max(A + 1100, tHold - 1600));
+    const target: V3 = toKeeper ? [0.3 * off, -0.55, 0.9] : [0.5 * side, PITCH_LEN + 0.4, 1.1];
+    const D = Math.hypot(target[0] - pt[0], target[1] - pt[1]);
+    const rel = Math.max(tHold + minHold, rDone + 120 - Math.max(320, (D / 28) * 1000));
+    ball.push({ k: "held", t0: tHold, t1: rel, actor: id, p: [pt[0], pt[1], 1] });
+    const ta = throwTo(id, rel, target, toKeeper ? "keeper" : "bowler");
+    backUp(toKeeper ? [-2 * off, -16] : [1.5 * side, PITCH_LEN + 14], rel - 700, [id], 0.5);
+    b.move(id, ta + 400, homeOf(id), "walk", { clip: "ready", face: at(0, 0) });
+    return ta;
+  }
+
+  /**
+   * A shy at the stumps on a close run (run_out_chance with hit = false, or a derived near miss): the throw arrives a
+   * moment after the diving batter is home. Direct → it misses the stumps by a hand and runs on to the back-up man;
+   * not direct → the keeper / bowler gathers a fraction late.
+   */
+  function shyAtStumps(id: ActorId, tHold: number, endT: 0 | 1, rDone: number, pt: V2, direct: boolean): number {
+    const endY = endT === 1 ? PITCH_LEN : 0;
+    if (endT === 0) keeperToStumps(A + 300); else bowlerToStumps(A + 700);
+    const missX = (rnd() < 0.5 ? -1 : 1) * (0.28 + rnd() * 0.22);
+    const target: V3 = direct ? [missX, endY, 0.45] : endT === 0 ? [0.3 * off, -0.55, 0.9] : [0.5 * side, PITCH_LEN + 0.4, 1.1];
+    const D = Math.hypot(target[0] - pt[0], target[1] - pt[1]);
+    const fly = Math.max(320, (D / (direct ? 44 : 34)) * 1000);
+    const rel = Math.max(tHold + 260, rDone + 140 - fly);
+    ball.push({ k: "held", t0: tHold, t1: rel, actor: id, p: [pt[0], pt[1], 1] });
+    let ta: number;
+    if (direct) {
+      ta = throwTo(id, rel, target, null, true);
+      // On past the stumps to the man backing up (or the keeper).
+      const ux = (target[0] - pt[0]) / D, uy = (target[1] - pt[1]) / D;
+      const rest: V2 = [target[0] + ux * 14, target[1] + uy * 14];
+      ball.push(flyTo(ta, target, [target[0] + ux * 4, target[1] + uy * 4, 0.036], 160));
+      ball.push(rollTo(ta + 160, [target[0] + ux * 4, target[1] + uy * 4, 0.036], [rest[0], rest[1], 0], 1100, 0));
+      const ids = backUp(rest, rel - 900, [id], 1.2);
+      const catcher = ids[0];
+      if (catcher) { ball.push({ k: "held", t0: ta + 1260, t1: ta + 60000, actor: catcher, p: [rest[0], rest[1], 1] }); b.play(catcher, ta + 950, "pickup", at(rest[0], rest[1])); }
+      else ball.push({ k: "rest", t0: ta + 1260, t1: ta + 60000, p: [rest[0], rest[1], 0.036] });
+      cue(ta, "whoosh", 0.6);
+      tl.play = "direct-miss";
+    } else {
+      ta = throwTo(id, rel, target, endT === 0 ? "keeper" : "bowler");
+      tl.play = "throw-late";
+    }
+    cue(ta + 80, "groan", 0.6);
+    tl.effort = { actor: id, t: ta, hands: [0, endY, 0.45], ball: [target[0], target[1], target[2]], margin: Math.abs(target[0]) };
+    if (!inp.reducedMotion) cam(Math.max(rel - 250, A + 900), "wicket", endT === 1 ? "stumps1" : "stumps0");
+    return ta;
+  }
+
+  /** A derived (v1–v3) dot that was struck into the ring: is there a fielder to stop it? */
+  function fieldedDot(): boolean {
+    const e = ev!;
+    return !!e.region && e.region !== "the keeper" && e.region !== "the bowler" && (e.contact ?? 0) > 0.3 && e.region in REGION_ANGLE;
+  }
+
+  /** Runs (or a worked dot) with whatever fielding play the event carries (or one derived from it). Returns the end time. */
+  function fieldedBall(n: number): number {
+    const dd0: V2 = dir ? [dir[0], dir[1]] : [0.5 * off, 0.86];
+    const nn = Math.hypot(dd0[0], dd0[1]); dd0[0] /= nn; dd0[1] /= nn;
+    const fp = fpE;
+    switch (fp?.kind) {
+      case "boundary_save": return ropeSave(n, fp, dd0);
+      case "diving_stop": return divingStop(n, fp.fielder, dd0);
+      case "misfield": return misfield(n, fp, dd0);
+      case "dropped": return droppedCatch(n, fp, dd0);
+      case "run_out_chance": return routine(n, dd0, { direct: fp.direct, fielder: fp.fielder });
+    }
+    if (!v4) {
+      // v1–v3: add the effort the old events could not describe (cosmetic; the result is unchanged).
+      const r = rnd();
+      if (n === 0) return r < 0.4 ? divingStop(0, null, dd0) : ringStop(dd0);
+      if (n === 1 && r < 0.18) return routine(n, dd0, { direct: rnd() < 0.65, fielder: null });
+      if (n === 1 && r < 0.3) return divingStop(1, null, dd0);
+    }
+    return n === 0 ? ringStop(dd0) : routine(n, dd0, null);
+  }
+
+  /** Routine gather-and-throw for 1/2/3 (sliding pick-ups in the deep), optionally a shy at the stumps. */
+  function routine(n: number, dd: V2, shy: { direct: boolean; fielder: string | null } | null): number {
+    const gs = gapStop(Math.max(1, n), dd);
+    const stop = gs.stop;
+    let ch = gs.ch;
+    const named = shy?.fielder ? actorOf(shy.fielder) : null;
+    if (named && named.startsWith("f")) ch = fs.find((f) => f.id === named)!;
+    // The ball runs into the gap and he cuts it off: it arrives as he does (never faster than a hit can travel).
+    const e = n <= 1 ? 0.25 : 0.15;
+    const v0n = n <= 1 ? 18 : 27;
+    const tf = earliest + sprintMs(dist2(ch.home[0], ch.home[1], stop[0], stop[1]));
+    const tNat = A + groundTime(stop, v0n, e);
+    const tStop = groundHit(stop, tf - 120 > tNat ? groundSpeedFor(stop, tf - 120 - A, e) : v0n, e, A);
+    tl.chaser = ch.id;
+    const toKeeper = n % 2 === 0 || stop[1] < 10;
+    const endT: 0 | 1 = toKeeper ? 0 : 1;
+    const diver: "striker" | "nonStriker" | null = shy && n > 0 ? (endAfter("striker", n) === endT ? "striker" : "nonStriker") : null;
+    const r = runBetween(n, A + 380, null, 1.4, 0, diver);
+    // Deep twos / threes: a sliding pick-up at the end of the sprint (slide continues the run).
+    const hD = dist2(ch.home[0], ch.home[1], stop[0], stop[1]);
+    const slide = n >= 2 && hD > 4 && rnd() < 0.7;
+    const pre: V2 = slide ? [stop[0] - ((stop[0] - ch.home[0]) / hD) * 1.8, stop[1] - ((stop[1] - ch.home[1]) / hD) * 1.8] : stop;
+    const tArr = b.sprint(ch.id, slide ? Math.max(earliest, tStop - 380 - sprintMs(hD - 1.8)) : earliest, pre, { clip: "ready" });
+    let tPick: number;
+    if (slide) { b.lunge(ch.id, tArr, "slide", stop, 420, { k: "move" }); cue(tArr + 100, "dive", 0.5); tPick = Math.max(tArr + 380, tStop); tl.play = "slide-pickup"; }
+    else { tPick = Math.max(tArr, tStop); b.play(ch.id, tPick - 320, "pickup", at(0, 0)); tl.play = "gather"; }
+    cue(tPick, "pickup", 0.4);
+    backUp(stop, A + 500, [ch.id], 9);
+    let ta: number;
+    if (shy && n > 0) {
+      ta = shyAtStumps(ch.id, tPick + (n >= 3 ? 380 : 250), endT, r.done, stop, shy.direct);
+      if (!tl.fielding) { tl.fielding = { kind: "run_out_chance", fielder: playerOf(ch.id), direct: shy.direct, hit: false }; tl.fieldingSource = "derived"; }
+    } else ta = returnThrow(ch.id, tPick + (n >= 3 ? 380 : 250), n, r.done, stop, 0);
+    tl.outcome = r.done;
+    overlay(r.done + 100, "RUNS", { runs: n });
+    reactField(stop, A + 350);
+    if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); if (!shy) cam(Math.max(r.done - 900, A + 1200), "broadcast", undefined, false); }
+    return Math.max(ta, r.done) + 700;
+  }
+
+  /** A dot driven into the ring: the fielder moves across, gathers low and lobs it back. */
+  function ringStop(dd: V2): number {
+    const f = ringFielder(dd);
+    const along = clamp((f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1], 8, 40);
+    const foot: V2 = [contactPt[0] + dd[0] * along, contactPt[1] + dd[1] * along];
+    const px = f.home[0] - foot[0], py = f.home[1] - foot[1], perp = Math.hypot(px, py);
+    const lat = Math.min(perp, 0.6);
+    const Hm: V2 = perp > 1e-3 ? [f.home[0] - (px / perp) * lat, f.home[1] - (py / perp) * lat] : foot;
+    const tStop = groundHit(Hm, 17, 0.35, A);
+    tl.chaser = f.id;
+    b.move(f.id, earliest, [Hm[0] + (px / Math.max(perp, 1e-3)) * 0.3, Hm[1] + (py / Math.max(perp, 1e-3)) * 0.3], "shuffle", { ms: Math.max(250, Math.min(700, tStop - earliest - 300)), clip: "ready", face: at(contactPt[0], contactPt[1]) });
+    b.play(f.id, tStop - clipMark("catchLow") * 1000, "catchLow", at(contactPt[0], contactPt[1]));
+    cue(tStop, "pickup", 0.35);
+    const toKeeper = f.home[1] < 12;
+    const target: V3 = toKeeper ? [H.keeper[0], H.keeper[1] + 0.5, 1.0] : [b.where("bowler")[0], b.where("bowler")[1] - 0.5, 1.3];
+    const rel = tStop + 750;
+    ball.push({ k: "held", t0: tStop, t1: rel, actor: f.id, p: [Hm[0], Hm[1], 1] });
+    const ta = throwTo(f.id, rel, target, toKeeper ? "keeper" : "bowler");
+    tl.outcome = tStop;
+    tl.play = "ring-stop";
+    reactField(Hm, A + 350);
+    return Math.min(Math.max(ta + 500, tStop + 1600), A + 3600);
+  }
+
+  /** Sideways diving stop in the ring (hands meet the ball at full stretch), up, and the throw in. */
+  function divingStop(n: number, pid: string | null, dd: V2): number {
+    const named = actorOf(pid);
+    const f = (named && fs.find((x) => x.id === named)) || ringFielder(dd);
+    const along = clamp((f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1], 8, 40);
+    const foot: V2 = [contactPt[0] + dd[0] * along, contactPt[1] + dd[1] * along];
+    const px = f.home[0] - foot[0], py = f.home[1] - foot[1], perp = Math.hypot(px, py);
+    // The ball goes past him at a dive's length (redirected by a few degrees if it was straight at him).
+    const nx = perp > 1e-3 ? px / perp : -dd[1], ny = perp > 1e-3 ? py / perp : dd[0];
+    const lat = perp < 2.6 ? 1.75 + rnd() * 0.45 : perp;
+    const Hm: V2 = [f.home[0] - nx * lat, f.home[1] - ny * lat];
+    const span = DIVE_SIDE.len * (1 - (1 - DIVE_SIDE.mark / DIVE_SIDE.ms) ** 2) + DIVE_SIDE.reach;
+    const need = sprintMs(Math.max(0, dist2(f.home[0], f.home[1], Hm[0], Hm[1]) - span));
+    const tNat = A + groundTime(Hm, 27, 0.6);
+    const tH = Math.max(tNat, earliest + need + DIVE_SIDE.mark + 60);
+    groundHit(Hm, tH > tNat ? groundSpeedFor(Hm, tH - A, 0.6) : 27, 0.6, A);
+    const tGot = ball[ball.length - 1].t1;
+    const plan = planDivingStop(f.home, Hm, tGot, earliest);
+    if (plan.run > 0.2) b.sprint(f.id, plan.start, plan.takeoff, { clip: "ready", face: at(contactPt[0], contactPt[1]), gait: plan.run < 4 ? "shuffle" : "run" });
+    const yaw = yawTo(plan.takeoff[0], plan.takeoff[1], contactPt[0], contactPt[1]);
+    const toRight = (Hm[0] - plan.takeoff[0]) * Math.cos(yaw) + (Hm[1] - plan.takeoff[1]) * -Math.sin(yaw) > 0;
+    b.lunge(f.id, plan.tTakeoff, "diveRight", [plan.takeoff[0] + plan.dir[0] * DIVE_SIDE.len, plan.takeoff[1] + plan.dir[1] * DIVE_SIDE.len], DIVE_SIDE.ms, at(contactPt[0], contactPt[1]), { flip: !toRight });
+    cue(plan.tTakeoff + 120, "dive", 0.8);
+    cue(tGot, "pickup", 0.6);
+    tl.chaser = f.id;
+    tl.play = "diving-stop";
+    tl.effort = { actor: f.id, t: tGot, hands: [Hm[0], Hm[1], 0.2], ball: [Hm[0], Hm[1], 0.036], margin: 0 };
+    if (!tl.fielding) { tl.fielding = { kind: "diving_stop", fielder: f.player, saved: 1 }; tl.fieldingSource = "derived"; }
+    const r = runBetween(n, A + (n ? 520 : 380));
+    b.play(f.id, tGot + 700, "sideUp", at(contactPt[0], contactPt[1]));
+    const ta = returnThrow(f.id, tGot, n, n ? r.done : tGot + 1500, Hm, 1450);
+    tl.outcome = n ? r.done : tGot;
+    if (n) overlay(r.done + 100, "RUNS", { runs: n });
+    reactField(Hm, A + 350);
+    crowd.push({ t: tGot + 100, level: 0.55, wave: false });
+    cue(tGot + 150, "crowd", 0.6);
+    if (!inp.reducedMotion) { if (along > 15) cam(A + 250, "ball", "ball", false); cam(Math.max(A + 300, tGot - 650), "closeup", f.id); cam(tGot + 1200, "broadcast", undefined, false); }
+    return Math.max(ta, n ? r.done : 0) + 700;
+  }
+
+  /** Misfield: through the hands, he turns, chases, gathers and throws while they take the extra run(s). */
+  function misfield(n: number, fp: Extract<FieldingPlay, { kind: "misfield" }>, dd: V2): number {
+    const id = actorOf(fp.fielder);
+    const f = (id && fs.find((x) => x.id === id)) || ringFielder(dd);
+    const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
+    const along = clamp((f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1], 8, ropeD - 6 - 5 * Math.max(1, fp.extra));
+    const Hm: V2 = [contactPt[0] + dd[0] * along, contactPt[1] + dd[1] * along];
+    const tH = fumbleAt(f.id, Hm, 22);
+    // Squirts on, slightly off line, further for every extra run given away.
+    const a = Math.atan2(dd[0], dd[1]) + (rnd() < 0.5 ? -1 : 1) * (0.2 + rnd() * 0.25);
+    const len = 6 + Math.max(1, fp.extra) * 5 + rnd() * 3;
+    const rest: V2 = [Hm[0] + Math.sin(a) * len, Hm[1] + Math.cos(a) * len];
+    const rollMs = 700 + len * 45;
+    ball.push(rollTo(tH, [Hm[0], Hm[1], 0.036], [rest[0], rest[1], 0], rollMs, 0));
+    const tRest = tH + rollMs;
+    const tTurn = tH + 600;
+    const tArr = b.sprint(f.id, tTurn, [rest[0] - Math.sin(a) * 0.6, rest[1] - Math.cos(a) * 0.6], { clip: "ready" });
+    const tPick = Math.max(tArr, tRest) + 120;
+    b.play(f.id, tPick - 320, "pickup", at(0, 0));
+    cue(tPick, "pickup", 0.4);
+    const r = runBetween(n, A + 380);
+    const ta = returnThrow(f.id, tPick, n, r.done, rest, 260);
+    backUp(rest, tH + 200, [f.id], 6);
+    tl.outcome = r.done;
+    tl.play = "misfield";
+    overlay(r.done + 100, "RUNS", { runs: n });
+    cue(tH + 120, "groan", 0.5);
+    reactField(rest, A + 350);
+    if (!inp.reducedMotion) { cam(Math.max(A + 250, tH - 700), "closeup", f.id); cam(tH + 500, "chase", f.id); cam(Math.max(tPick + 600, r.done - 900), "broadcast", undefined, false); }
+    return Math.max(ta, r.done) + 700;
+  }
+
+  /**
+   * Boundary save: racing for the rope, the deep fielder slides in and flicks it back inside a stride from the rope;
+   * his momentum takes him over, a team-mate picks it up and throws while they run `n`.
+   */
+  function ropeSave(n: number, fp: Extract<FieldingPlay, { kind: "boundary_save" }>, dd0: V2): number {
+    const rope0 = distToRing(contactPt[0], contactPt[1], dd0[0], dd0[1]);
+    const S0: V2 = [contactPt[0] + dd0[0] * (rope0 - 1.25), contactPt[1] + dd0[1] * (rope0 - 1.25)];
+    const named = actorOf(fp.fielder);
+    const f = (named && fs.find((x) => x.id === named)) || nearestFielder(fs, S0[0], S0[1]);
+    // The line within ±14° of the region (the engine picks a deep fielder within 30° of it) that makes him sprint
+    // flat out to get there: the feasible save point with the least time in hand.
+    let dd: V2 = dd0, bestSlack = Infinity;
+    const a0 = Math.atan2(dd0[0], dd0[1]);
+    for (let k = -14; k <= 14; k++) {
+      const a = a0 + (k * Math.PI) / 180;
+      const da: V2 = [Math.sin(a), Math.cos(a)];
+      const rd = distToRing(contactPt[0], contactPt[1], da[0], da[1]);
+      const Sa: V2 = [contactPt[0] + da[0] * (rd - 1.25), contactPt[1] + da[1] * (rd - 1.25)];
+      const reach = sprintDist(A + groundTime(Sa, 34, 0.35) - 450 - earliest) + 2.4;
+      const slack = reach - dist2(f.home[0], f.home[1], Sa[0], Sa[1]);
+      if (slack >= 0.5 && slack < bestSlack) { bestSlack = slack; dd = da; }
+    }
+    const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
+    const S: V2 = [contactPt[0] + dd[0] * (ropeD - 1.25), contactPt[1] + dd[1] * (ropeD - 1.25)];
+    // Approach line: from his spot towards the save point; the slide covers the last 2.4 m, flick at the clip mark.
+    let ax = S[0] - f.home[0], ay = S[1] - f.home[1];
+    const aD = Math.hypot(ax, ay);
+    if (aD < 3) { ax = dd[0]; ay = dd[1]; } else { ax /= aD; ay /= aD; }
+    const slideLen = 2.75;
+    const atMark = slideLen * (1 - (1 - 450 / 700) ** 2);
+    const Q: V2 = [S[0] - ax * atMark, S[1] - ay * atMark];
+    const runD = dist2(f.home[0], f.home[1], Q[0], Q[1]);
+    const tSlide0 = earliest + sprintMs(runD);
+    const tS0 = tSlide0 + 450;
+    // Hit hard enough that he has to sprint for it (up to a 42 m/s drive); slower only if he is far away.
+    const tFast = A + groundTime(S, 42, 0.35);
+    const tS = Math.max(tS0, tFast);
+    groundHit(S, groundSpeedFor(S, tS - A, 0.35), 0.35, A);
+    const tGot = ball[ball.length - 1].t1;
+    const tSlide = tGot - 450;
+    const back = 8 + rnd() * 4;
+    const lat = (rnd() - 0.5) * 6;
+    const R1: V2 = [S[0] - dd[0] * back - dd[1] * lat, S[1] - dd[1] * back + dd[0] * lat];
+    const R2: V2 = [R1[0] - dd[0] * 2.5, R1[1] - dd[1] * 2.5];
+    const mateList = fs.filter((x) => x.id !== f.id && !b.busyAfter(x.id, A)).map((x) => ({ x, d: dist2(x.home[0], x.home[1], R2[0], R2[1]) })).sort((p, q) => p.d - q.d);
+    const mate = mateList[0] && earliest + 250 + sprintMs(mateList[0].d) < tGot + 2200 ? mateList[0].x : null;
+    // Slide in: flick it back for a converging team-mate, or keep it in with the hands when he is on his own.
+    b.runTo(f.id, earliest, tSlide, Q);
+    b.lunge(f.id, tSlide, mate ? "slideFlick" : "slide", [Q[0] + ax * slideLen, Q[1] + ay * slideLen], 700, { k: "move" });
+    cue(tSlide + 120, "dive", 0.9);
+    tl.effort = { actor: f.id, t: tGot, hands: [S[0], S[1], 0.1], ball: [S[0], S[1], 0.036], margin: 0 };
+    const r = runBetween(n, A + 380);
+    let ta: number;
+    if (mate) {
+      // Flicked back infield for the team-mate converging behind him.
+      ball.push(flyTo(tGot, [S[0], S[1], 0.1], [R1[0], R1[1], 0.036], 650, 0, 0, 9.81));
+      ball.push(rollTo(tGot + 650, [R1[0], R1[1], 0.036], [R2[0], R2[1], 0], 700, 0));
+      const tRest = tGot + 1350;
+      const pArr = b.runTo(mate.id, earliest + 250, tRest - 150, R2, { clip: "ready" });
+      const tPick = Math.max(pArr, tRest) + 80;
+      b.play(mate.id, tPick - 320, "pickup", at(0, 0));
+      b.play(f.id, tSlide + 1500, "sideUp", at(R1[0], R1[1]));
+      ta = returnThrow(mate.id, tPick, n, r.done, R2, 260);
+      tl.play = "rope-save-relay";
+      if (!inp.reducedMotion) cam(tGot + 1100, "chase", mate.id);
+    } else {
+      // Nobody near: he keeps it in with the slide, springs up and returns it himself.
+      const sEnd = b.where(f.id);
+      b.play(f.id, tSlide + 950, "sideUp", at(0, CENTRE_Y));
+      ta = returnThrow(f.id, tGot, n, r.done, sEnd, 1350);
+      tl.play = "rope-save";
+    }
+    tl.chaser = f.id;
+    tl.outcome = r.done;
+    overlay(r.done + 100, "RUNS", { runs: n });
+    crowd.push({ t: tGot + 50, level: 0.8, wave: false });
+    cue(tGot + 60, "crowdBig", 0.7);
+    reactField(R2, A + 350);
+    if (!inp.reducedMotion) {
+      cam(A + 250, "ball", "ball", false);
+      cam(clamp(tSlide - 1500, A + 500, A + 1100), "chase", f.id);
+      cam(tSlide - 350, "rope", f.id);
+      cam(Math.max(tGot + 2300, r.done - 900), "broadcast", undefined, false);
+    }
+    return Math.max(ta, r.done) + 700;
+  }
+
+  /** A chance goes down: into the hands and out (or through a full-length dive), heads in hands all round. */
+  function droppedCatch(n: number, fp: Extract<FieldingPlay, { kind: "dropped" }>, dd: V2): number {
+    let id = actorOf(fp.fielder) ?? nearestFielder(fs, contactPt[0] + dd[0] * 25, contactPt[1] + dd[1] * 25).id;
+    if (id === "bowler") id = nearestFielder(fs, b.where("bowler")[0], b.where("bowler")[1]).id;
+    let cp: V3;
+    let tW: number;
+    const face = at(0, 0);
+    if (id === "keeper") {
+      // Edge that the keeper spills.
+      cue(A, "edge", 0.6);
+      const edgeFrom: V3 = [arrive[0] + 0.1 * off, arrive[1], arrive[2]];
+      tW = keeperTakes(edgeFrom, A, fp.chance === "hard");
+      ball.pop(); // not held: it pops out of the gloves
+      ballAt(tW, tmpV);
+      cp = [tmpV[0], tmpV[1], tmpV[2]];
+    } else {
+      const f = fs.find((x) => x.id === id)!;
+      const fd = Math.hypot(f.home[0] - contactPt[0], f.home[1] - contactPt[1]);
+      const ux = (f.home[0] - contactPt[0]) / fd, uy = (f.home[1] - contactPt[1]) / fd;
+      const close = fd < 22, deep = fd > 40;
+      const hard = fp.chance === "hard";
+      const lat = (rnd() < 0.5 ? -1 : 1) * (hard ? 2.3 + rnd() * 0.6 : fp.chance === "regulation" ? 0.5 + rnd() * 0.8 : rnd() * 0.3);
+      const cz = hard ? 0.6 : deep ? 1.9 : 1.2;
+      cp = [f.home[0] - uy * lat, f.home[1] + ux * lat, cz];
+      const apex = close ? Math.max(cz, contactPt[2]) + 0.6 : deep ? 9 + rnd() * 3 : 3.2 + rnd() * 2;
+      const ms = close ? Math.max(380, (fd / 26) * 1000) : arcMs(contactPt[2], cz, apex, deep ? 13 : 11);
+      ball.push(flyTo(A, contactPt, cp, ms, deep ? 0.12 : 0, 0, deep ? 13 : close ? 9.81 : 11));
+      tW = A + ms;
+      cue(A, close ? "edge" : "bat", 0.7);
+      if (hard) {
+        const pre: V2 = [cp[0] + uy * Math.sign(lat) * 1.6 * 1, cp[1] - ux * Math.sign(lat) * 1.6];
+        const tA = b.move(id, A + 120, pre, "shuffle", { ms: Math.max(150, Math.min(ms - 420, 600)), clip: "ready", face });
+        const yaw = yawTo(pre[0], pre[1], 0, 0);
+        const toRight = (cp[0] - pre[0]) * Math.cos(yaw) + (cp[1] - pre[1]) * -Math.sin(yaw) > 0;
+        b.lunge(id, Math.max(tA, tW - 380), "diveRight", [cp[0], cp[1]], 420, face, { flip: !toRight });
+        cue(tW - 300, "dive", 0.8);
+        b.play(id, tW + 900, "sideUp", face);
+      } else {
+        b.move(id, A + 200, [cp[0] - ux * 0.3, cp[1] - uy * 0.3], deep ? "run" : "shuffle", { clip: "ready", face });
+        b.play(id, tW - clipMark("dropCatch") * 1000, "dropCatch", face);
+      }
+    }
+    // Out of the hands and onto the turf.
+    const sa = rnd() * Math.PI * 2;
+    const spill: V2 = [cp[0] + Math.sin(sa) * (0.9 + rnd() * 0.8), cp[1] + Math.cos(sa) * (0.9 + rnd() * 0.8)];
+    ball.push(flyTo(tW, cp, [spill[0], spill[1], 0.036], 480, 0, 0, 9.81));
+    const rest: V2 = [spill[0] + Math.sin(sa) * 1.2, spill[1] + Math.cos(sa) * 1.2];
+    ball.push(rollTo(tW + 480, [spill[0], spill[1], 0.036], [rest[0], rest[1], 0], 600, 0));
+    const tRest = tW + 1080;
+    tl.chaser = id;
+    tl.play = "drop";
+    tl.effort = { actor: id, t: tW, hands: [cp[0], cp[1], cp[2]], ball: [cp[0], cp[1], cp[2]], margin: 0 };
+    cue(tW, "catch", 0.5); cue(tW + 120, "groan", 1);
+    crowd.push({ t: tW + 100, level: 0.75, wave: false });
+    // Bowler and keeper: hands on heads.
+    b.play("bowler", tW + 250, "handsOnHead", at(cp[0], cp[1]));
+    if (id !== "keeper") b.play("keeper", tW + 450, "handsOnHead", at(cp[0], cp[1]));
+    // Batters: a scampered run or two while he recovers (or stay put).
+    const r = runBetween(n, tW + 200);
+    let endT: number;
+    if (id === "keeper") {
+      b.play("keeper", tW + 200, "handsOnHead", yawFace(0));
+      endT = Math.max(tRest + 1900, n ? r.done + 800 : 0);
+      ball.push({ k: "rest", t0: tRest, t1: tRest + 60000, p: [rest[0], rest[1], 0.036] });
+    } else if (n > 0) {
+      const tArr = b.sprint(id, tW + 950, rest, { clip: "ready" });
+      const tPick = Math.max(tArr, tRest) + 100;
+      b.play(id, tPick - 320, "pickup", at(0, 0));
+      const ta = returnThrow(id, tPick, n, r.done, rest, 250);
+      b.play(id, ta + 200, "handsOnHead", at(0, 0));
+      endT = Math.max(ta, r.done) + 900;
+    } else {
+      b.play(id, tW + 1350, "handsOnHead", at(0, 0));
+      ball.push({ k: "rest", t0: tRest, t1: tW + 2700, p: [rest[0], rest[1], 0.036] });
+      const tArr = b.move(id, tW + 2400, rest, "walk", { clip: "pickup", face: at(rest[0], rest[1]) });
+      ball.push({ k: "held", t0: Math.max(tArr, tW + 2700), t1: tW + 60000, actor: id, p: [rest[0], rest[1], 1] });
+      endT = tW + 3300;
+    }
+    tl.outcome = tW;
+    if (n) overlay(r.done + 100, "RUNS", { runs: n });
+    if (!inp.reducedMotion) {
+      if (id !== "keeper") cam(A + 250, "ball", "ball", false);
+      cam(Math.max(A + 300, tW - 550), "closeup", id);
+      cam(tW + 1200, "closeup", "bowler");
+      cam(tW + 2400, "broadcast", undefined, false);
+    }
+    return endT;
+  }
+
+  /**
+   * Running catch: the fielder covers the ground flat out and takes it low on the run (or finishes with a full-length
+   * forward dive, hands under the ball at full stretch). Returns the catch time.
+   */
+  function runningCatch(f: FielderHome): number {
+    const fd = Math.hypot(f.home[0] - contactPt[0], f.home[1] - contactPt[1]);
+    const deep = fd > 40;
+    // Running in and across (towards the bat, turned 30–70° to one side).
+    const tx = (contactPt[0] - f.home[0]) / fd, ty = (contactPt[1] - f.home[1]) / fd;
+    const ang = (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.7);
+    const dirC: V2 = [tx * Math.cos(ang) - ty * Math.sin(ang), tx * Math.sin(ang) + ty * Math.cos(ang)];
+    const diveIt = rnd() < 0.5;
+    const cz = diveIt ? 0.3 : 0.45;
+    const apex = deep ? 10 + rnd() * 4 : 5.5 + rnd() * 3;
+    const ms = arcMs(contactPt[2], cz, apex, deep ? 13 : 11);
+    const tW = A + ms;
+    const span = diveIt ? DIVE_FWD.len * (1 - (1 - DIVE_FWD.mark / DIVE_FWD.ms) ** 2) + DIVE_FWD.reach : 0;
+    const runT = tW - (diveIt ? DIVE_FWD.mark : 0) - earliest;
+    const run = clamp(sprintDist(runT) * (0.82 + rnd() * 0.1), 2, 26);
+    const takeoff: V2 = [f.home[0] + dirC[0] * run, f.home[1] + dirC[1] * run];
+    const cp: V3 = [takeoff[0] + dirC[0] * span, takeoff[1] + dirC[1] * span, cz];
+    ball.push(flyTo(A, contactPt, cp, ms, deep ? 0.12 : 0, 0, deep ? 13 : 11));
+    if (diveIt) {
+      b.sprint(f.id, tW - DIVE_FWD.mark - sprintMs(run), takeoff);
+      b.lunge(f.id, tW - DIVE_FWD.mark, "diveFwd", [takeoff[0] + dirC[0] * DIVE_FWD.len, takeoff[1] + dirC[1] * DIVE_FWD.len], DIVE_FWD.ms, { k: "move" });
+      cue(tW - DIVE_FWD.mark + 140, "dive", 0.9);
+      b.play(f.id, tW + 1000, "getUp", { k: "move" });
+      tl.play = "running-dive-catch";
+    } else {
+      b.sprint(f.id, tW - sprintMs(run), [cp[0], cp[1]], { upper: "catchCup", clip: "catchLow" });
+      b.move(f.id, tW, [cp[0] + dirC[0] * 2.4, cp[1] + dirC[1] * 2.4], "run", { ms: 600, ease: "dec", clip: "catchLow", upper: "catchCup", face: { k: "move" } });
+      tl.play = "running-catch";
+    }
+    ball.push({ k: "held", t0: tW, t1: tW + 60000, actor: f.id, p: cp });
+    tl.kind = deep ? "caught-deep" : "caught";
+    if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(clamp(tW - 1400, A + 500, tW - 700), "chase", f.id); cam(tW - 450, "closeup", f.id); }
+    return tW;
+  }
+
+  /**
+   * Catch on the boundary: taken overhead a stride inside the rope. With a team-mate close by it can become a relay –
+   * he catches it, his momentum carries him over the rope, he tosses it back in and the named fielder completes it.
+   */
+  function boundaryCatch(f: FielderHome, engine: boolean): number {
+    const phi = Math.atan2(f.home[0], f.home[1] - CENTRE_Y) + (rnd() - 0.5) * 0.14;
+    const rr = BOUNDARY_R - 1.0 - rnd() * 1.0;
+    let cpt: V2 = [Math.sin(phi) * rr, CENTRE_Y + Math.cos(phi) * rr];
+    const cz = 2.15;
+    const ms = arcMs(contactPt[2], cz, 12 + rnd() * 5, 13);
+    const tC = A + ms;
+    const out: V2 = [Math.sin(phi), Math.cos(phi)];
+    const relayRoll = rnd();
+    const mates = fs.filter((x) => x.id !== f.id && fromCentre(x.home[0], x.home[1]) > 46).map((x) => ({ x, d: dist2(x.home[0], x.home[1], cpt[0], cpt[1]) })).sort((p, q) => p.d - q.d);
+    const mate = mates[0];
+    const canMate = mate && mate.d < 24 && sprintMs(mate.d) < tC - 350 - earliest;
+    if (canMate && relayRoll < (engine ? 0.5 : 0.4)) {
+      // Relay: the mate catches at the rope, tosses it back in over his shoulder, the named fielder completes it.
+      const a = mate.x;
+      ball.push(flyTo(A, contactPt, [cpt[0], cpt[1], cz], ms, 0.12, 0, 13));
+      const tA = b.sprint(a.id, Math.max(earliest, tC - 320 - sprintMs(mate.d)), cpt, { clip: "catchHigh", face: at(contactPt[0], contactPt[1]) });
+      b.play(a.id, Math.max(tA, tC - 350), "catchHigh", at(contactPt[0], contactPt[1]));
+      const tToss = tC + 120 + clipMark("relayToss") * 1000;
+      b.lunge(a.id, tC + 120, "relayToss", [cpt[0] + out[0] * 2.8, cpt[1] + out[1] * 2.8], 800, at(contactPt[0], contactPt[1]));
+      ball.push({ k: "held", t0: tC, t1: tToss, actor: a.id, p: [cpt[0], cpt[1], cz] });
+      const tossFrom: V3 = [cpt[0] + out[0] * 1.7, cpt[1] + out[1] * 1.7, 2.3];
+      // Into the named fielder's path, 4–5 m inside the rope.
+      const tg: V2 = [f.home[0] - cpt[0], f.home[1] - cpt[1]];
+      const tgn = Math.hypot(tg[0], tg[1]) || 1;
+      const TP: V2 = [cpt[0] - out[0] * 4.5 + (tg[0] / tgn) * 1.5, cpt[1] - out[1] * 4.5 + (tg[1] / tgn) * 1.5];
+      const ms2 = arcMs(2.3, 1.3, 4.6);
+      ball.push(flyTo(tToss, tossFrom, [TP[0], TP[1], 1.3], ms2));
+      const tB = tToss + ms2;
+      const dB = dist2(f.home[0], f.home[1], TP[0], TP[1]);
+      const tArr = b.sprint(f.id, Math.max(earliest, tB - 380 - sprintMs(dB)), TP, { clip: "catch", face: at(cpt[0], cpt[1]) });
+      b.play(f.id, Math.max(tArr, tB - 350), "catch", at(tossFrom[0], tossFrom[1]));
+      ball.push({ k: "held", t0: tB, t1: tB + 60000, actor: f.id, p: [TP[0], TP[1], 1.3] });
+      b.play(a.id, tC + 1100, "jumpPump", at(TP[0], TP[1]));
+      cue(tC, "catch", 0.6);
+      tl.kind = "caught-deep";
+      tl.play = "relay-catch";
+      tl.chaser = a.id;
+      if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(Math.max(A + 600, tC - 950), "rope", a.id); cam(tToss + 150, "chase", f.id); cam(tB - 350, "closeup", f.id); }
+      return tB;
+    }
+    // He gets there (or as near as his legs allow), takes it overhead and checks his feet at the rope.
+    const d0 = dist2(f.home[0], f.home[1], cpt[0], cpt[1]);
+    const can = sprintDist(tC - 350 - earliest);
+    if (d0 > can) { const k = can / d0; cpt = [f.home[0] + (cpt[0] - f.home[0]) * k, f.home[1] + (cpt[1] - f.home[1]) * k]; }
+    ball.push(flyTo(A, contactPt, [cpt[0], cpt[1], cz], ms, 0.12, 0, 13));
+    const d = dist2(f.home[0], f.home[1], cpt[0], cpt[1]);
+    const outward = (cpt[0] - f.home[0]) * out[0] + (cpt[1] - f.home[1]) * out[1] > 0.6 * d;
+    if (d > 0.3) {
+      if (d < 4.5 && outward) b.move(f.id, earliest, cpt, "back", { ms: Math.max(350, Math.min(tC - 400 - earliest, (d / 3.2) * 1000)), clip: "catchHigh", face: at(contactPt[0], contactPt[1]) });
+      else b.sprint(f.id, Math.max(earliest, tC - 320 - sprintMs(d)), cpt, { clip: "catchHigh" });
+    }
+    b.play(f.id, tC - 350, "catchHigh", at(contactPt[0], contactPt[1]));
+    // Momentum towards the rope: a lean back, stopping a foot inside it.
+    b.lunge(f.id, tC + 150, "catch", [cpt[0] + out[0] * 0.7, cpt[1] + out[1] * 0.7], 450, at(contactPt[0], contactPt[1]));
+    ball.push({ k: "held", t0: tC, t1: tC + 60000, actor: f.id, p: [cpt[0], cpt[1], cz] });
+    tl.kind = "caught-deep";
+    tl.play = "boundary-catch";
+    if (!inp.reducedMotion) { cam(A + 250, "ball", "ball", false); cam(Math.max(A + 600, tC - 950), "rope", f.id); }
+    return tC;
+  }
+
+  /** The catcher throws the ball high in the air (it lands and lies there). */
+  function ballToss(id: ActorId, t: number) {
+    let seg: (BallSeg & { k: "held" }) | null = null;
+    for (let i = ball.length - 1; i >= 0; i--) { const s = ball[i]; if (s.k === "held" && s.actor === id) { seg = s; break; } }
+    if (!seg || t < seg.t0 || ball[ball.length - 1] !== seg) return;
+    const tRel = t + clipMark("tossUp") * 1000;
+    seg.t1 = tRel;
+    b.play(id, t, "tossUp", at(0, CENTRE_Y));
+    const p = b.where(id);
+    const from: V3 = [p[0], p[1], 2.3];
+    const land: V3 = [p[0] + (rnd() - 0.5) * 3, p[1] + (rnd() - 0.5) * 3, 0.036];
+    const ms = arcMs(2.3, 0.036, 9 + rnd() * 4);
+    ball.push(flyTo(tRel, from, land, ms));
+    ball.push({ k: "rest", t0: tRel + ms, t1: tRel + ms + 60000, p: land });
+  }
+
+  /**
+   * The fielding side's celebration (varied by dismissal and context). Returns when the batter can start his walk.
+   *  - bowler's wicket: the bowler runs away arms out, team-mates chase him down → high-fives → huddle
+   *  - keeper (caught behind / stumped): the keeper's whoop, the bowler runs to him
+   *  - fielder's catch: the catcher tosses the ball up, bowler and catcher meet, the rest pile in
+   *  - run out: fist pump, everyone converges beside the broken stumps
+   *  - hat-trick / last wicket: bigger (knee slide, the whole side joins in)
+   */
+  function celebrate(kind: string, tW: number, celebrant: ActorId, rm: boolean, hat: boolean, lastW: boolean, runOutEnd: 0 | 1): { huddle: number; end: number } {
+    const big = hat || lastW;
+    if (rm) {
+      // Reduced motion: a short pose in place, no running about.
+      b.play(celebrant, tW + 200, "celebrate", at(0, CENTRE_Y));
+      if (celebrant !== "bowler") { const bp = b.where("bowler"); b.play("bowler", tW + 250, "fistPump", at(bp[0] + 1, bp[1] - 5)); }
+      tl.celebration = "still";
+      return { huddle: tW + 300, end: tW + 900 };
+    }
+    const cp = b.where(celebrant);
+    const bowlerP = b.where("bowler");
+    let centre: V2;
+    let variant: string;
+    let focus: ActorId = celebrant;
+    if (kind === "run_out") {
+      const ey = runOutEnd === 1 ? PITCH_LEN : 0;
+      const sx = cp[0] >= 0 ? 1 : -1;
+      const near: V2 = [sx * 3.4, ey + (runOutEnd === 1 ? 3 : -3)];
+      // The thrower and the man at the stumps run to each other (the thrower may be well out in the field).
+      const D = dist2(cp[0], cp[1], near[0], near[1]);
+      let lo = 0, hi = D;
+      if (celebrant !== "keeper" && celebrant !== "bowler") {
+        for (let i = 0; i < 24; i++) { const x = (lo + hi) / 2; if (250 + sprintMs(D - x) < 750 + sprintMs(x)) hi = x; else lo = x; }
+      } else lo = D;
+      const k = D > 1e-3 ? lo / D : 0;
+      centre = [cp[0] + (near[0] - cp[0]) * k, cp[1] + (near[1] - cp[1]) * k];
+      b.play(celebrant, tW + 60, "fistPump", at(0, ey));
+      b.sprint(celebrant, tW + 750, centre, { clip: "celebrate" });
+      variant = "run-out-stumps";
+    } else if (celebrant === "keeper") {
+      b.play("keeper", tW + 120, "jumpPump", at(cp[0], cp[1] + 6));
+      centre = [cp[0] + 1.4 * off, cp[1] + 3.2];
+      b.move("keeper", tW + 1250, centre, "jog", { ms: 600, clip: "celebrate", face: at(0, CENTRE_Y) });
+      variant = "keeper-whoop";
+    } else if (celebrant === "bowler") {
+      // Away from the pitch, arms out – towards the nearest team-mates so they can chase him down.
+      const near = fs.map((f) => ({ p: b.where(f.id), d: dist2(b.where(f.id)[0], b.where(f.id)[1], bowlerP[0], bowlerP[1]) })).sort((x, y) => x.d - y.d).slice(0, 3);
+      const kp0 = b.where("keeper");
+      let gx = kp0[0] * 0.5, gy = kp0[1] * 0.5;
+      for (const n of near) { gx += n.p[0]; gy += n.p[1]; }
+      gx /= near.length + 0.5; gy /= near.length + 0.5;
+      const dx = gx - bowlerP[0], dy = gy - bowlerP[1], dn = Math.hypot(dx, dy) || 1;
+      const sx = Math.abs(dx) > 2 ? Math.sign(dx) : rnd() < 0.5 ? -1 : 1;
+      const run = Math.min(8, dn * 0.5);
+      centre = [clamp(bowlerP[0] + (dx / dn) * run + sx * 3.5, -40, 40), clamp(bowlerP[1] + (dy / dn) * run, 3, PITCH_LEN + 20)];
+      b.move("bowler", tW + 150, centre, "run", { clip: hat ? "kneeSlide" : "celebrate", upper: "aeroplane", face: { k: "move" } });
+      variant = hat ? "hat-trick" : "run-away";
+    } else {
+      ballToss(celebrant, tW + 220);
+      // Catcher (after his toss) and bowler run to each other and meet where they arrive together.
+      const D = dist2(cp[0], cp[1], bowlerP[0], bowlerP[1]);
+      let lo = 0, hi = D;
+      for (let i = 0; i < 24; i++) { const x = (lo + hi) / 2; if (350 + sprintMs(D - x) < 1150 + sprintMs(x)) hi = x; else lo = x; }
+      // A catch out on the rope: the meeting would come too late, so the catcher just sets off towards
+      // the bowler (who comes out to meet him) and the nearest deep team-mates join him.
+      const k = D > 1e-3 ? (1150 + sprintMs(lo) > 2900 ? Math.min(6, D) / D : lo / D) : 0;
+      centre = [cp[0] + (bowlerP[0] - cp[0]) * k, cp[1] + (bowlerP[1] - cp[1]) * k];
+      b.sprint(celebrant, tW + 1150, centre, { clip: "celebrate" });
+      b.sprint("bowler", tW + 350, [centre[0] + 0.9, centre[1] + 0.4], { clip: "celebrate", upper: "aeroplane" });
+      variant = "catch-toss";
+      focus = "bowler";
+    }
+    if (lastW && !hat) variant = "last-wicket";
+    // Team-mates pile in: a ring round the hero, high-fives as they arrive, then the huddle.
+    const members: ActorId[] = [];
+    if (celebrant !== "bowler" && dist2(bowlerP[0], bowlerP[1], centre[0], centre[1]) < 60) members.push("bowler");
+    const kp = b.where("keeper");
+    if (celebrant !== "keeper" && (big || sprintMs(dist2(kp[0], kp[1], centre[0], centre[1])) < 2300)) members.push("keeper");
+    // Only those who can get there while it lasts (everyone for a hat-trick / the last wicket).
+    const mates = fs.filter((f) => f.id !== celebrant).map((f) => ({ id: f.id, d: dist2(b.where(f.id)[0], b.where(f.id)[1], centre[0], centre[1]) }))
+      .sort((x, y) => x.d - y.d).filter((m, i) => big || i < 2 || sprintMs(m.d) < 2600).slice(0, big ? 9 : 4);
+    for (const m of mates) members.push(m.id);
+    const R = 0.75 + members.length * 0.09;
+    const arrivals = new Map<ActorId, number>();
+    const lead = b.tracks.get(celebrant)!.actions;
+    const leadArr = Math.max(...lead.map((a) => a.m1));
+    arrivals.set(celebrant, leadArr);
+    let tLast = Math.max(tW + 900, leadArr);
+    members.forEach((m, i) => {
+      if (m === "bowler" && celebrant !== "bowler" && variant === "catch-toss") { const t = tW + 350 + sprintMs(dist2(bowlerP[0], bowlerP[1], centre[0], centre[1])); arrivals.set(m, t); tLast = Math.max(tLast, t); return; }
+      const p = b.where(m);
+      const a = Math.atan2(p[0] - centre[0], p[1] - centre[1]);
+      const spot: V2 = [centre[0] + Math.sin(a) * R, centre[1] + Math.cos(a) * R];
+      const arr = b.sprint(m, tW + 250 + i * 70, spot, { clip: "highFive", face: { k: "move" } });
+      b.play(m, arr, "highFive", at(centre[0], centre[1]));
+      arrivals.set(m, arr);
+      tLast = Math.max(tLast, arr);
+    });
+    const tHuddle = clamp(tLast + 250, tW + 1500, tW + (big ? 3000 : 2700));
+    for (const m of [celebrant, ...members]) {
+      const arr = arrivals.get(m) ?? tW + 1500;
+      if (arr <= tHuddle + 50) b.play(m, tHuddle + ((m.length * 37) % 90), "huddle", at(centre[0], centre[1]));
+    }
+    if (celebrant !== "keeper" && !members.includes("keeper")) b.play("keeper", tW + 600, "clap", at(centre[0], centre[1]));
+    // Cameras: the hero first (close for the toss / whoop), then the celebration orbit.
+    if (variant === "catch-toss") { cam(tW + 150, "closeup", celebrant); cam(tW + 1250, "celebration", focus); }
+    else if (variant === "keeper-whoop") { cam(tW + 150, "closeup", "keeper"); cam(tW + 1300, "celebration", "keeper"); }
+    else cam(tW + (kind === "run_out" ? 150 : 400), "celebration", focus);
+    tl.celebration = variant;
+    return { huddle: tHuddle, end: tHuddle + (big ? 900 : 550) };
   }
 
   function regionAimFor(x: number, y: number): number {

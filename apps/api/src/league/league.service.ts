@@ -5,7 +5,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ProgressionService } from "../progression/progression.service";
 import {
   aggregateStats, AI_AGGRESSION_DELTA, AI_RATING_DELTA, applyAction, buildScorecard, computeAwards, computeTable, conditionsFor, createMatch, DEFAULT_POINTS_RULE,
-  DIFFICULTIES, DIFFICULTY_TUNING, ENGINE_VERSION, FIELD_PRESETS, finalFixture, generateFixtures, isConditions, leaders, MAX_OVERS, MAX_OVERSEAS, MAX_SUPER_OVERS,
+  DIFFICULTIES, tuningFor, ENGINE_VERSION, FIELD_PRESETS, finalFixture, generateFixtures, isConditions, leaders, MAX_OVERS, MAX_OVERSEAS, MAX_SUPER_OVERS,
   maxOutfielders, maxOversPerBowler, MIN_BOWLING_OPTIONS, MIN_OVERS, OVERS_PRESETS, parseBatInput, PITCHES, PRESET_OUT, validatePointsRule, WEATHERS, type Conditions,
   type PointsRule, parseBowlInput, phaseOf, playoffStart, qualifier2, redactState, simulateMatch, subRoster, SUPPORTED_ENGINE_VERSIONS, TIMING_CLAMP_MS,
   userBallCount, leagueGamesPerTeam, competitionFinish, competitionStageLabel, COMPETITION_LIMITS, progressCompetition, type CompetitionStructure, type PlayedFixture, type BallEvent, type Difficulty, type Fixture, type MatchAction, type MatchConfig, type MatchResult, type MatchState, type Overs,
@@ -117,7 +117,7 @@ export class LeagueService {
         conditions: { pitches: PITCHES, weathers: WEATHERS, modes: CONDITIONS_MODES },
         maxOverseas: MAX_OVERSEAS, minBowlingOptions: MIN_BOWLING_OPTIONS, maxSuperOvers: MAX_SUPER_OVERS,
         pointsRule: DEFAULT_POINTS_RULE, tieRules: TIE_RULES, timingClampMs: TIMING_CLAMP_MS,
-        difficulty: Object.fromEntries(DIFFICULTIES.map((d) => [d, { ...DIFFICULTY_TUNING[d], aiRatingDelta: AI_RATING_DELTA[d], aiAggression: AI_AGGRESSION_DELTA[d] }])),
+        difficulty: Object.fromEntries(DIFFICULTIES.map((d) => [d, { ...tuningFor(d, ENGINE_VERSION), aiRatingDelta: AI_RATING_DELTA[d], aiAggression: AI_AGGRESSION_DELTA[d] }])),
         maxActiveSeasons: MAX_ACTIVE_SEASONS, minBallIntervalMs: MIN_BALL_INTERVAL_MS,
         tournaments: { maxActive: MAX_ACTIVE_TOURNAMENTS, limits: COMPETITION_LIMITS, xpTitlePerTeam: XP_TOURNAMENT_TITLE_PER_TEAM },
         xp: { match: XP_MATCH, winBonus: XP_MATCH_WIN_BONUS, title: XP_TITLE, minBallsForXp: MIN_BALLS_FOR_XP },

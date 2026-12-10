@@ -4,6 +4,7 @@
  */
 import { blendPose, mirrorPose, newPose, overlayUpper, type Pose, sampleClip, sampleGait } from "./anim";
 import type { Action, Track } from "./choreographer";
+import { runEase } from "./fielding";
 import { clamp01, easeIn, easeOut, lerpAngle, smooth, yawTo } from "./math";
 
 export interface RootState { x: number; y: number; yaw: number; hidden: boolean }
@@ -18,7 +19,7 @@ const r0: RootState = { x: 0, y: 0, yaw: 0, hidden: false };
 function eased(a: Action, t: number): number {
   if (a.m1 <= a.m0) return t >= a.m0 ? 1 : 0;
   const u = clamp01((t - a.m0) / (a.m1 - a.m0));
-  return a.ease === "lin" ? u : a.ease === "dec" ? easeOut(u) : a.ease === "acc" ? easeIn(u) : smooth(u);
+  return a.ease === "lin" ? u : a.ease === "dec" ? easeOut(u) : a.ease === "acc" ? easeIn(u) : a.ease === "run" ? runEase(u, a.acc ?? 0.35) : smooth(u);
 }
 
 function rootOf(a: Action, t: number, out: RootState, prevYaw: number) {

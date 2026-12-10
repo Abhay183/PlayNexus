@@ -11,6 +11,7 @@
 import { commentaryLine } from "./commentary";
 import { conditionEffect, conditionsFor, isConditions } from "./conditions";
 import { aiField, effectiveOut, FIELD_PRESETS, fieldEffect } from "./field";
+import { applyFielding, placeFielders, type FieldingCtx, type FielderSpot } from "./fielding";
 import {
   aiBowlPlan, aiOutcome, deliveryEffect, deliveryOptions, dismissalKind, executeDelivery, INPUT_LINES, PACE_DELIVERIES,
   regionFor, SPIN_DELIVERIES, userAccuracy, userBatOutcome, type RawOutcome,
@@ -26,7 +27,7 @@ import {
   MAX_SUPER_OVERS, feasibleXI, phaseOf, pickKeeper, pickLeaders, suggestXI, SUPER_OVER_BATTERS, TIMING_CLAMP_MS, validateLeaders, validateXI, validOvers,
 } from "./rules";
 import type {
-  ActionResult, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldPreset, InningsState, LegacyBowlInput, MatchAction,
+  ActionResult, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldingPlay, FieldPreset, InningsState, LegacyBowlInput, MatchAction,
   MatchConfig, MatchResult, MatchState, Player, Ratings, TeamResultLine, TossCall, Wicket,
 } from "./types";
 
@@ -553,10 +554,11 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
   let tq: number | null = null, contact: number | null = null;
   let completedOnRunOut = 0;
   let shotPlayed: BatInput["shot"] | null = null;
+  let fielding: FieldingPlay | null = null;
 
   if (st.v >= 3) {
     const o = outcomeV3(st, inn, mode, input, { bowler, bowlR, batR, spin, phase, keeper, rO, rF, freeHit });
-    ({ d, runs, extras, wicket, freeHitSaved, region, tq, contact } = o);
+    ({ d, runs, extras, wicket, freeHitSaved, region, tq, contact, fielding } = o);
     shotPlayed = o.shot;
   } else if (mode === "USER_BOWL") {
     const bi = input as LegacyBowlInput;
@@ -670,6 +672,7 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
     bowler: bowler.short, batter: striker.short, delivery: d, runs, extras, boundary,
     wicket: wicket ? { kind: wicket.kind, batter: P(st, wicket.batter).short, fielder, bowlerCaught: wicket.fielder === bowler.id, keeperCaught: wicket.fielder === keeper } : null,
     region, freeHit, freeHitSaved, milestone, ...(shotPlayed ? { shot: shotPlayed } : {}),
+    ...(fielding ? { fielding: { play: fielding, fielder: P(st, fielding.fielder).short } } : {}),
   }, rC);
 
   const ev: BallEvent = {
@@ -678,6 +681,7 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
     score: [inn.runs, inn.wickets],
   };
   if (st.v >= 3 && fieldAtBall) ev.field = fieldAtBall;
+  if (st.v >= 4) ev.fielding = fielding;
   inn.balls.push(ev);
   return ev;
 }
@@ -714,17 +718,19 @@ function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: Bat
   let region: string | null = null;
   let tq: number | null = null, contact: number | null = null;
   let shot: BatInput["shot"] | null = null;
+  let fielding: FieldingPlay | null = null;
 
   if (d.extra === "wd") {
     extras = { kind: "wd", runs: x.rO.chance(0.06 * (1 - x.bowlR.control / 100)) ? 5 : 1 };
-    return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot };
+    return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot, fielding };
   }
   let raw: RawOutcomeV3;
   let direction: "off" | "straight" | "leg";
   let lofted = false;
+  let aggr = 0;
   if (mode === "USER_BAT") {
     const bi = input as BatInput;
-    const u = userBatOutcomeV3(d, bi, x.batR, x.bowlR, st.config.difficulty, x.spin, fx, ce, x.rO);
+    const u = userBatOutcomeV3(d, bi, x.batR, x.bowlR, st.config.difficulty, x.spin, fx, ce, x.rO, st.v);
     raw = u; tq = u.tq; contact = u.contact;
     shot = bi.shot;
     direction = FIXED_DIRECTION[bi.shot] ?? bi.direction;
@@ -735,7 +741,8 @@ function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: Bat
     let a = aggressionV3(inn) + (x.freeHit || d.extra === "nb" ? 0.35 : 0);
     if (st.config.userTeam && inn.battingTeam !== st.config.userTeam) a += AI_AGGRESSION_DELTA[st.config.difficulty];
     const glove = P(st, x.keeper).r.field;
-    raw = aiOutcomeV3(x.batR, x.bowlR, eff, clamp(a, 0, 1), fx, glove, d, clamp((inn.maxOvers - 20) / 30, 0, 1), x.rO);
+    aggr = clamp(a, 0, 1);
+    raw = aiOutcomeV3(x.batR, x.bowlR, eff, aggr, fx, glove, d, clamp((inn.maxOvers - 20) / 30, 0, 1), x.rO);
     direction = x.rF.weighted<"off" | "straight" | "leg">([["off", d.line === "off" || d.line === "wide-off" ? 5 : 3], ["straight", 2], ["leg", d.line === "leg" || d.line === "middle" ? 5 : 3]]);
     lofted = raw.runs === 6;
   }
@@ -767,7 +774,50 @@ function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: Bat
     if (runs > 0) region = regionFor(runs, direction, lofted, x.rF);
   }
   if (d.extra === "nb") extras = { kind: "nb", runs: 1 };
-  return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot };
+  if (st.v >= 4) {
+    // v4 fielding layer (own RNG stream, so the v3 draws above are untouched).
+    const userShot = mode === "USER_BAT" ? (input as BatInput).shot : null;
+    const fo = applyFielding({
+      runs, wicket, hint: raw.out ? raw.hint : null, noCatch: x.freeHit || d.extra === "nb", byes: !!raw.byes && !raw.out, freeHitSaved, region, direction, lofted,
+      chanceRate: userShot ? USER_CHANCE * (USER_CHANCE_SHOT[userShot] ?? 0.5) * (0.15 + (1 - (tq ?? 1))) : AI_CHANCE * (0.35 + aggr),
+      runOutMissRate: userShot ? 0.008 * (fx.single > 1 ? 0.75 : 1.1) : (0.005 + 0.008 * aggr) * (fx.single > 1 ? 0.75 : 1.1),
+      striker: inn.striker,
+    }, fieldingCtx(st, inn, x.bowler.id), rngOf(st, inn.index, n, "fielding"));
+    ({ runs, wicket, region, fielding } = fo);
+  }
+  return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot, fielding };
+}
+
+/**
+ * v4 extra catching chances per ball on 0–2 run balls (they replace the dropped chances so catches taken stay at the v3
+ * level – calibrated in the balance study): AI batters by aggression, the user by stroke and timing error.
+ */
+const AI_CHANCE = 0.0115;
+const USER_CHANCE = 0.022;
+const USER_CHANCE_SHOT: Partial<Record<BatInput["shot"], number>> = { defend: 0.08, ground: 0.35, drive: 0.6, cut: 0.7, sweep: 0.8, pull: 1, loft: 1.3 };
+
+/** Fielding context (v4) for the ball about to be bowled by `bowlerId` in `inn`. */
+function fieldingCtx(st: MatchState, inn: InningsState, bowlerId: string): FieldingCtx {
+  const xi = st.xi[inn.bowlingTeam];
+  const rating = (id: string) => ratingsFor(st, P(st, id)).field;
+  const preset = inn.field ?? "balanced";
+  const out = effectiveOut(preset, Math.floor(inn.legal / 6), inn.maxOvers, inn.superOver > 0);
+  const fielders = xi.players.filter((id) => id !== xi.keeper && id !== bowlerId).map((id) => ({ id, field: rating(id) }));
+  return { spots: placeFielders(fielders, preset, out), keeper: xi.keeper, bowler: bowlerId, rating };
+}
+
+/**
+ * Where the fielding side stood for a ball (v3+ matches; v1/v2 have no field settings → balanced): the nine outfielders
+ * on their spots in right-hander coordinates (mirror x for a left-handed striker). Keeper and bowler are not included.
+ * Same placement the v4 fielding layer used, so `ev.fielding.fielder` is always one of these (or the keeper / bowler).
+ */
+export function ballFielders(st: MatchState, inningsIndex: number, ev: Pick<BallEvent, "bowler" | "over" | "field">): FielderSpot[] {
+  const inn = st.innings[inningsIndex];
+  const xi = st.xi[inn.bowlingTeam];
+  const preset = ev.field ?? "balanced";
+  const out = effectiveOut(preset, ev.over, inn.maxOvers, inn.superOver > 0);
+  const fielders = xi.players.filter((id) => id !== xi.keeper && id !== ev.bowler).map((id) => ({ id, field: ratingsFor(st, P(st, id)).field }));
+  return placeFielders(fielders, preset, out);
 }
 
 /* ------------------------------ innings transitions & result ------------------------------ */

@@ -262,6 +262,56 @@ export class CameraDirector {
         E.set(a.x + (dx / n) * 7.5 * towards + (-dy / n) * 2.2, a.y + (dy / n) * 7.5 * towards + (dx / n) * 2.2, 1.85);
         L.set(a.x, a.y, 1.2); fov16 = 28; break;
       }
+      case "chase": {
+        // Broadcast follow of a chase: from the middle of the ground, looking out over the fielder and the ball
+        // (rope and boards behind them); the lens widens so both stay in the safe band as they converge.
+        const a = actor(this.focusId);
+        const b = f.ballVisible ? this.ballSmooth : a ?? this.ballSmooth;
+        const p = a ?? b;
+        const mx = (p.x + b.x) / 2, my = (p.y + b.y) / 2;
+        const sep = Math.hypot(p.x - b.x, p.y - b.y);
+        let ux = mx, uy = my - CENTRE_Y;
+        const n = Math.hypot(ux, uy);
+        if (n < 4) { ux = 0; uy = 1; } else { ux /= n; uy /= n; }
+        const dist = 15 + Math.min(26, sep * 0.75);
+        const sx = -uy * dist * 0.32, sy = ux * dist * 0.32;
+        const bz = f.ballVisible ? b.z : 0;
+        E.set(mx - ux * dist + sx, my - uy * dist + sy, 3.6 + dist * 0.2 + Math.min(4, bz * 0.25));
+        L.set(mx + ux * 1.5, my + uy * 1.5, THREE.MathUtils.clamp(0.7 + bz * 0.45, 0.7, 6));
+        const hw = sep / 2 + 4.5;
+        const hfov = (2 * Math.atan(hw / dist)) / DEG;
+        const vNeed = (2 * Math.atan((Math.max(2.2, bz * 0.6 + 1.5)) / dist)) / DEG;
+        const fov = THREE.MathUtils.clamp(Math.max(fitFov(22, aspect, 60, 0.5), vfovFor(hfov, aspect), vNeed), 14, 62);
+        this.wantFov = fov;
+        this.place(E, L, up, fov, this.snap ? 1 : 1 - Math.exp(-dt * 5));
+        return;
+      }
+      case "closeup": {
+        // Tight on one player (a catch, a drop, a dive, a reaction): from his front-left at chest height.
+        const a = actor(this.focusId) ?? actor("bowler") ?? new THREE.Vector3(0, 15, 0);
+        const yaw = f.actorYaw(this.focusId ?? "bowler") + 0.6;
+        let lx = a.x, ly = a.y;
+        if (f.ballVisible && Math.hypot(this.ballSmooth.x - a.x, this.ballSmooth.y - a.y) < 5) { lx = (a.x * 2 + this.ballSmooth.x) / 3; ly = (a.y * 2 + this.ballSmooth.y) / 3; }
+        E.set(a.x + Math.sin(yaw) * 6.5, a.y + Math.cos(yaw) * 6.5, 1.75);
+        L.set(lx, ly, 0.95);
+        const fov = fitFov(28, aspect, 62, 0.6);
+        this.wantFov = fov;
+        this.place(E, L, up, fov, this.snap ? 1 : 1 - Math.exp(-dt * 6));
+        return;
+      }
+      case "rope": {
+        // Low on the rope a few metres along from the fielder, looking back along the boundary at the slide / leap.
+        const a = actor(this.focusId) ?? this.ballSmooth;
+        const phi = Math.atan2(a.x, a.y - CENTRE_Y);
+        const s = this.focusId && f.actorYaw(this.focusId) > 0 ? 1 : -1;
+        const rr = BOUNDARY_R + 2.2, ph = phi + s * 0.17;
+        E.set(Math.sin(ph) * rr, CENTRE_Y + Math.cos(ph) * rr, 1.35);
+        L.set(a.x * 0.97, CENTRE_Y + (a.y - CENTRE_Y) * 0.97, 0.75 + Math.min(4, (f.ballVisible ? this.ballSmooth.z : 0) * 0.35));
+        const fov = fitFov(34, aspect, 64, 0.6);
+        this.wantFov = fov;
+        this.place(E, L, up, fov, this.snap ? 1 : 1 - Math.exp(-dt * 5));
+        return;
+      }
       case "overview": {
         // Straight down on the field: the boundary (plus the boards) just fills the safe band.
         const R = BOUNDARY_R + 6;

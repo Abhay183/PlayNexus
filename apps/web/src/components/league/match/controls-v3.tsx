@@ -7,12 +7,14 @@
 import { useEffect, useState } from "react";
 import { CloudSun, Droplets, Moon, Sun } from "lucide-react";
 import {
+  BAT_INTENTS, INTENT_LABELS, INTENT_NOTES, type BatIntent, type Delivery,
   BOWL_LENGTH_LABELS, conditionsLabel, dewActive, FIELD_LABELS, FIELD_NOTES, FIELD_PRESETS, FIXED_DIRECTION, fieldPositions, maxOutfielders, PACE_BAND_LABELS,
   PITCH_NOTES, PRESET_OUT, SHOT_LABELS, VARIATION_LABELS, WEATHER_NOTES,
   type BowlLength, type Conditions, type Direction, type FieldPreset, type Hand, type InputLine, type InningsState, type PaceBand, type Shot, type Variation,
 } from "@/league/engine";
 import { cn } from "@/lib/format";
-import { BatDock, lineOrder, SkillMeter, type BatPhase } from "./controls";
+import { BatDock, directionOrder, DIR_SHORT, lineOrder, PHONE_BAR_HIDES, PhoneBar, SkillMeter, type BatPhase } from "./controls";
+import type { ReactNode } from "react";
 import { collapseOnPhone, DockAction, GroupLabel, PickSummary, PlanSummary, Segmented } from "./match-ui";
 
 const seg = (on: boolean) => cn("rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors touch-manipulation disabled:opacity-40", on ? "bg-violet text-white" : "bg-bg-2 text-muted hover:text-fg");
@@ -28,11 +30,150 @@ export const SHOTS_V3: { id: Shot; hint: string; key: string }[] = [
   { id: "pull", hint: "Short, at the body", key: "6" },
   { id: "sweep", hint: "Full spin on the stumps", key: "7" },
 ];
-export function BatControlsV3({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide }: {
+export function BatControlsV3({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, modeToggle }: {
   hand: Hand; shot: Shot; dir: Direction; phase: BatPhase; wide: boolean;
-  onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void;
+  onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void; modeToggle?: ReactNode;
 }) {
-  return <BatDock hand={hand} shot={shot} dir={dir} phase={phase} wide={wide} onShot={onShot} onDir={onDir} onFace={onFace} onSwing={onSwing} shots={SHOTS_V3} fixedDirection={FIXED_DIRECTION[shot]} longLabel={SHOT_LABELS[shot]} />;
+  return <BatDock hand={hand} shot={shot} dir={dir} phase={phase} wide={wide} onShot={onShot} onDir={onDir} onFace={onFace} onSwing={onSwing} shots={SHOTS_V3} fixedDirection={FIXED_DIRECTION[shot]} longLabel={SHOT_LABELS[shot]} modeToggle={modeToggle} />;
+}
+
+/** Auto shot on / off (remembered by the match centre). */
+export function AutoShotToggle({ on, onChange, disabled }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-0.5">
+      <span className="min-w-0 truncate text-[11px] text-muted">{on ? "The right stroke is played for the ball." : "You choose the exact stroke."}</span>
+      <button
+        type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)} data-testid="auto-shot-toggle" title="Auto shot (M)"
+        className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-bg/60 px-2 text-[11px] font-bold text-fg touch-manipulation disabled:opacity-40 max-sm:h-11"
+      >
+        <span className={cn("relative h-4 w-7 rounded-full transition-colors", on ? "bg-violet" : "bg-white/20")} aria-hidden>
+          <span className={cn("absolute top-0.5 h-3 w-3 rounded-full bg-white transition-[left]", on ? "left-3.5" : "left-0.5")} />
+        </span>
+        Auto shot
+      </button>
+    </div>
+  );
+}
+
+const INTENT_KEYS = ["1", "2", "3", "4"];
+/** Keyboard keys of the batting intents in auto-shot mode (1–4). */
+export const INTENT_KEY: Record<BatIntent, string> = { defend: "1", rotate: "2", attack: "3", loft: "4" };
+
+/**
+ * Auto-shot batting dock (engine v3+): four big intent buttons + a preferred direction. Before the ball they select
+ * the intent; while the ball is coming each one is a swing button (tap = swing now with that intent), and the stroke
+ * that best fits the actual delivery is played. Big, thumb-reachable targets on phones.
+ */
+export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIntentSwing, onDir, onFace, onSwing, modeToggle }: {
+  hand: Hand; intent: BatIntent; dir: Direction; phase: BatPhase; wide: boolean;
+  onIntent: (i: BatIntent) => void; onIntentSwing: (i: BatIntent) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void; modeToggle: ReactNode;
+}) {
+  const incoming = phase === "incoming";
+  const sent = phase === "sent";
+  // `phone`: the copy in the fixed phone bar (its own test ids so automation can target either).
+  const intentGrid = (phone: boolean) => (
+    <div role={incoming ? "group" : "radiogroup"} aria-label={incoming ? "Swing with an intent" : "Batting intent"} className="grid grid-cols-4 gap-1.5 rounded-xl border border-line bg-bg/60 p-1">
+      {BAT_INTENTS.map((it, i) => {
+        const on = intent === it;
+        return (
+          <button
+            key={it} type="button" disabled={sent}
+            {...(incoming ? { "aria-label": `Swing: ${INTENT_LABELS[it]}` } : { role: "radio", "aria-checked": on })}
+            data-testid={phone ? `phone-intent-${it}` : `intent-${it}`}
+            title={`${INTENT_LABELS[it]} (${INTENT_KEYS[i]}) – ${INTENT_NOTES[it]}`}
+            onPointerDown={incoming ? (e) => { e.preventDefault(); onIntentSwing(it); } : undefined}
+            onClick={incoming ? undefined : () => onIntent(it)}
+            className={cn(
+              "flex h-14 min-w-0 select-none flex-col items-center justify-center rounded-lg px-0.5 font-display text-[13px] font-bold leading-tight transition-colors touch-manipulation disabled:opacity-40 sm:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:h-11",
+              phone && "h-16 text-[15px]",
+              incoming
+                ? on ? "bg-warning text-[#2A1A00] shadow-[0_8px_20px_-8px_rgb(255_181_71/0.95)]" : "bg-warning/20 text-warning active:bg-warning active:text-[#2A1A00]"
+                : on ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/[0.05] hover:text-fg",
+            )}
+          >
+            {INTENT_LABELS[it]}
+            <span className={cn("text-[9px] font-semibold uppercase tracking-wider", incoming ? "opacity-80" : "opacity-60", "max-lg:hidden")}>{INTENT_KEYS[i]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5" data-testid="bat-dock-auto">
+      <div className={collapseOnPhone(sent)}>{modeToggle}</div>
+      <PickSummary show={sent}>{INTENT_LABELS[intent]} · {DIR_SHORT[dir]}</PickSummary>
+      <div className={collapseOnPhone(sent)}>
+        <GroupLabel keys={incoming ? "1–4 swing now" : "1–4"} phoneHidden>{incoming ? "Tap to swing" : "What do you want to do?"}</GroupLabel>
+        {incoming && <PhoneBar>{intentGrid(true)}</PhoneBar>}
+        <div className={incoming ? PHONE_BAR_HIDES : undefined}>{intentGrid(false)}</div>
+        <p className={cn("mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden")} aria-live="polite">
+          <b className="font-semibold text-fg">{INTENT_LABELS[intent]}</b> · {INTENT_NOTES[intent]}
+        </p>
+      </div>
+      <div className={collapseOnPhone(sent)}>
+        <GroupLabel keys="← ↑ →" phoneHidden>Aim (preferred side)</GroupLabel>
+        <Segmented label="Preferred direction" value={dir} onChange={onDir} size="sm"
+          options={directionOrder(hand).map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ["←", "↑", "→"][i] }))} />
+      </div>
+      {phase === "ready" ? (
+        <DockAction onClick={onFace} kbd="Space">Face the ball</DockAction>
+      ) : (
+        <DockAction
+          tone={incoming ? "swing" : "idle"}
+          onPointerDown={(e) => { e.preventDefault(); if (incoming) onSwing(); }}
+          disabled={!incoming}
+          kbd={incoming ? "Space" : undefined}
+          // Portrait phones: while the ball is coming the four intent buttons in the phone bar ARE the swing buttons.
+          className={incoming ? PHONE_BAR_HIDES : undefined}
+        >
+          {incoming ? `SWING! · ${INTENT_LABELS[intent]}` : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
+        </DockAction>
+      )}
+      <p className="text-center text-[11px] leading-4 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
+        {wide ? "It's drifting wide – any shot, it won't count." : incoming ? "Read the length, then tap an intent (or Space) as the ball reaches the bat." : "Pick an intent now or wait for the ball – the stroke is chosen for the ball you get."}
+      </p>
+    </div>
+  );
+}
+
+export interface ShotNote { text: string; good: boolean }
+
+/** Shot-choice feedback next to the timing chip ("Good pull for a short ball" / "Wrong shot – that was full"). */
+export function ShotNoteChip({ n }: { n: (ShotNote & { id: number }) | null }) {
+  if (!n) return null;
+  return (
+    <span key={n.id} data-testid="shot-chip" className={cn("pn-rise pointer-events-none inline-flex h-7 max-w-[min(92vw,320px)] items-center gap-1.5 truncate whitespace-nowrap rounded-full border bg-[#070a14]/85 px-3 text-xs font-bold backdrop-blur-md", n.good ? "border-success/50 text-success" : "border-warning/50 text-warning")}>
+      <span className="text-[9px] uppercase tracking-[0.18em] text-white/55">Shot</span><span className="truncate">{n.text}</span>
+    </span>
+  );
+}
+
+/** Pitch zones from the bowler's end (top) to the batter (bottom) for the length cue. */
+const CUE_ZONES: { id: Delivery["length"]; label: string; h: number }[] = [
+  { id: "bouncer", label: "Bouncer", h: 22 }, { id: "short", label: "Short", h: 22 }, { id: "good", label: "Good", h: 22 }, { id: "full", label: "Full", h: 20 }, { id: "yorker", label: "Yorker", h: 14 },
+];
+
+/**
+ * Length cue (Beginner / Easy / Normal): a small pitch strip on the stage showing where the ball will pitch, while the
+ * ball is coming. Purely visual; the delivery is already known to the client (pending.delivery).
+ */
+export function LengthCue({ d }: { d: Pick<Delivery, "length" | "line"> }) {
+  const fullToss = d.length === "full_toss";
+  const text = fullToss ? "Full toss" : CUE_ZONES.find((z) => z.id === d.length)?.label ?? d.length;
+  return (
+    <div className="pointer-events-none absolute left-2 top-[40%] z-20 flex items-center gap-2 rounded-xl border border-white/10 bg-[#070a14]/70 p-1.5 pr-2.5 backdrop-blur-md sm:left-3 sm:top-16" data-testid="length-cue" role="status" aria-label={`Length: ${text}`}>
+      <div className="flex w-5 flex-col overflow-hidden rounded-[3px] border border-white/15 bg-[#c9b98a]/25" aria-hidden>
+        {CUE_ZONES.map((z) => (
+          <div key={z.id} style={{ height: z.h }} className={cn("border-b border-white/10 last:border-b-0", !fullToss && z.id === d.length && "bg-cyan shadow-[0_0_10px_rgb(0_212_255/0.9)]")} />
+        ))}
+        <div className={cn("h-1.5", fullToss ? "bg-warning" : "bg-white/40")} />
+      </div>
+      <div className="leading-tight">
+        <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/55">Pitching</div>
+        <div className={cn("text-[13px] font-bold", fullToss ? "text-warning" : "text-cyan")}>{text}</div>
+      </div>
+    </div>
+  );
 }
 
 /** Beginner timing guide: a bar that fills exactly when the ball reaches the bat. */

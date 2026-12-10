@@ -54,6 +54,7 @@ export function MatchLayoutStyles() {
 .mc-root[data-imm="1"] .mc-aside>*+*{margin-top:.375rem}
 .mc-root[data-imm="1"] .mc-dockaction{--tw-ring-color:#070a14}
 .mc-root[data-imm="1"] .mc-dock{background:transparent;border-color:rgb(255 255 255/.08);box-shadow:none;padding:.5rem}
+.mc-root[data-imm="1"] .mc-phone-bar{bottom:calc(.5rem + env(safe-area-inset-bottom))!important}
 .mc-root[data-imm="1"][data-drawer="closed"] .mc-aside{transform:translateX(100%);visibility:hidden}
 .mc-root[data-imm="1"][data-drawer="open"] .mc-shift{right:calc(min(42vw,340px) + .5rem)!important}
 .mc-root[data-imm="1"][data-drawer="closed"] .mc-shift{right:.5rem!important}

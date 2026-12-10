@@ -48,12 +48,15 @@ export function DevScenePreview() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<string>("");
+  const [legacy, setLegacy] = useState(false);
+  const [hatTrick, setHatTrick] = useState(false);
+  const [lastWicket, setLastWicket] = useState(false);
 
   // Real engine events (fixed seeds) – computed once, off the first paint.
   useEffect(() => {
     const id = window.setTimeout(() => {
       void import("./samples").then((m) => {
-        const s = m.findSamples(100);
+        const s = m.findSamples(100, undefined, true);
         window.__pnSamples = s;
         setSamples(s);
       });
@@ -119,18 +122,22 @@ export function DevScenePreview() {
     const sc = sceneRef.current; if (!sc) return;
     setBusy(true); setLast(s.label); setBanner(null);
     sc.setMatchContext(s.ctx);
+    // "Legacy" strips the engine's fielding play so the renderer derives one (as for v1–v3 events).
+    let event = s.event;
+    if (legacy) { const { fielding: _drop, ...rest } = s.event; void _drop; event = rest as typeof s.event; }
+    const opts = { next: s.next ?? undefined, hatTrick, lastWicket };
     if (asUser) {
       const t = await sc.playDelivery(s.event.delivery);
       const input = s.event.input && "shot" in s.event.input ? s.event.input : { shot: "drive" as const, direction: "straight" as const };
       window.setTimeout(() => sc.swing(input.shot, input.direction), Math.max(0, t.arriveAt - performance.now() - 280));
       await new Promise((r) => window.setTimeout(r, Math.max(0, t.arriveAt - performance.now() + 220)));
-      await sc.resolve(s.event, { next: s.next ?? undefined });
+      await sc.resolve(event, opts);
     } else {
-      await sc.playEventStandalone(s.event, { next: s.next ?? undefined });
+      await sc.playEventStandalone(event, opts);
     }
     if (s.next) sc.setMatchContext(s.next);
     setBusy(false);
-  }, []);
+  }, [legacy, hatTrick, lastWicket]);
 
   /** Plays one presentation moment with real sample players (dev only). */
   const present = useCallback(async (kind: string): Promise<PresentResult | null> => {
@@ -202,6 +209,9 @@ export function DevScenePreview() {
         </label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={autoQ} onChange={(e) => setAutoQ(e.target.checked)} /> Auto quality</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={reduced} onChange={(e) => setReduced(e.target.checked)} /> Reduced motion</label>
+        <label className="flex items-center gap-1" title="Strip BallEvent.fielding so the renderer derives the play (v1–v3 events)"><input type="checkbox" data-testid="opt-legacy" checked={legacy} onChange={(e) => setLegacy(e.target.checked)} /> Legacy event</label>
+        <label className="flex items-center gap-1"><input type="checkbox" data-testid="opt-hattrick" checked={hatTrick} onChange={(e) => setHatTrick(e.target.checked)} /> Hat-trick</label>
+        <label className="flex items-center gap-1"><input type="checkbox" data-testid="opt-lastwicket" checked={lastWicket} onChange={(e) => setLastWicket(e.target.checked)} /> Last wicket</label>
         <button type="button" onClick={() => void replay(0.5)} className="rounded-lg border border-line bg-card px-3 py-1">Replay ½×</button>
         <button type="button" onClick={() => void replay(0.25)} className="rounded-lg border border-line bg-card px-3 py-1">Replay ¼×</button>
         <button type="button" onClick={() => sceneRef.current?.skip()} className="rounded-lg border border-line bg-card px-3 py-1">Skip</button>

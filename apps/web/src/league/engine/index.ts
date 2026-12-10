@@ -26,18 +26,22 @@ export {
   type ConditionEffect,
 } from "./conditions";
 export {
-  FIELD_PRESETS, FIELD_LABELS, FIELD_NOTES, PRESET_OUT, maxOutfielders, effectiveOut, fieldEffect, aiField, fieldPositions, type FieldEffect, type FieldSpot,
+  FIELD_PRESETS, FIELD_LABELS, FIELD_NOTES, PRESET_OUT, SPOT_XY, maxOutfielders, effectiveOut, fieldEffect, aiField, fieldPositions, type FieldEffect, type FieldSpot,
 } from "./field";
 export {
   LEGACY_SHOTS, SHOTS_V3, BOWL_LENGTHS, PACE_BANDS, VARIATIONS, SHOT_LABELS, FIXED_DIRECTION, BOWL_LENGTH_LABELS, PACE_BAND_LABELS, VARIATION_LABELS,
   SHOT_LENGTH_FIT, bowlChoices, validatePlan, planKind, legacyToPlan, shotFit,
+  BAT_INTENTS, INTENT_LABELS, INTENT_NOTES, INTENT_SHOTS, autoShot, shotChoiceNote, type BatIntent,
 } from "./model3";
 export {
-  PACE_DELIVERIES, SPIN_DELIVERIES, INPUT_LINES, DELIVERY_LABELS, DIFFICULTY_TUNING, DIFFICULTY_TUNING_V1, tuningFor, deliveryOptions, timingQuality, userAccuracy,
+  REGION_XY, DROP_BASE, BOUNDARY_SAVE, placeFielders, applyFielding, spotRegion, type FielderSpot, type FieldingCtx, type FieldingIn, type FieldingOut,
+} from "./fielding";
+export {
+  PACE_DELIVERIES, SPIN_DELIVERIES, INPUT_LINES, DELIVERY_LABELS, DIFFICULTY_TUNING, DIFFICULTY_TUNING_V1, DIFFICULTY_TUNING_V4, tuningFor, deliveryOptions, timingQuality, userAccuracy,
 } from "./model";
 export {
   createMatch, simulateMatch, replayMatch, applyAction, parseAction, parseBatInput, parseBowlInput, redactState, validateConfig,
-  aggression, oversString, userBallCount, allBalls, isPlan, AI_AGGRESSION_DELTA,
+  aggression, oversString, userBallCount, allBalls, isPlan, AI_AGGRESSION_DELTA, ballFielders,
 } from "./match";
 export {
   buildScorecard, inningsCard, matchMvpPoints,

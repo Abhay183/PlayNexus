@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DELIVERY_LABELS, INPUT_LINES, type DeliveryKind, type Direction, type Hand, type InputLine, type Shot } from "@/league/engine";
 import { collapseOnPhone, DockAction, GroupLabel, PickSummary, PlanSummary, Segmented } from "./match-ui";
 import { cn } from "@/lib/format";
@@ -9,6 +9,22 @@ export const SHOTS: { id: Shot; label: string; hint: string; key: string }[] = [
   { id: "ground", label: "Ground", hint: "Placed along the turf", key: "2" },
   { id: "loft", label: "Loft", hint: "Big hit, risky", key: "3" },
 ];
+
+/**
+ * Phones in portrait (< 640px wide): while the ball is coming, the controls that matter (shot grid + SWING, or the four intent swing
+ * buttons) sit in a bar fixed just above the bottom nav, so they are always under the thumb whatever the scroll
+ * position. Larger screens and phone landscape keep the dock (its action is sticky there). `.mc-phone-bar` is moved to
+ * the screen bottom in immersive mode (match-ui MatchLayoutStyles).
+ */
+export function PhoneBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="mc-phone-bar pn-rise fixed inset-x-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] space-y-1.5 rounded-2xl border border-white/10 bg-[rgb(19_24_38)]/95 p-1.5 shadow-[0_-12px_30px_-12px_rgb(0_0_0/0.85)] backdrop-blur-md hidden max-sm:portrait:block" data-testid="phone-bar">
+      {children}
+    </div>
+  );
+}
+/** Hides the in-dock copy of what PhoneBar shows (portrait phones only). */
+export const PHONE_BAR_HIDES = "max-sm:portrait:hidden";
 
 /** Directions in screen order (left → right). Behind a right-hander the off side is on the right. */
 export function directionOrder(hand: Hand): Direction[] {
@@ -45,31 +61,50 @@ function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Sho
   );
 }
 
-/** Batting dock: shot, direction, the one primary action, and a single helper line. */
-export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, shots, fixedDirection, longLabel }: {
+/**
+ * Manual batting dock: shot, direction, the one primary action, and a single helper line. The shot and direction stay
+ * changeable while the ball is coming (on every device) so the stroke can be picked after reading the delivery; they
+ * only collapse on phones once the shot has been played.
+ */
+export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, shots, fixedDirection, longLabel, modeToggle }: {
   hand: Hand; shot: Shot; dir: Direction; phase: BatPhase; wide: boolean;
   onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void;
   shots: { id: Shot; key: string; hint: string }[]; fixedDirection?: Direction; longLabel: string;
+  /** Auto-shot switch (engine v3+ matches). */
+  modeToggle?: ReactNode;
 }) {
   const dirs = directionOrder(hand);
   const hint = shots.find((s) => s.id === shot)?.hint;
+  const sent = phase === "sent";
   return (
-    <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
-      <PickSummary show={phase !== "ready"}>{longLabel} · {DIR_SHORT[fixedDirection ?? dir]}</PickSummary>
-      <div className={collapseOnPhone(phase !== "ready")}>
+    <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5" data-testid="bat-dock-manual">
+      {modeToggle && <div className={collapseOnPhone(sent)}>{modeToggle}</div>}
+      <PickSummary show={sent}>{longLabel} · {DIR_SHORT[fixedDirection ?? dir]}</PickSummary>
+      <div className={collapseOnPhone(sent)}>
         <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"} phoneHidden>Shot</GroupLabel>
-        <ShotGrid shot={shot} onShot={onShot} ids={shots} />
-        <p id="shot-hint" className="mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted" aria-live="polite" title={`${longLabel}: ${hint}`}>
+        {/* Phones (portrait): while the ball is coming the grid + SWING live in the fixed PhoneBar below. */}
+        <div className={phase === "incoming" ? PHONE_BAR_HIDES : undefined}>
+          <ShotGrid shot={shot} onShot={onShot} ids={shots} />
+        </div>
+        <p id="shot-hint" className={cn("mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted", phase === "incoming" && "max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden")} aria-live="polite" title={`${longLabel}: ${hint}`}>
           <b className="font-semibold text-fg">{longLabel}</b> · {hint}
         </p>
       </div>
-      <div className={collapseOnPhone(phase !== "ready")}>
+      <div className={collapseOnPhone(sent)}>
         <GroupLabel keys="← ↑ →" phoneHidden={!fixedDirection}>{fixedDirection ? `Direction · fixed for this shot` : "Direction"}</GroupLabel>
         <Segmented
           label="Direction" value={fixedDirection ?? dir} onChange={onDir}
           options={dirs.map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ARROWS[i], disabled: !!fixedDirection && fixedDirection !== d }))}
         />
       </div>
+      {phase === "incoming" && (
+        <PhoneBar>
+          <ShotGrid shot={shot} onShot={onShot} ids={shots} />
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); onSwing(); }} className="flex h-12 w-full select-none items-center justify-center rounded-xl bg-warning font-display text-lg font-extrabold uppercase tracking-wide text-[#2A1A00] touch-manipulation active:scale-[0.98]">
+            SWING! · {SHOT_SHORT[shot]}
+          </button>
+        </PhoneBar>
+      )}
       {phase === "ready" ? (
         <DockAction onClick={onFace} kbd="Space">Face the ball</DockAction>
       ) : (
@@ -78,12 +113,13 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
           onPointerDown={(e) => { e.preventDefault(); if (phase === "incoming") onSwing(); }}
           disabled={phase !== "incoming"}
           kbd={phase === "incoming" ? "Space" : undefined}
+          className={phase === "incoming" ? PHONE_BAR_HIDES : undefined}
         >
           {phase === "incoming" ? "SWING!" : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
         </DockAction>
       )}
       <p className="text-center text-[11px] leading-4 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
-        {wide ? "It's drifting wide – any shot, it won't count." : phase === "incoming" ? "Swing as the ball reaches the bat – tap the pitch, Space or the button." : "Read the length and line, then swing as the ball arrives."}
+        {wide ? "It's drifting wide – any shot, it won't count." : phase === "incoming" ? "Read it, change the shot if needed (1–7), and swing as it reaches the bat." : "You can still change the shot while the ball is coming."}
       </p>
     </div>
   );

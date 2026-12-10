@@ -44,7 +44,11 @@ export interface BowlingLine {
 export interface FallOfWicket { wicket: number; runs: number; over: string; playerId: string; name: string }
 export interface Partnership { wicket: number; runs: number; balls: number; batters: [string, string]; unbroken: boolean }
 export interface OverSummary { over: number; runs: number; wickets: number; bowler: string; cumulative: number }
-export interface FieldingLine { catches: number; stumpings: number; runOuts: number }
+export interface FieldingLine {
+  catches: number; stumpings: number; runOuts: number;
+  /** v4 only (keys present only when non-zero): catches put down, missed run-out chances, runs-saving stops on the rope / in the ring. */
+  drops?: number; missedRunOuts?: number; saves?: number;
+}
 
 export interface InningsCard {
   index: number;
@@ -178,6 +182,13 @@ export function inningsCard(inn: InningsState, keeper: string, roster: Roster): 
       const survivor = pair[0] === w.batter ? pair[1] : pair[0];
       const incoming = b.score[1] < inn.maxWickets ? inn.order[b.score[1] + 1] : undefined;
       pair = [survivor, incoming ?? ""];
+    }
+    const fp = b.fielding;
+    if (fp && (fp.kind === "dropped" || (fp.kind === "run_out_chance" && !fp.hit) || fp.kind === "boundary_save" || fp.kind === "diving_stop")) {
+      const f = (fielding[fp.fielder] ??= { catches: 0, stumpings: 0, runOuts: 0 });
+      if (fp.kind === "dropped") f.drops = (f.drops ?? 0) + 1;
+      else if (fp.kind === "run_out_chance") f.missedRunOuts = (f.missedRunOuts ?? 0) + 1;
+      else f.saves = (f.saves ?? 0) + 1;
     }
     os.cumulative = b.score[0];
     overs.set(b.over, os);

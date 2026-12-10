@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, BarChart3, Keyboard, ListOrdered, Maximize2, MessageSquareText, Minimize2, PanelBottomOpen, PanelRightClose, PanelRightOpen, Pause, Play, RectangleHorizontal, RefreshCw, Repeat2, Settings2, ShieldCheck, SkipForward, Target, Trophy, Video, WifiOff, X, FastForward } from "lucide-react";
 import {
-  buildScorecard, FIELD_PRESETS, oversString, FIXED_DIRECTION, isSpin, LEGACY_SHOTS, TIMING_CLAMP_MS, type BallEvent, type Conditions, type DeliveryKind, type Difficulty, type Direction,
+  autoShot, BAT_INTENTS, buildScorecard, FIELD_PRESETS, oversString, FIXED_DIRECTION, isSpin, LEGACY_SHOTS, playerOf, shotChoiceNote, shotFit, TIMING_CLAMP_MS, type BallEvent, type BatIntent, type Conditions, type DeliveryKind, type Difficulty, type Direction,
   type Delivery, type FieldPreset, type InningsState, type InputLine, type MatchAction, type MatchState, type Shot,
 } from "@/league/engine";
 import { useEffectivePreferences, usePreferences } from "@/lib/preferences-hooks";
@@ -35,7 +35,9 @@ import { Crest, teamMark } from "../team";
 import { BowlerPicker } from "./bowler-picker";
 import { EventBanner, PlayerCardView, ScoreBar, SpeedGun, TimingChip, type Banner, type BannerTone, type PlayerCard } from "./broadcast-hud";
 import { BatControls, BowlControls, directionOrder, lineOrder, SHOTS, type BatPhase } from "./controls";
-import { BatControlsV3, BowlControlsV3, ConditionsChip, FieldPanel, fieldNow, SHOTS_V3, TimingGuide, type BowlPick } from "./controls-v3";
+import {
+  AutoShotToggle, BatAutoControls, BatControlsV3, BowlControlsV3, ConditionsChip, FieldPanel, fieldNow, LengthCue, SHOTS_V3, ShotNoteChip, TimingGuide, type BowlPick, type ShotNote,
+} from "./controls-v3";
 import { ballHeadline, cardFor, currentInnings, timingFeedback, type TimingFeedback } from "./derive";
 import { DriverError, type ActResult, type MatchDriver } from "./driver";
 import { debugDeliveryStart, debugLog } from "./state/debug";
@@ -60,6 +62,10 @@ const CAM_LABEL: Record<MatchCamera, string> = { auto: "Director (auto)", broadc
 const REPLAY_CAMS: { id: CameraMode | "auto"; label: string }[] = [{ id: "auto", label: "Director" }, { id: "broadcast", label: "Broadcast" }, { id: "batter", label: "Batter" }, { id: "ball", label: "Ball" }, { id: "wicket", label: "Stumps" }, { id: "side", label: "Side-on" }, { id: "spider", label: "Spider cam" }, { id: "overview", label: "Overview" }];
 const THEATRE_KEY = "pn:match-theatre";
 const IMM_OFFER_KEY = "pn:match-fullscreen-offered";
+/** Batting mode (engine v3+): "auto" (intent → best stroke for the ball, the default) or "manual" (exact stroke). */
+const BAT_MODE_KEY = "pn:match-bat-mode";
+/** The length cue on the stage is shown on these difficulties. */
+const LENGTH_CUE: readonly Difficulty[] = ["BEGINNER", "EASY", "NORMAL"];
 const DISMISS: Record<string, string> = { bowled: "Bowled", caught: "Caught", lbw: "LBW", run_out: "Run out", stumped: "Stumped", hit_wicket: "Hit wicket" };
 /** Landscape phones (classes written out in full so Tailwind sees them): `[@media(orientation:landscape)_and_(max-height:520px)]:` – the stage fills the screen, controls float over it. */
 
@@ -104,6 +110,9 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const [tossAck, setTossAck] = useState(() => !!initial && (initial.phase === "PLAY" || initial.phase === "DONE"));
   const [shot, setShot] = useState<Shot>("ground");
   const [dir, setDir] = useState<Direction>("straight");
+  const [autoMode, setAutoMode] = useState(true);
+  const [intent, setIntent] = useState<BatIntent>("attack");
+  const [shotNote, setShotNote] = useState<(ShotNote & { id: number }) | null>(null);
   const [deliveryPick, setDelivery] = useState<DeliveryKind | null>(null);
   const [line, setLine] = useState<InputLine>("off");
   const [bowlPick, setBowlPick] = useState<BowlPick>({ length: "good", pace: "stock", variation: "none", line: "off" });
@@ -230,6 +239,11 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     const t = window.setTimeout(() => setTimingChip(null), 2400);
     return () => window.clearTimeout(t);
   }, [timingChip]);
+  useEffect(() => {
+    if (!shotNote) return;
+    const t = window.setTimeout(() => setShotNote(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [shotNote]);
   useEffect(() => {
     if (!gun) return;
     const t = window.setTimeout(() => setGun(null), 3600);
@@ -524,7 +538,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     }, () => cancelUnsent());
   }, [machine, timers, audio, cancelUnsent, showGun, revealStage]);
 
-  const swing = useCallback(async (o: { id?: string; late?: boolean } = {}) => {
+  const swing = useCallback(async (o: { id?: string; late?: boolean; intent?: BatIntent } = {}) => {
     const s = truth.current;
     const a = arrive.current;
     const cur = machine.state;
@@ -538,15 +552,32 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (!machine.send({ type: "SWING", id, timing, late: !!o.late })) return; // already swung
     timers.clear(lateTimer.current);
     lateTimer.current = null;
-    const direction = FIXED_DIRECTION[shotOk] ?? dir;
+    // Auto shot (v3+): the stroke that best fits the delivery for the chosen intent (the delivery is already known
+    // client-side; the server accepts any stroke, so this needs no new trust). Manual: the stroke as chosen.
+    const spin = s.v >= 3 && isSpin(playerOf(s.config.roster, s.pending.bowler));
+    let shotUse = shotOk;
+    let direction = FIXED_DIRECTION[shotOk] ?? dir;
+    if (s.v >= 3 && autoMode) {
+      const pick = autoShot(o.intent ?? intent, dir, s.pending.delivery, spin);
+      shotUse = pick.shot;
+      direction = FIXED_DIRECTION[pick.shot] ?? pick.direction;
+    }
     setGuide(null);
-    stage.current?.swing(shotOk, direction);
+    stage.current?.swing(shotUse, direction);
     if (!machine.send({ type: "SUBMIT", id })) return;
-    const r = await run({ type: "BAT", input: { shot: shotOk, direction, timing } }, id);
+    const r = await run({ type: "BAT", input: { shot: shotUse, direction, timing } }, id);
     if (!r) { if (machine.state.phase === "READY") stage.current?.stop(); return; }
     const v = truth.current?.v ?? 2;
-    await finishDelivery(r, id, "resolve", (e) => (e.delivery.extra === "wd" ? undefined : timingFeedback(timing, difficulty, v)));
-  }, [machine, timers, shotOk, dir, run, finishDelivery, difficulty]);
+    await finishDelivery(r, id, "resolve", (e) => {
+      if (e.delivery.extra === "wd") return undefined;
+      // Shot-choice feedback (v3+ strokes): the engine's own fit of the stroke for the ball that was bowled.
+      if (v >= 3) {
+        const fit = shotFit(shotUse, direction, e.delivery, spin).fit;
+        setShotNote({ text: shotChoiceNote(shotUse, fit, e.delivery), good: fit >= 0.6, id: ++bannerSeq });
+      }
+      return timingFeedback(timing, difficulty, v);
+    });
+  }, [machine, timers, shotOk, dir, run, finishDelivery, difficulty, autoMode, intent]);
   useEffect(() => { swingRef.current = (o) => { void swing(o); }; }, [swing]);
 
   /* ------------------------------------------------------------ bowling */
@@ -669,6 +700,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is browser-only; read after hydration
   useEffect(() => { try { setTheatre(localStorage.getItem(THEATRE_KEY) === "1"); } catch { /* default off */ } }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is browser-only; read after hydration
+  useEffect(() => { try { setAutoMode(localStorage.getItem(BAT_MODE_KEY) !== "manual"); } catch { /* default auto */ } }, []);
+  const changeBatMode = useCallback((on: boolean) => {
+    setAutoMode(on);
+    try { localStorage.setItem(BAT_MODE_KEY, on ? "auto" : "manual"); } catch { /* not remembered */ }
+  }, []);
   // The browser left full screen (Esc, gesture): leave the immersive layer too.
   useEffect(() => {
     const on = () => { if (!document.fullscreenElement) setImm(false); };
@@ -765,9 +802,20 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           else if (batPhaseOf(machine.state) === "incoming") void swing();
           return;
         }
-        const shots = s.v >= 3 ? SHOTS_V3 : SHOTS;
-        const si = shots.findIndex((x) => x.key === e.key);
-        if (si >= 0) { setShot(shots[si].id); return; }
+        if (s.v >= 3 && k === "m" && phase !== "SUBMITTING") { changeBatMode(!autoMode); return; }
+        if (s.v >= 3 && autoMode) {
+          // Auto shot: 1–4 = Defend / Rotate / Attack / Loft; while the ball is coming the key swings at once.
+          const ii = ["1", "2", "3", "4"].indexOf(e.key);
+          if (ii >= 0) {
+            setIntent(BAT_INTENTS[ii]);
+            if (batPhaseOf(machine.state) === "incoming") void swing({ intent: BAT_INTENTS[ii] });
+            return;
+          }
+        } else {
+          const shots = s.v >= 3 ? SHOTS_V3 : SHOTS;
+          const si = shots.findIndex((x) => x.key === e.key);
+          if (si >= 0) { setShot(shots[si].id); return; }
+        }
         const order = directionOrder(hand);
         if (e.key === "ArrowLeft") { e.preventDefault(); setDir(order[0]); }
         if (e.key === "ArrowUp") { e.preventDefault(); setDir("straight"); }
@@ -801,7 +849,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [machine, face, swing, startBowl, line, interlude, confirmSim, keysOpen, sheetOpen, L, setField, userTeam, togglePause, skip, backToLive, startReplay, simming, prefs.matchCamera, setCamera, settingsOpen, closeInterlude, toggleImm, toggleTheatre, exitImm, imm, skipPresentation]);
+  }, [machine, face, swing, startBowl, line, interlude, confirmSim, keysOpen, sheetOpen, L, setField, userTeam, togglePause, skip, backToLive, startReplay, simming, prefs.matchCamera, setCamera, settingsOpen, closeInterlude, toggleImm, toggleTheatre, exitImm, imm, skipPresentation, autoMode, changeBatMode]);
 
   const onStageTap = () => {
     if (pausedRef.current) return;
@@ -1158,7 +1206,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     <div ref={lowerRef} inert={paused || undefined} className="mc-shift pointer-events-none absolute inset-x-2 bottom-2 z-20 flex flex-col gap-2 sm:inset-x-3 sm:bottom-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]">
       <div className="flex items-end justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-end"><PlayerCardView c={card} /></div>
-        <div className="flex shrink-0 justify-center"><TimingChip t={timingChip} /></div>
+        <div className="flex shrink-0 flex-col items-center gap-1"><ShotNoteChip n={shotNote} /><TimingChip t={timingChip} /></div>
         <div className="flex min-w-0 flex-1 flex-col items-end gap-2">
           <SpeedGun d={gun} />
           {skipBtn}
@@ -1263,6 +1311,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     >
       <EventBanner b={banner} />
       {pending?.kind === "BAT" && batPhase === "incoming" && guide && <TimingGuide releaseAt={guide.releaseAt} arriveAt={guide.arriveAt} />}
+      {pending?.kind === "BAT" && batPhase === "incoming" && LENGTH_CUE.includes(difficulty) && pending.delivery.extra !== "wd" && <LengthCue d={pending.delivery} />}
       {toolbar}
       {replaySting}
       {lower}
@@ -1314,8 +1363,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           {nextIn
             ? dockHead("Next in", nextIn, <>Bowler<br /><b className="text-[12px] text-fg">{initialsName(bowlerP?.name)}</b></>)
             : dockHead("On strike", <>{striker?.name} <span className="text-xs font-medium text-muted">{striker?.bat}HB</span></>, <>Bowler<br /><b className="text-[12px] text-fg">{initialsName(bowlerP?.name)}</b></>)}
-          {v3
-            ? <BatControlsV3 hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()} />
+          {v3 && autoMode
+            ? <BatAutoControls hand={striker?.bat ?? "R"} intent={intent} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onIntent={setIntent} onIntentSwing={(it) => { setIntent(it); void swing({ intent: it }); }} onDir={setDir} onFace={face} onSwing={() => void swing()}
+                modeToggle={<AutoShotToggle on onChange={changeBatMode} disabled={batPhase === "sent"} />} />
+            : v3
+            ? <BatControlsV3 hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()}
+                modeToggle={<AutoShotToggle on={false} onChange={changeBatMode} disabled={batPhase === "sent"} />} />
             : <BatControls hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()} />}
         </>
       ) : pending?.kind === "BOWL" && delivery ? (
@@ -1350,7 +1403,9 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   );
 
   const keys = userBatting
-    ? [[v3 ? ["1", "–", "7"] : ["1", "–", "3"], "Choose a shot"], [["←", "↑", "→"], "Direction"], [["Space"], "Face the ball, then swing"]] as const
+    ? v3 && autoMode
+      ? [[["1", "–", "4"], "Defend / Rotate / Attack / Loft (while the ball is coming: swing now)"], [["←", "↑", "→"], "Preferred direction"], [["Space"], "Face the ball, then swing"], [["M"], "Auto shot off (choose the exact stroke)"]] as const
+      : [[v3 ? ["1", "–", "7"] : ["1", "–", "3"], "Choose a shot (also while the ball is coming)"], [["←", "↑", "→"], "Direction"], [["Space"], "Face the ball, then swing"], ...(v3 ? [[["M"], "Auto shot on (pick an intent instead)"] as const] : [])] as const
     : v3
       ? [[["1", "–", "5"], "Length"], [["Q", "W", "E"], "Pace / flight"], [["V"], "Spin variation"], [["←", "→"], "Line"], [["G"], "Cycle the field"], [["Space"], "Run in, then stop the meter"]] as const
       : [[["1", "–", "5"], "Delivery"], [["←", "→"], "Line"], [["Space"], "Run in, then stop the meter"]] as const;

@@ -20,10 +20,28 @@ export const SAMPLE_KEYS: { key: string; label: string }[] = [
   { key: "caught-bowler", label: "Caught & bowled" }, { key: "lbw", label: "LBW" }, { key: "stumped", label: "Stumped" }, { key: "run-out", label: "Run out" }, { key: "hit-wicket", label: "Hit wicket" },
 ];
 
-export function findSamples(maxMatches = 60, roster: Roster = DEFAULT_ROSTER): SampleBall[] {
+/** Engine v4 fielding plays (real engine events carrying `BallEvent.fielding`) – one sample of each. */
+export const FIELDING_KEYS: { key: string; label: string }[] = [
+  { key: "fp-beaten", label: "Four – beaten dive" }, { key: "fp-boundary_save", label: "Boundary save" }, { key: "fp-diving_stop", label: "Diving stop" },
+  { key: "fp-misfield", label: "Misfield" }, { key: "fp-dropped", label: "Dropped catch" }, { key: "fp-run_out_chance-hit", label: "Run out (engine)" },
+  { key: "fp-run_out_chance-miss", label: "Run-out chance missed" }, { key: "fp-catch-running", label: "Running catch" }, { key: "fp-catch-boundary", label: "Boundary catch" },
+  { key: "fp-catch-diving", label: "Diving catch" }, { key: "fp-catch-regulation", label: "Regulation catch" }, { key: "fp-catch-keeper", label: "Keeper catch" },
+];
+
+/** Sample key of an event's fielding play (null when it has none). */
+export function fieldingKey(ev: BallEvent): string | null {
+  const f = ev.fielding;
+  if (!f) return null;
+  if (f.kind === "catch") return `fp-catch-${f.style}`;
+  if (f.kind === "run_out_chance") return `fp-run_out_chance-${f.hit ? "hit" : "miss"}`;
+  return `fp-${f.kind}`;
+}
+
+export function findSamples(maxMatches = 60, roster: Roster = DEFAULT_ROSTER, withFielding = false): SampleBall[] {
   const found = new Map<string, SampleBall>();
   const teams = roster.teams.map((t) => t.id);
-  for (let i = 0; i < maxMatches && found.size < SAMPLE_KEYS.length; i++) {
+  const keys = withFielding ? [...SAMPLE_KEYS, ...FIELDING_KEYS] : SAMPLE_KEYS;
+  for (let i = 0; i < maxMatches && found.size < keys.length; i++) {
     const seed = `pn-scene-${i}`;
     const st = simulateMatch({ matchId: `scene-dev-${i}`, seed, overs: 20, difficulty: "NORMAL", home: teams[i % teams.length], away: teams[(i + 3) % teams.length], roster, engine: ENGINE_VERSION });
     for (const inn of st.innings) {
@@ -35,12 +53,15 @@ export function findSamples(maxMatches = 60, roster: Roster = DEFAULT_ROSTER): S
         if (ev.extras?.kind === "nb") key = "noball";
         else if (ev.extras?.kind === "wd") key = "wide";
         else key = buildTimeline({ delivery: ev.delivery, ctx, event: ev }).kind;
-        if (found.has(key) || !SAMPLE_KEYS.some((s) => s.key === key)) continue;
-        const nx = inn.balls[k + 1];
-        const next = nx ? sceneContextFor(st, inn, nx) : null;
-        found.set(key, { key, label: SAMPLE_KEYS.find((s) => s.key === key)!.label, event: ev, ctx, next, seed });
+        const fk = withFielding ? fieldingKey(ev) : null;
+        for (const kk of [key, fk]) {
+          if (!kk || found.has(kk) || !keys.some((s) => s.key === kk)) continue;
+          const nx = inn.balls[k + 1];
+          const next = nx ? sceneContextFor(st, inn, nx) : null;
+          found.set(kk, { key: kk, label: keys.find((s) => s.key === kk)!.label, event: ev, ctx, next, seed });
+        }
       }
     }
   }
-  return SAMPLE_KEYS.map((s) => found.get(s.key)).filter((x): x is SampleBall => !!x);
+  return keys.map((s) => found.get(s.key)).filter((x): x is SampleBall => !!x);
 }
