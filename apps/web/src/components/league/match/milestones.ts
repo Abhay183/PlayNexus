@@ -68,7 +68,7 @@ export function milestonesBetween(prev: MatchState | null, next: MatchState, nam
     }
     for (const line of cb.bowling) {
       const before = ca?.bowling.find((x) => x.playerId === line.playerId)?.wickets ?? 0;
-      if (line.wickets >= 5 && before < 5) out.push({ kind: "FIVE_WICKETS", playerId: line.playerId, team: cb.bowlingTeam, title: `FIVE-WICKET HAUL · ${names.player(line.playerId)}`, detail: `${line.wickets}/${line.runs} (${line.overs} ov)` });
+      if (line.wickets >= 5 && before < 5) out.push({ kind: "FIVE_WICKETS", playerId: line.playerId, team: cb.bowlingTeam, title: `FIVE-WICKET HAUL · ${names.player(line.playerId)}`, detail: `${line.wickets}-${line.runs} (${line.overs} ov)` });
     }
   }
   for (const e of events) {
@@ -84,7 +84,7 @@ export function milestonesBetween(prev: MatchState | null, next: MatchState, nam
       const bowl = card.flatMap((c) => c.bowling).filter((x) => x.playerId === b.playerOfMatch && x.balls > 0);
       const parts = [
         ...bat.map((x) => `${x.runs}${x.out ? "" : "*"} (${x.balls})`),
-        ...bowl.map((x) => `${x.wickets}/${x.runs} (${x.overs})`),
+        ...bowl.map((x) => `${x.wickets}-${x.runs} (${x.overs})`),
       ];
       out.push({ kind: "POTM", playerId: b.playerOfMatch, title: `PLAYER OF THE MATCH · ${names.player(b.playerOfMatch)}`, detail: parts.join(" · ") || undefined });
     }

@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { mulberry, shade } from "./math";
-import { boardTexture, crowdImpostorTexture, facadeTexture, glowTexture, grassTexture, pitchTexture, ropeTexture, scoreboardTexture, seatTexture } from "./textures";
+import { boardTexture, concourseTexture, crowdImpostorTexture, facadeTexture, glowTexture, grassTexture, pitchTexture, roofTexture, ropeTexture, scoreboardTexture, seatTexture, sightScreenTexture } from "./textures";
 import type { Kit, SceneConditions, SceneQuality, TimeOfDay } from "./types";
 import { BOARD_R, BOUNDARY_R, CENTRE_Y, PAVILION_ANGLE, PITCH_LEN, STAND_R, STRIP_W } from "./world";
 
@@ -15,12 +15,13 @@ interface SkyLook { top: string; horizon: string; ground: string; sun: string; s
 
 function look(tod: TimeOfDay, overcast: boolean): SkyLook {
   let l: SkyLook;
-  if (tod === "night") l = { top: "#000208", horizon: "#0b1224", ground: "#05080f", sun: "#eef2ff", sunDir: [0.25, -0.35, 0.9], sunI: 1.7, hemiI: 0.4, stars: 1, fog: "#0a1020", clouds: 0.12 };
+  if (tod === "night") l = { top: "#000106", horizon: "#0a1022", ground: "#04060b", sun: "#eef2ff", sunDir: [0.25, -0.35, 0.9], sunI: 1.75, hemiI: 0.26, stars: 1, fog: "#070b16", clouds: 0.12 };
   else if (tod === "dusk") l = { top: "#1d2b5a", horizon: "#f0905a", ground: "#2a2230", sun: "#ffc58a", sunDir: [-0.85, 0.35, 0.18], sunI: 2.0, hemiI: 0.7, stars: 0.15, fog: "#b8806a", clouds: 0.45 };
-  else l = { top: "#2f6fd6", horizon: "#bfdcf5", ground: "#5a6b55", sun: "#fff4e0", sunDir: [-0.55, 0.45, 0.7], sunI: 2.8, hemiI: 0.9, stars: 0, fog: "#c9dcef", clouds: 0.4 };
+  else l = { top: "#2f6fd6", horizon: "#bfdcf5", ground: "#5b6068", sun: "#fff4e0", sunDir: [-0.55, 0.45, 0.7], sunI: 2.8, hemiI: 0.9, stars: 0, fog: "#c9dcef", clouds: 0.4 };
   if (overcast) {
-    l = { ...l, top: shade(l.top, 0.25), horizon: tod === "night" ? l.horizon : "#a9b2bd", sunI: l.sunI * 0.55, hemiI: l.hemiI * 1.15, fog: tod === "night" ? l.fog : "#a3adb8", clouds: 0.9 };
-    l.top = tod === "night" ? l.top : "#7d8794";
+    // Grey, flat, diffuse: weak key light, strong sky fill, low-contrast clouds over the whole dome.
+    l = { ...l, top: shade(l.top, 0.25), horizon: tod === "night" ? l.horizon : "#aab1ba", ground: tod === "night" ? l.ground : "#4f545b", sun: tod === "night" ? l.sun : "#e8ecf2", sunI: l.sunI * (tod === "night" ? 0.8 : 0.42), hemiI: l.hemiI * (tod === "night" ? 1.1 : 1.45), fog: tod === "night" ? l.fog : "#9aa3ad", clouds: 0.95 };
+    l.top = tod === "night" ? l.top : "#737d8a";
   }
   return l;
 }
@@ -63,6 +64,7 @@ export class Stadium {
   private crowdMax = 0;
   private impostor: THREE.Mesh[] = [];
   private flags: THREE.InstancedMesh | null = null;
+  private instanced: THREE.InstancedMesh[] = [];
   private spots: THREE.SpotLight[] = [];
   private glows: THREE.Sprite[] = [];
   private lamps: THREE.MeshStandardMaterial | null = null;
@@ -106,11 +108,13 @@ export class Stadium {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.025;
-    this.sun.shadow.radius = 3;
+    this.sun.shadow.radius = cond.weather === "overcast" ? 9 : 3;
+    // Overcast: sun disc hidden behind the cloud deck.
+    if (cond.weather === "overcast") this.skyMat.uniforms.uSun.value.multiplyScalar(0.08);
     this.buildGround();
+    this.buildConcourse();
     this.buildBoards();
     this.buildStands(teams);
-    this.buildEndStructures();
     this.buildPavilion();
     this.buildFloodlights();
     if (this.tod === "night") this.buildLightPools();
@@ -123,7 +127,8 @@ export class Stadium {
   private buildGround() {
     const night = this.tod === "night";
     const gtex = this.keep(grassTexture(this.quality === "low" ? 1024 : 2048, night));
-    const ground = this.add(new THREE.Mesh(this.keep(new THREE.CircleGeometry(STAND_R + 0.5, 96)), this.keep(new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95 }))));
+    const overcast = this.cond.weather === "overcast";
+    const ground = this.add(new THREE.Mesh(this.keep(new THREE.CircleGeometry(STAND_R + 0.5, 96)), this.keep(new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: overcast ? "#d3d9d2" : "#ffffff" }))));
     ground.position.set(0, CENTRE_Y, 0);
     ground.receiveShadow = true;
     const ptex = this.keep(pitchTexture(this.cond.pitch));
@@ -148,18 +153,19 @@ export class Stadium {
     const m = this.keep(new THREE.MeshStandardMaterial({ map: t, side: THREE.BackSide, roughness: 0.5, emissive: new THREE.Color("#ffffff"), emissiveMap: t, emissiveIntensity: this.tod === "night" ? 0.9 : 0.35 }));
     const boards = this.add(new THREE.Mesh(g, m));
     boards.position.set(0, CENTRE_Y, 0.5);
-    // Sight screens behind both ends (dark for the white ball).
-    // Kept low (5.5 m) with a framed top so the lit end stand / media centre shows above it in the broadcast view.
-    const ssg = this.keep(new THREE.BoxGeometry(16, 0.5, 5.5));
-    const ssm = this.keep(new THREE.MeshStandardMaterial({ color: "#2a3754", roughness: 0.85, emissive: new THREE.Color("#22345c"), emissiveIntensity: this.tod === "night" ? 0.55 : 0.12 }));
-    const frm = this.keep(new THREE.MeshStandardMaterial({ color: "#8a93a8", roughness: 0.5, metalness: 0.4 }));
-    const fg = this.keep(new THREE.BoxGeometry(16.4, 0.6, 0.25));
+    // Sight screens behind both ends (dark slatted screens for the white ball) in a slim metal frame, standing in
+    // front of the lower tier – the stand and its supporters continue around and above them (no gaps).
+    const sst = this.keep(sightScreenTexture());
+    const ssg = this.keep(new THREE.BoxGeometry(13, 0.4, 6));
+    const ssm = this.keep(new THREE.MeshStandardMaterial({ map: sst, color: "#ffffff", roughness: 0.9, emissive: new THREE.Color("#1a2438"), emissiveIntensity: this.tod === "night" ? 0.35 : 0.05 }));
+    const frm = this.keep(new THREE.MeshStandardMaterial({ color: "#a3abbd", roughness: 0.45, metalness: 0.5 }));
+    const fg = this.keep(new THREE.BoxGeometry(13.4, 0.5, 0.22));
+    const lg = this.keep(new THREE.BoxGeometry(0.22, 0.5, 6.2));
     for (const s of [1, -1]) {
-      const ss = this.add(new THREE.Mesh(ssg, ssm));
-      ss.position.set(0, CENTRE_Y + s * (BOARD_R + 2.5), 2.75);
-      ss.castShadow = false;
-      const top = this.add(new THREE.Mesh(fg, frm));
-      top.position.set(0, CENTRE_Y + s * (BOARD_R + 2.5), 5.6);
+      const y = CENTRE_Y + s * (BOARD_R + 2.4);
+      const ss = this.add(new THREE.Mesh(ssg, ssm)); ss.position.set(0, y, 3.1);
+      for (const z of [0.15, 6.1]) { const f = this.add(new THREE.Mesh(fg, frm)); f.position.set(0, y, z); }
+      for (const x of [-6.6, 6.6]) { const f = this.add(new THREE.Mesh(lg, frm)); f.position.set(x, y, 3.1); }
     }
   }
 
@@ -170,26 +176,20 @@ export class Stadium {
     const profile = [
       [STAND_R, 0], [STAND_R, 1.2], [90, 10], [90.5, 10.2], [90.5, 12.5], [93, 13], [110, 26], [111, 26.5], [111, 30], [113, 30],
     ].map(([r, z]) => new THREE.Vector2(r, z));
-    const roof = [new THREE.Vector2(113, 31.5), new THREE.Vector2(96, 33.5), new THREE.Vector2(96, 34), new THREE.Vector2(113.5, 32.2)];
-    // Arcs between the sight screens (gaps behind both ends and at the pavilion).
-    const pav = Math.PI - PAVILION_ANGLE; // lathe φ (see world.ts mapping)
+    // Lower tier: one arc all the way round, broken only for the pavilion (the sight screens stand in front of it).
+    const pav = ((Math.PI - PAVILION_ANGLE) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); // lathe φ (see world.ts mapping)
     const gap = 0.2;
-    const arcs: [number, number][] = [];
-    const cuts = [0, Math.PI, ((pav % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)].sort((a, b) => a - b);
-    for (let i = 0; i < cuts.length; i++) {
-      const a0 = cuts[i] + gap, a1 = (i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + Math.PI * 2) - gap;
-      if (a1 > a0) arcs.push([a0, a1 - a0]);
-    }
+    const arcs: [number, number][] = [[pav + gap, Math.PI * 2 - 2 * gap]];
     const night = this.tod === "night";
     // Floodlit night: the bowl itself sits darker than the brightly lit field.
     // Night: floodlight spill keeps the tiers readable (seats lit, sky dark) and the LED strip lights the roof underside.
-    const standMat = this.keep(new THREE.MeshStandardMaterial({ map: seatT, color: night ? "#d2d6df" : "#ffffff", roughness: 0.85, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffffff" : "#000000"), emissiveMap: night ? seatT : null, emissiveIntensity: night ? 0.32 : 0 }));
-    const roofMat = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#8d93a4" : "#d9dde6", roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#c9d2ee" : "#000000"), emissiveIntensity: night ? 0.38 : 0 }));
+    // Night: the bowl sits clearly darker than the floodlit field (a little spill keeps the tiers readable).
+    const standMat = this.keep(new THREE.MeshStandardMaterial({ map: seatT, color: night ? "#8a909e" : "#ffffff", roughness: 0.85, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffffff" : "#000000"), emissiveMap: night ? seatT : null, emissiveIntensity: night ? 0.12 : 0 }));
     // Roof fascia with a continuous LED light strip (glows at night) – reads as the stadium rim from every camera.
-    const fasciaMat = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#cfd8ff" : "#eef1f6", roughness: 0.4, emissive: new THREE.Color("#fff3d6"), emissiveIntensity: night ? 1.6 : 0.05, side: THREE.DoubleSide }));
+    const fasciaMat = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#cfd8ff" : "#eef1f6", roughness: 0.4, emissive: new THREE.Color("#fff3d6"), emissiveIntensity: night ? 1.8 : 0.05, side: THREE.DoubleSide }));
     const impT = this.keep(crowdImpostorTexture(cols));
     impT.repeat.set(60, 3);
-    const impMat = this.keep(new THREE.MeshLambertMaterial({ map: impT, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffffff" : "#000000"), emissiveMap: night ? impT : null, emissiveIntensity: night ? 0.35 : 0 }));
+    const impMat = this.keep(new THREE.MeshLambertMaterial({ map: impT, color: night ? "#9aa0ad" : "#ffffff", side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffffff" : "#000000"), emissiveMap: night ? impT : null, emissiveIntensity: night ? 0.14 : 0 }));
     // Lower tier stops at the sight-screen ends and the pavilion; the upper tier, roof and LED fascia run all
     // the way round (no gaps in the silhouette; straight sixes land among supporters, not on a wall).
     const lowerProf = profile.slice(0, 5);
@@ -209,42 +209,74 @@ export class Stadium {
     }
     for (const [start, len] of full) {
       lathe(upperProf, start, len, standMat, true);
-      lathe(roof, start, len, roofMat);
-      lathe([new THREE.Vector2(95.8, 32.9), new THREE.Vector2(95.8, 33.9)], start, len, fasciaMat);
+      lathe([new THREE.Vector2(93.8, 35.3), new THREE.Vector2(93.8, 36.7)], start, len, fasciaMat);
       this.impostor.push(lathe([[93.5, 13.6], [109.5, 26.2]].map(([r, z]) => new THREE.Vector2(r, z + 0.35)), start, len, impMat));
     }
+    this.buildRoof(night);
     this.buildCrowd(arcs, full, cols);
   }
 
   /**
-   * Media centre / end stands behind both sight screens: fill the gaps in the bowl so the broadcast view never
-   * looks into empty sky behind the sight screen. Lit windows at night.
+   * Cantilever roof over the upper tier: a sloped deck (ribbed metal with translucent panels) rising towards the
+   * field, carried by radial lattice trusses (one instanced mesh) on rear columns, with a lit underside at night.
    */
-  private buildEndStructures() {
-    const night = this.tod === "night";
-    const fac = this.keep(facadeTexture(night));
-    fac.wrapS = THREE.RepeatWrapping;
-    const wall = this.keep(new THREE.MeshStandardMaterial({ map: fac, color: night ? "#9a968c" : "#ffffff", roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(night ? "#ffdf9a" : "#000000"), emissiveMap: night ? fac : null, emissiveIntensity: night ? 0.35 : 0 }));
-    const dark = this.keep(new THREE.MeshStandardMaterial({ color: "#59627a", roughness: 0.7, side: THREE.DoubleSide, emissive: new THREE.Color("#2b3550"), emissiveIntensity: night ? 0.8 : 0 }));
-    const roofM = this.keep(new THREE.MeshStandardMaterial({ color: "#d9dde6", roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }));
-    // Behind each sight screen: plinth wall, a recessed glazed hospitality band with a slab overhang, and a
-    // deck up to the upper tier (which, with its crowd and roof, continues over the end).
-    fac.wrapT = THREE.RepeatWrapping;
-    fac.repeat.set(14, 0.42);
-    const plinth = [[STAND_R + 4, 0], [STAND_R + 4, 9.2], [STAND_R + 4.6, 9.2]].map(([r, z]) => new THREE.Vector2(r, z));
-    const glass = [[STAND_R + 6, 9.2], [STAND_R + 6, 12.2]].map(([r, z]) => new THREE.Vector2(r, z));
-    const slab = [[STAND_R + 4.2, 12.2], [STAND_R + 4.2, 12.8], [90.6, 12.8]].map(([r, z]) => new THREE.Vector2(r, z));
-    const soffit = [[STAND_R + 4.6, 9.2], [STAND_R + 6, 9.2]].map(([r, z]) => new THREE.Vector2(r, z));
-    const gap = 0.24;
-    for (const c of [0, Math.PI]) {
-      for (const [prof, mat] of [[plinth, dark], [glass, wall], [slab, roofM], [soffit, dark]] as const) {
-        const g = this.keep(new THREE.LatheGeometry(prof, 14, c - gap, gap * 2));
-        g.rotateX(Math.PI / 2);
-        const m = this.add(new THREE.Mesh(g, mat));
-        m.position.set(0, CENTRE_Y, 0);
-        m.receiveShadow = true;
-      }
+  private buildRoof(night: boolean) {
+    const rt = this.keep(roofTexture(night));
+    rt.repeat.set(90, 1);
+    const deckTop = this.keep(new THREE.MeshStandardMaterial({ map: rt, roughness: 0.55, metalness: 0.35, side: THREE.FrontSide }));
+    const deckUnder = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#5d6577" : "#a9afbb", roughness: 0.7, metalness: 0.2, side: THREE.FrontSide, emissive: new THREE.Color(night ? "#ffe9c4" : "#000000"), emissiveIntensity: night ? 0.22 : 0 }));
+    const deck = (pts: [number, number][], m: THREE.Material) => {
+      const g = this.keep(new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), 160));
+      g.rotateX(Math.PI / 2);
+      const me = this.add(new THREE.Mesh(g, m));
+      me.position.set(0, CENTRE_Y, 0);
+      return me;
+    };
+    // Top surface (seen from above / the overview) and the underside (seen from the field) as two thin skins.
+    deck([[93.9, 36.6], [113.6, 33.2]], deckTop);
+    deck([[113.6, 32.8], [93.9, 36.2]], deckUnder);
+    // Lattice truss (radial plane, local −y = outwards from the centre), instanced every 5°.
+    const parts: THREE.BufferGeometry[] = [];
+    const beam = (r0: number, z0: number, r1: number, z1: number, t: number) => {
+      const len = Math.hypot(r1 - r0, z1 - z0);
+      const g = new THREE.BoxGeometry(t, len, t);
+      g.rotateX(Math.atan2(z1 - z0, -(r1 - r0)));
+      g.translate(0, -(r0 + r1) / 2, (z0 + z1) / 2);
+      parts.push(g.toNonIndexed());
+      g.dispose();
+    };
+    const top = (r: number) => 33.0 + ((113.6 - r) / (113.6 - 93.9)) * 3.4;
+    const bot = (r: number) => 28.4 + ((113.6 - r) / (113.6 - 99)) * 6.2;
+    beam(113.4, 0, 113.4, 33.1, 0.7);            // rear column
+    beam(113.4, top(113.4) - 0.25, 94.2, top(94.2) - 0.25, 0.45); // top chord
+    beam(113.4, bot(113.4), 99.2, bot(99.2), 0.4); // bottom chord
+    const nodes = [113.4, 110.5, 107.5, 104.5, 101.6, 99.2];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      beam(nodes[i], bot(nodes[i]), nodes[i + 1], top(nodes[i + 1]) - 0.3, 0.22);
+      beam(nodes[i + 1], bot(nodes[i + 1]), nodes[i + 1], top(nodes[i + 1]) - 0.3, 0.22);
     }
+    beam(99.2, bot(99.2), 94.2, top(94.2) - 0.35, 0.3);
+    const trussG = this.keep(mergeGeometries(parts, false) ?? parts[0]);
+    for (const g of parts) if (g !== trussG) g.dispose();
+    const trussM = this.keep(new THREE.MeshStandardMaterial({ color: night ? "#7b8498" : "#dfe3ea", roughness: 0.45, metalness: 0.55 }));
+    const n = 72;
+    const im = new THREE.InstancedMesh(trussG, trussM, n);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), zA = new THREE.Vector3(0, 0, 1), p = new THREE.Vector3(0, CENTRE_Y, 0), one = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < n; i++) { q.setFromAxisAngle(zA, (i / n) * Math.PI * 2); m4.compose(p, q, one); im.setMatrixAt(i, m4); }
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    this.add(im);
+    this.instanced.push(im);
+  }
+
+  /** Paved concourse, roads and trees outside the bowl (the overview / aerial shots never look into the void). */
+  private buildConcourse() {
+    const night = this.tod === "night";
+    const t = this.keep(concourseTexture(night));
+    const g = this.keep(new THREE.RingGeometry(STAND_R - 1, 330, 96, 1));
+    const m = this.add(new THREE.Mesh(g, this.keep(new THREE.MeshStandardMaterial({ map: t, roughness: 1 }))));
+    m.position.set(0, CENTRE_Y, -0.04);
+    m.receiveShadow = false;
   }
 
   /** Floodlit night: soft additive pools of light on the outfield under each tower and over the square. */
@@ -279,6 +311,8 @@ export class Stadium {
         for (let k = 0; k < n; k++) {
           if (rnd() < 0.4) continue;
           const phi = a0 + (k + 0.5) / n * len;
+          // Nobody sits directly behind the sight screens (lower tier).
+          if (ri < lowerRows) { const e = Math.min(Math.abs(Math.atan2(Math.sin(phi), Math.cos(phi))), Math.abs(Math.atan2(Math.sin(phi - Math.PI), Math.cos(phi - Math.PI)))); if (e < 0.095) continue; }
           // lathe φ → world (x = r sinφ, y = −r cosφ) relative to the centre.
           seats.push([Math.sin(phi) * r, CENTRE_Y - Math.cos(phi) * r, z, phi]);
         }
@@ -286,14 +320,15 @@ export class Stadium {
     });
     // Shuffle so any prefix is a uniform sample (quality tiers just change the instance count).
     for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
-    const max = Math.min(seats.length, 14000);
+    // High tier budget: ≤ 8000 supporters (~84 triangles each) keeps the whole frame under ~0.85 M triangles.
+    const max = Math.min(seats.length, 8000);
     this.crowdMax = max;
     // Supporter figure: tapered torso with shoulders and two arms (raised in the shader when cheering) + head.
     const body = new THREE.CylinderGeometry(0.15, 0.19, 0.5, 6, 1); body.rotateX(Math.PI / 2); body.scale(1, 0.72, 1); body.translate(0, 0, 0.27);
     const arms = [-1, 1].map((sx) => { const a = new THREE.BoxGeometry(0.07, 0.08, 0.4); a.translate(sx * 0.215, 0, 0.3); return a.toNonIndexed(); });
     const torsoG = this.keep(mergeGeometries([body.toNonIndexed(), ...arms], false) ?? body);
     body.dispose(); for (const a of arms) a.dispose();
-    const headG = this.keep(new THREE.SphereGeometry(0.115, 7, 5)); headG.scale(0.92, 1, 1.1); headG.translate(0, 0, 0.66);
+    const headG = this.keep(new THREE.SphereGeometry(0.115, 6, 4)); headG.scale(0.92, 1, 1.1); headG.translate(0, 0, 0.66);
     const phase = new Float32Array(max * 2);
     // Muted, mostly dark clothing with team colours in the mix (a real crowd reads low-contrast from the field):
     // colours are pulled towards a slate grey and darkened; only a small share of whites.
@@ -302,7 +337,9 @@ export class Stadium {
     const skins = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#a1665e"].map((c) => new THREE.Color(c));
     const mk = (g: THREE.BufferGeometry, color: (i: number) => THREE.Color) => {
       // Night: a faint emissive lift (spill from the floodlights) so the bowl never goes black.
-      const mat = this.keep(new THREE.MeshLambertMaterial({ color: this.tod === "night" ? "#eef1f6" : "#c9ccd3", emissive: new THREE.Color(this.tod === "night" ? "#3a4256" : "#000000") }));
+      const mat = this.keep(new THREE.MeshLambertMaterial({ color: this.tod === "night" ? "#a4aab6" : "#c9ccd3", emissive: new THREE.Color(this.tod === "night" ? "#161b27" : "#000000") }));
+      const night = this.tod === "night";
+      mat.customProgramCacheKey = () => (night ? "pn-crowd-night" : "pn-crowd-day");
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.crowdUniforms);
         sh.vertexShader = sh.vertexShader
@@ -315,6 +352,13 @@ export class Stadium {
             float up = clamp(uCheer * 1.7 - 0.45 + wv, 0.0, 1.0) * step(0.3, aCrowd.x);
             if (abs(position.x) > 0.19 && position.z < 0.55) { transformed.z = mix(transformed.z, 1.02 - transformed.z + 0.08, up); transformed.x *= 1.0 + 0.35 * up; }
             transformed.z += jump;`);
+        if (night) {
+          // Camera-phone flashes twinkling around the floodlit bowl.
+          sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vFlash;")
+            .replace("#include <begin_vertex>", "#include <begin_vertex>\n vFlash = step(0.9975, fract(sin(floor(uTime * 6.0) * 12.9898 + aCrowd.x * 78.233) * 43758.5453)) * step(aCrowd.x, 0.9);");
+          sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFlash;")
+            .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(3.0) * vFlash;");
+        }
       };
       this.crowdMats.push(mat);
       const im = new THREE.InstancedMesh(g, mat, max);
@@ -378,7 +422,7 @@ export class Stadium {
     grp.add(body);
     const roofG = this.keep(new THREE.CylinderGeometry(0.01, 10, 5, 4, 1));
     roofG.rotateY(Math.PI / 4);
-    const roofM = this.keep(new THREE.MeshStandardMaterial({ color: "#7a2e2e", roughness: 0.7 }));
+    const roofM = this.keep(new THREE.MeshStandardMaterial({ color: "#3f4a5c", roughness: 0.65, metalness: 0.2 }));
     const roofMesh = new THREE.Mesh(roofG, roofM);
     roofMesh.rotation.x = Math.PI / 2; roofMesh.scale.set(2.1, 1, 0.95); roofMesh.position.set(0, 0, 16.4);
     grp.add(roofMesh);
@@ -458,9 +502,10 @@ export class Stadium {
 
   setQuality(q: SceneQuality) {
     this.quality = q;
-    const n = q === "high" ? this.crowdMax : q === "medium" ? Math.floor(this.crowdMax * 0.5) : 0;
+    // high: every supporter as a 3D figure; medium: ~30 % of them in front of the painted crowd; low: painted only.
+    const n = q === "high" ? this.crowdMax : q === "medium" ? Math.floor(this.crowdMax * 0.3) : 0;
     for (const m of this.crowdMeshes) { m.count = n; m.visible = n > 0; }
-    for (const m of this.impostor) m.visible = q === "low";
+    for (const m of this.impostor) m.visible = q !== "high";
     if (this.flags) this.flags.visible = q !== "low";
     this.sun.castShadow = q !== "low";
     const ms = q === "high" ? 2048 : 1024;
@@ -486,6 +531,7 @@ export class Stadium {
     for (const d of this.disposables) d.dispose();
     for (const m of this.crowdMats) m.dispose();
     for (const m of this.crowdMeshes) m.dispose();
+    for (const m of this.instanced) m.dispose();
     this.flags?.dispose();
     for (const s of this.spots) s.dispose();
     this.sun.dispose();

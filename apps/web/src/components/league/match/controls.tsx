@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { DELIVERY_LABELS, INPUT_LINES, type DeliveryKind, type Direction, type Hand, type InputLine, type Shot } from "@/league/engine";
-import { collapseOnPhone, DockAction, GroupLabel, PickSummary, Segmented } from "./match-ui";
+import { collapseOnPhone, DockAction, GroupLabel, PickSummary, PlanSummary, Segmented } from "./match-ui";
 import { cn } from "@/lib/format";
 
 export const SHOTS: { id: Shot; label: string; hint: string; key: string }[] = [
@@ -21,7 +21,7 @@ export const SHOT_SHORT: Record<Shot, string> = { defend: "Defend", ground: "Pus
 export const DIR_SHORT: Record<Direction, string> = { off: "Off", straight: "Straight", leg: "Leg" };
 const ARROWS = ["←", "↑", "→"];
 
-/** Shot tile grid: one row of 7 on phones, 4 + 3 (full rows, no hole) from sm up. Key hint pinned top-right. */
+/** Shot tile grid: one row of 7 on phones, 4 + 3 (full rows, no hole) from sm up. Key hints sit in the group label. */
 function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Shot) => void; ids: { id: Shot; key: string; hint: string }[]; disabled?: boolean }) {
   const n = ids.length;
   return (
@@ -30,7 +30,7 @@ function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Sho
         const on = shot === s.id;
         return (
           <button
-            key={s.id} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onShot(s.id)}
+            key={s.id} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onShot(s.id)} title={`${SHOT_SHORT[s.id]} (${s.key})`}
             className={cn(
               "relative flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-0.5 text-[12px] font-semibold transition-colors touch-manipulation disabled:opacity-40 sm:text-[13px]",
               n === 7 && (i < 4 ? "sm:col-span-3" : "sm:col-span-4"),
@@ -38,7 +38,6 @@ function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Sho
             )}
           >
             {SHOT_SHORT[s.id]}
-            <span aria-hidden className={cn("pointer-events-none absolute right-1 top-1 hidden h-3.5 min-w-3.5 place-items-center rounded-[4px] border px-0.5 font-sans text-[9px] font-bold leading-none lg:grid", on ? "border-white/30 text-white/80" : "border-white/10 text-muted/80")}>{s.key}</span>
           </button>
         );
       })}
@@ -114,17 +113,21 @@ export function BowlControls({ options, delivery, line, hand, bouncerUsed, freeH
   onDelivery: (k: DeliveryKind) => void; onLine: (l: InputLine) => void; onStart: () => void; onLock: (accuracy: number) => void;
 }) {
   const forcedWide = delivery === "wide_yorker";
+  const [edit, setEdit] = useState(false);
+  const groups = collapseOnPhone(metering || sent || !edit);
   const note = freeHit ? { warn: true, text: "Free hit: the batter can only be run out." }
     : delivery === "bouncer" && bouncerUsed ? { warn: true, text: "Second bouncer this over = no-ball (+1, free hit)." }
     : { warn: false, text: `${DELIVERY_LABELS[delivery]} · ${LINE_LABEL[forcedWide ? "wide-off" : line].toLowerCase()}` };
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
-      <div className={collapseOnPhone(metering || sent)}>
+      <PlanSummary show={!metering && !sent} open={edit} onToggle={() => setEdit((e) => !e)}>{DELIVERY_LABELS[delivery]} · {LINE_SHORT[forcedWide ? "wide-off" : line]}</PlanSummary>
+      <PickSummary show={metering || sent}>{DELIVERY_LABELS[delivery]} · {LINE_SHORT[forcedWide ? "wide-off" : line]}</PickSummary>
+      <div className={groups}>
         <GroupLabel keys={`1–${options.length}`}>Delivery</GroupLabel>
         <Segmented label="Delivery" value={delivery} onChange={onDelivery} disabled={metering || sent} cols={options.length > 3 ? "grid-cols-3" : undefined} size="sm"
           options={options.map((k, i) => ({ id: k, label: DELIVERY_LABELS[k], kbd: String(i + 1) }))} />
       </div>
-      <div className={collapseOnPhone(metering || sent)}>
+      <div className={groups}>
         <GroupLabel keys="← →">Line</GroupLabel>
         <Segmented label="Line" value={forcedWide ? "wide-off" : line} onChange={onLine} disabled={metering || sent}
           options={lineOrder(hand).map((l) => ({ id: l, label: LINE_SHORT[l], disabled: forcedWide && l !== "wide-off" }))} />

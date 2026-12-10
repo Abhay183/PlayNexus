@@ -31,19 +31,15 @@ import {
   CAM, H, W, drawBatter, drawFigure, drawGround, drawPitch, drawStadium, drawStumps, makeSeats, project, type Seat,
 } from "./draw";
 
+import { BATTER, BOWLER_X, FINISH_HOLD, READY_T, RESULT_HOLD, RUNUP_START, RUNUP_T, SIM_SPEED, SWING_DUR } from "./timing";
+import { gfxOf, with3d } from "../cricket3d/host";
+import { drawHud3d, drawLoading } from "./hud3d";
+
 const ACCENT = "#1FD1A5";
-const READY_T = 0.9;
-const RUNUP_T = 1.45;
-const RESULT_HOLD = 1.4;
-const FINISH_HOLD = 1.8;
-const SIM_SPEED = 1.35; // post-contact action plays slightly faster than real time
-const RUNUP_START = 33;
-const BOWLER_X = -0.55;
-const BATTER = { x: -0.42, y: 1.05 };
-const SWING_DUR = 0.42;
 
 type Phase = "ready" | "runup" | "ball" | "shot" | "result" | "finish";
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g: number }
+/** `world`: spawned at a projected 2D world point (bat, bounce, stumps) – the 3D view draws its own there. */
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g: number; world?: boolean }
 interface Sfx { at: number; run: (api: CanvasApi) => void }
 interface Banner { text: string; sub: string; color: string; t: number; big: boolean }
 
@@ -91,7 +87,12 @@ interface S {
   guide: number;
   bounced: boolean;
   touch: boolean;
+  /** Presentation only: the ball's game-space position this frame (filled by render() for the 3D view / HUD). */
+  ball3d: { x: number; y: number; z: number } | null;
 }
+
+/** Boundary Blitz state as read by the 3D view and HUD (presentation never writes gameplay fields). */
+export type BattingState = S;
 
 const seats: Seat[] = makeSeats(1500);
 const ease = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : 1 - (1 - t) * (1 - t) * (1 - t));
@@ -144,11 +145,11 @@ function stumpsClatter(s: S, api: CanvasApi) {
 }
 
 /* --------------------------------------------------------------- particles */
-function burst(s: S, x: number, y: number, n: number, colors: string[], speed: number, gravity = 420, size = 3) {
+function burst(s: S, x: number, y: number, n: number, colors: string[], speed: number, gravity = 420, size = 3, world = false) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, sp = rand(speed * 0.3, speed);
     const life = rand(0.5, 1.1);
-    s.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - speed * 0.3, life, max: life, color: colors[i % colors.length], size: rand(size * 0.6, size * 1.3), g: gravity });
+    s.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - speed * 0.3, life, max: life, color: colors[i % colors.length], size: rand(size * 0.6, size * 1.3), g: gravity, world });
   }
 }
 
@@ -255,7 +256,7 @@ function nextBall(s: S, api: CanvasApi) {
 }
 
 /* --------------------------------------------------------------- game */
-export default canvasGame<S>({
+const game = canvasGame<S>({
   width: W,
   height: H,
   background: "#050816",
@@ -267,7 +268,7 @@ export default canvasGame<S>({
       swingAt: -1, swingErr: 0, contactAt: -1, shot: null, contactPos: { x: 0, y: 0, z: 0 },
       st: 0, runsShown: 0, applied: false, knock: 0, knockSide: 0, banner: null, timing: null, lastBoundary: false,
       cheer: 0, shake: 0, particles: [], sfx: [], clock: 0, stepCd: 0, over: false, won: false, finishText: "", overMsg: "",
-      guide: 1, bounced: false,
+      guide: 1, bounced: false, ball3d: null,
       touch: typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches,
     };
     setField(s);
@@ -288,6 +289,17 @@ export default canvasGame<S>({
   },
   onPointerDown(s, p, api) {
     if (s.over) return;
+    // 3D HUD controls (aim row, loft, swing, help, map) – same actions as the keys.
+    const gfx = gfxOf<S>(api.ctx);
+    const hit = gfx?.hit(p, W, H);
+    if (gfx && hit) {
+      if (hit === "swing") swing(s, api);
+      else if (hit === "loft") setAim(s, s.dir, !s.loft, api);
+      else if (hit.startsWith("aim:")) setAim(s, Number(hit.slice(4)), s.loft, api);
+      else if (hit === "help") gfx.ui.helpOff = true;
+      else if (hit === "map") gfx.ui.map = !gfx.ui.map;
+      return;
+    }
     const a = pointerAim(s, p.x, p.y);
     setAim(s, a.dir, a.loft, api, s.phase === "ball");
     s.guide = Math.max(s.guide, 0.6);
@@ -335,7 +347,7 @@ export default canvasGame<S>({
         s.bounced = true;
         if (d.length !== "yorker") api.ctx.sound.tone(130, 50, { type: "sine", volume: 0.12, slideTo: 80 });
         const b = project(ballAt(d, s.pt).x, d.yb, 0);
-        burst(s, b.x, b.y, 6, ["#D8BE8A", "#B59A68"], 40, 120, 1.6);
+        burst(s, b.x, b.y, 6, ["#D8BE8A", "#B59A68"], 40, 120, 1.6, true);
       }
       const bi = s.fpos.length - 1; // bowler follows through
       const fk = ease(s.pt / 0.9);
@@ -356,7 +368,7 @@ export default canvasGame<S>({
           if (c === "edge") { api.ctx.sound.tone(2300, 30, { type: "square", volume: 0.12 }); api.ctx.sound.play("tick"); }
           else batCrack(api, c === "perfect");
           const p = project(o.x, o.y, o.z);
-          burst(s, p.x, p.y, c === "perfect" ? 22 : 12, c === "perfect" ? ["#FFFFFF", PALETTE.amber, ACCENT] : ["#FFFFFF", "#F3DDAA"], c === "perfect" ? 260 : 160, 300, 2.2);
+          burst(s, p.x, p.y, c === "perfect" ? 22 : 12, c === "perfect" ? ["#FFFFFF", PALETTE.amber, ACCENT] : ["#FFFFFF", "#F3DDAA"], c === "perfect" ? 260 : 160, 300, 2.2, true);
           if (c === "perfect") s.shake = 0.25;
           s.phase = "shot";
           s.st = 0;
@@ -373,7 +385,7 @@ export default canvasGame<S>({
         stumpsClatter(s, api);
         s.shake = 0.45;
         const p = project(0, 0, 0.72);
-        burst(s, p.x, p.y, 18, ["#F2E2BC", "#E9D7B0", "#FFFFFF"], 220, 500, 2.4);
+        burst(s, p.x, p.y, 18, ["#F2E2BC", "#E9D7B0", "#FFFFFF"], 220, 500, 2.4, true);
         if (s.timing === null || s.swingAt < 0) s.timing = s.swingAt >= 0 ? { err: s.swingErr, text: timingLabel(s), t: 0 } : null;
         s.shot = missResult(s, true);
         applyOutcome(s, api);
@@ -431,6 +443,27 @@ export default canvasGame<S>({
 
   render(s, g, api) {
     const t = api.time;
+    const gfx = gfxOf<S>(api.ctx);
+    if (gfx && gfx.mode !== "2d") {
+      // 3D stage underneath; in 3D mode this canvas is a transparent input surface and the HUD has its own layer.
+      g.clearRect(0, 0, W, H);
+      if (gfx.mode === "loading" || !gfx.view) { drawLoading(g); return; }
+      s.ball3d = ballWorld(s);
+      gfx.view.frame(s, t);
+      gfx.drawHud((hg, w, h) => {
+        // Screen-space sparks (the 3D view draws its own at world points).
+        const sx = w / W, sy = h / H;
+        for (const p of s.particles) {
+          if (p.world) continue;
+          hg.globalAlpha = clamp(p.life / p.max, 0, 1);
+          hg.fillStyle = p.color;
+          hg.fillRect(p.x * sx - p.size / 2, p.y * sy - p.size / 2, p.size, p.size);
+        }
+        hg.globalAlpha = 1;
+        return drawHud3d(s, hg, w, h, gfx.ui);
+      });
+      return;
+    }
     const shx = s.shake > 0 ? Math.sin(t * 70) * 6 * s.shake : 0;
     const shy = s.shake > 0 ? Math.cos(t * 55) * 4 * s.shake : 0;
     drawStadium(g, t, seats, s.cheer, shx, shy);
@@ -896,3 +929,6 @@ function drawRadar(s: S, g: CanvasRenderingContext2D) {
   g.textAlign = "center";
   g.fillText("FIELD MAP", cx, 151);
 }
+
+/** The canvas game wrapped with its lazily loaded 3D broadcast view (2D renderer kept as the fallback). */
+export default with3d<S>(game, () => import("./view3d").then((m) => m.createBattingView));

@@ -38,17 +38,21 @@ export function makeLeagueView(ds: Pick<PublicDataset, "id" | "version" | "data"
 
 const Ctx = createContext<LeagueView | null>(null);
 
-export function usePublishedDataset() {
-  return useQuery({ queryKey: ["league", "meta"], queryFn: leagueApi.meta, staleTime: 60_000, select: (m) => m.dataset });
+export function usePublishedDataset(enabled = true) {
+  return useQuery({ queryKey: ["league", "meta"], queryFn: leagueApi.meta, staleTime: 60_000, select: (m) => m.dataset, enabled });
 }
 
+/** Query key of a dataset version (immutable) – also filled by responses that embed one, e.g. the match page's first load. */
+export const datasetKey = (id: string | null | undefined) => ["league", "dataset", id] as const;
+
 export function useDatasetById(id: string | null | undefined) {
-  return useQuery({ queryKey: ["league", "dataset", id], queryFn: () => leagueApi.dataset(id!), enabled: !!id, staleTime: Infinity, gcTime: 30 * 60_000 });
+  return useQuery({ queryKey: datasetKey(id), queryFn: () => leagueApi.dataset(id!), enabled: !!id, staleTime: Infinity, gcTime: 30 * 60_000 });
 }
 
 /** Provides a dataset to everything below. `datasetId` = a specific version; omit for the published one. */
 export function LeagueDataProvider({ datasetId, children, fallback }: { datasetId?: string | null; children: React.ReactNode; fallback?: React.ReactNode }) {
-  const published = usePublishedDataset();
+  // Only the query that is used runs: a page showing a specific version doesn't also download the published one.
+  const published = usePublishedDataset(!datasetId);
   const byId = useDatasetById(datasetId);
   const q = datasetId ? byId : published;
   const view = useMemo(() => (q.data ? makeLeagueView(q.data) : null), [q.data]);

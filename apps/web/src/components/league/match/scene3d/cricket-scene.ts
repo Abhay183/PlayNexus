@@ -16,19 +16,23 @@ import * as THREE from "three";
 import type { BallEvent, Delivery, Direction, Shot } from "../../../../league/engine/types";
 import { debugReplay, debugRunup } from "../state/debug";
 import { newPose, P } from "./anim";
-import { CameraDirector, fitFov, type Focus } from "./camera3d";
+import { CameraDirector, type Focus } from "./camera3d";
 import { buildIdle, buildTimeline, sameDelivery, type Timeline, type Track } from "./choreographer";
 import { evalTrack, type RootState } from "./evaluate";
 import { lerp, smooth } from "./math";
 import { bailAt, sampleBall, stumpTilt, type BailState, type BallSample } from "./physics";
 import { Rig, RigAssets } from "./rig3d";
 import { Stadium } from "./stadium3d";
-import { TrophyPresentation } from "./trophy3d";
-import { ballTexture, blobTexture } from "./textures";
+import { CoinProp, TrophyProps } from "./trophy3d";
+import {
+  completeContext, ctxFromTeams, PresentGate, inningsBreakScript, matchWinScript, preMatchScript, sampleCam, tossScript, trophyScript, walkoutScript, type CamPose, type PresentScript,
+} from "./presentations";
+import { ballTexture, blobTexture, numberAtlasTexture } from "./textures";
 import { isWebGLAvailable, qualityFromDocument } from "./webgl";
 import type {
-  CameraChoice, CameraMode, CricketSceneOptions, DeliveryTiming, Kit, MatchContext, OverlayKind, OverlayPayload, RecordedSequence, ReplayOptions,
-  ResolveOptions, SceneCallbacks, SceneConditions, SceneQuality, SceneTeams,
+  AutoQualityOptions, CameraChoice, CameraMode, CricketSceneOptions, DeliveryTiming, InningsBreakPresentation, Kit, MatchContext, MatchWinPresentation, OverlayKind,
+  OverlayPayload, PresentationKind, PresentResult, PreMatchOptions, RecordedSequence, ReplayOptions, ResolveOptions, SafeArea, SceneCallbacks, SceneConditions,
+  SceneQuality, SceneTeams, TossPresentation, TrophyPresentationOptions, WalkoutPresentation,
 } from "./types";
 import { PITCH_LEN, STUMP_GAP, STUMP_H, offSign } from "./world";
 
@@ -52,7 +56,20 @@ export { isWebGLAvailable, qualityFromDocument };
 
 const DPR_CAP: Record<SceneQuality, number> = { high: 2, medium: 1.5, low: 1 };
 const MAX_PIXELS: Record<SceneQuality, number> = { high: 4_200_000, medium: 2_400_000, low: 1_100_000 };
-type Mode = "idle" | "delivery" | "sequence" | "replay" | "ended" | "trophy";
+type Mode = "idle" | "delivery" | "sequence" | "replay" | "ended" | "present";
+const TIERS: SceneQuality[] = ["low", "medium", "high"];
+const tierIx = (q: SceneQuality) => TIERS.indexOf(q);
+/** Default HUD insets (desktop score bar at the bottom, icon buttons at the top). */
+export const DEFAULT_SAFE_AREA = { top: 0.06, bottom: 0.14 } as const;
+
+interface Presenting {
+  script: PresentScript;
+  t: number;
+  playing: boolean;
+  trophy: TrophyProps | null;
+  coin: CoinProp | null;
+  shot: number;
+}
 
 interface StumpSet { stumps: THREE.Mesh[]; bails: THREE.Mesh[]; y: number }
 
@@ -110,7 +127,16 @@ export class CricketScene {
   private fpsT0 = 0;
   private fpsFrames = 0;
   private fps = 0;
-  private probe = { frames: 0, sum: 0 };
+  private auto = { min: "low" as SceneQuality, max: "high" as SceneQuality, frames: 0, sum: 0, cost: 0, fast: 0, lastChange: 0, lastUp: 0, upBlocked: false };
+  private cond: SceneConditions;
+  private league: { name: string; short: string };
+  private pres: Presenting | null = null;
+  private numberMat: THREE.MeshBasicMaterial;
+  private rigNumbers = new Map<string, number | null>();
+  private camPose: CamPose = { eye: [0, 0, 0], look: [0, 0, 0], fov: 30 };
+  private bcPose: CamPose = { eye: [0, 0, 0], look: [0, 0, 0], fov: 30 };
+  private v2 = new THREE.Vector3();
+  private scoreLine: string | null = null;
 
   private pose = newPose();
   private root: RootState = { x: 0, y: 0, yaw: 0, hidden: false };
@@ -122,12 +148,13 @@ export class CricketScene {
 
   constructor(private canvas: HTMLCanvasElement, opts: CricketSceneOptions) {
     this.opts = opts;
-    this.cb = { onCue: opts.onCue, onOverlay: opts.onOverlay };
+    this.cb = { onCue: opts.onCue, onOverlay: opts.onOverlay, onPresentation: opts.onPresentation, onQualityChange: opts.onQualityChange };
     this.autoQuality = !opts.quality;
     this.quality = opts.quality ?? qualityFromDocument();
     this.reducedMotion = !!opts.reducedMotion;
     this.teams = opts.teams;
     const cond: SceneConditions = { pitch: opts.conditions?.pitch ?? "flat", weather: opts.conditions?.weather ?? "clear", night: opts.conditions?.night ?? false, timeOfDay: opts.conditions?.timeOfDay };
+    this.cond = cond;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality !== "low", alpha: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -140,16 +167,16 @@ export class CricketScene {
     const w = Math.max(1, canvas.clientWidth || canvas.width), h = Math.max(1, canvas.clientHeight || canvas.height);
     this.director = new CameraDirector(w / h);
     this.director.reducedMotion = this.reducedMotion;
-    const league = { name: opts.leagueName ?? "Nexus Premier League", short: opts.leagueShort ?? "NPL" };
-    this.stadium = new Stadium(cond, this.quality, league, this.teams);
+    this.director.setSafeArea(opts.safeArea ?? DEFAULT_SAFE_AREA);
+    this.league = { name: opts.leagueName ?? "Nexus Premier League", short: opts.leagueShort ?? "NPL" };
+    this.stadium = new Stadium(cond, this.quality, this.league, this.teams);
     this.scene.add(this.stadium.group);
-    // Atmospheric depth: a light haze on the far stands (night: a dark blue floodlit haze).
-    const night = cond.night || cond.timeOfDay === "night";
-    this.scene.fog = night ? new THREE.Fog("#0c1426", 150, 900) : cond.weather === "overcast" ? new THREE.Fog("#a3adb8", 110, 650) : new THREE.Fog("#c4d6ea", 140, 850);
+    this.applyAtmosphere();
 
     this.assets = new RigAssets(this.quality);
     this.assets.setKit("batting", this.teams.batting);
     this.assets.setKit("bowling", this.teams.bowling);
+    this.numberMat = this.keep(new THREE.MeshBasicMaterial({ map: this.keep(numberAtlasTexture()), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     const blobT = this.keep(blobTexture());
     this.blobMat = this.keep(new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, opacity: 1 }));
 
@@ -204,23 +231,73 @@ export class CricketScene {
   setMatchContext(ctx: MatchContext) {
     this.ctx = ctx;
     if (ctx.teams) this.setTeams(ctx.teams);
-    if (ctx.scoreText !== undefined) this.stadium.setScoreText(ctx.scoreText || null);
-    if (this.mode === "idle" || this.mode === "ended") this.goIdle();
+    if (ctx.scoreText !== undefined) this.setScoreText(ctx.scoreText || null);
+    // During a presentation the context is only stored: its tableau appears when the moment is left.
+    if (!this.pres && (this.mode === "idle" || this.mode === "ended")) this.goIdle();
     this.kick();
+  }
+
+  /**
+   * A context with gaps (e.g. no bowler while the user picks one): merged into the last full context, the rest
+   * filled with placeholders. Never clears the rigs; null keeps the current tableau.
+   */
+  setPartialContext(ctx: Partial<MatchContext> | null) {
+    if (!ctx) { this.kick(); return; }
+    this.setMatchContext(completeContext(ctx, this.ctx, this.teams));
   }
 
   setTeams(t: SceneTeams) {
     this.teams = t;
-    this.assets.setKit("batting", t.batting);
-    this.assets.setKit("bowling", t.bowling);
+    if (!this.pres) {
+      this.assets.setKit("batting", t.batting);
+      this.assets.setKit("bowling", t.bowling);
+    }
     this.kick();
   }
 
-  setScoreText(line: string | null) { this.stadium.setScoreText(line); this.kick(); }
+  setScoreText(line: string | null) {
+    this.scoreLine = line;
+    if (!this.pres?.script.bigScreen) this.stadium.setScoreText(line);
+    this.kick();
+  }
+
+  /** HUD insets (fractions of the canvas height) every camera keeps the action out of. */
+  setSafeArea(a: SafeArea) { this.director.setSafeArea(a); this.kick(); }
+  getSafeArea(): { top: number; bottom: number } { return this.director.getSafeArea(); }
+
+  /**
+   * Match conditions after construction (or when they change): rebuilds the stadium lighting / sky / grade.
+   * One-off cost (~tens of ms) – not for per-frame use.
+   */
+  setConditions(c: Partial<SceneConditions>) {
+    const next: SceneConditions = { ...this.cond, ...c };
+    if (c.night !== undefined && c.timeOfDay === undefined) next.timeOfDay = undefined;
+    if (next.pitch === this.cond.pitch && next.weather === this.cond.weather && next.night === this.cond.night && next.timeOfDay === this.cond.timeOfDay) return;
+    this.cond = next;
+    this.scene.remove(this.stadium.group);
+    this.stadium.dispose();
+    this.stadium = new Stadium(next, this.quality, this.league, this.teams);
+    this.scene.add(this.stadium.group);
+    this.stadium.setScoreText(this.pres?.script.bigScreen ?? this.scoreLine);
+    this.applyAtmosphere();
+    this.applyQuality();
+    this.kick();
+  }
+  getConditions(): SceneConditions { return { ...this.cond }; }
+
+  private applyAtmosphere() {
+    const c = this.cond;
+    const night = c.timeOfDay ? c.timeOfDay === "night" : c.night;
+    const dusk = c.timeOfDay === "dusk";
+    // Atmospheric depth: a light haze on the far stands (night: a dark blue floodlit haze, overcast: grey murk).
+    this.scene.fog = night ? new THREE.Fog("#070b16", 160, 900) : c.weather === "overcast" ? new THREE.Fog("#9aa3ad", 90, 560) : dusk ? new THREE.Fog("#b8806a", 140, 800) : new THREE.Fog("#c4d6ea", 140, 850);
+    this.renderer.toneMappingExposure = night ? 0.95 : c.weather === "overcast" ? 0.92 : 1.0;
+  }
 
   /** Starts a delivery (run-up → release → flight). Resolves on the release frame. */
   playDelivery(delivery: Delivery): Promise<DeliveryTiming> {
     const ctx = this.needCtx();
+    this.leavePresentation();
     this.finishPending();
     this.swingRec = null;
     this.curDelivery = delivery;
@@ -243,6 +320,7 @@ export class CricketScene {
   /** Plays the decided outcome. Continues the delivery in flight when it is the same ball, else plays it in full. */
   resolve(event: BallEvent, opts: ResolveOptions = {}): Promise<void> {
     const ctx = this.needCtx();
+    this.leavePresentation();
     const inFlight = this.mode === "delivery" && this.currentDelivery && sameDelivery(this.currentDelivery, event.delivery);
     const seq: RecordedSequence = { event, context: ctx, swing: inFlight ? this.swingRec : null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket } };
     const t = buildTimeline({ delivery: event.delivery, ctx, event, swing: seq.swing, next: opts.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() });
@@ -256,6 +334,7 @@ export class CricketScene {
   /** AI balls: the full sequence from the run-up. */
   playEventStandalone(event: BallEvent, opts: ResolveOptions = {}): Promise<void> {
     const ctx = this.needCtx();
+    this.leavePresentation();
     this.finishPending();
     this.swingRec = null;
     const seq: RecordedSequence = { event, context: ctx, swing: null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket } };
@@ -299,6 +378,7 @@ export class CricketScene {
   /** Deterministic replay (default: the last sequence at half speed from just before release). */
   replay(seq: RecordedSequence | null = this.seq, opts: ReplayOptions = {}): Promise<void> {
     if (!seq) return Promise.resolve();
+    this.leavePresentation();
     this.finishPending();
     const t = buildTimeline({ delivery: seq.event.delivery, ctx: seq.context, event: seq.event, swing: seq.swing ?? null, next: seq.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() });
     this.replayCam = opts.camera ?? null;
@@ -311,6 +391,7 @@ export class CricketScene {
 
   /** Jump to the end state of the current sequence (any key / tap). */
   skip() {
+    if (this.pres) { if (this.pres.playing) { this.finishPresent(true); this.kick(); } return; }
     const tl = this.tl;
     if (!tl || (this.mode !== "sequence" && this.mode !== "replay")) return;
     // Overlays the skip jumped over are still delivered (the HUD needs the outcome / new batter), flagged
@@ -328,44 +409,128 @@ export class CricketScene {
     this.kick();
   }
 
-  /** Abandons whatever is playing (an unsent delivery, a replay) and returns to the idle tableau. */
+  /** Abandons whatever is playing (an unsent delivery, a replay, a presentation) and returns to the idle tableau. */
   stop() {
-    this.endTrophy();
+    this.leavePresentation();
     this.finishPending();
     this.goIdle();
   }
 
+  /* ================================================================== presentation moments (v2) */
+
   /**
-   * Final: trophy presentation (procedural cup, the winning XI celebrating, confetti, slow orbit).
-   * Replaces the match tableau until endTrophy() / stop(). Reduced motion → static camera and poses.
+   * Final: trophy presentation – stage + backdrop in the team colours, the XI in a semicircle (varied poses,
+   * heights, shirt numbers), the captain lifts the cup, confetti, slow orbit. Holds until endPresentation() /
+   * endTrophy() / stop(). Reduced motion → static camera and poses.
    */
-  presentTrophy(o: { kit: Kit; playerIds: string[] }) {
-    this.endTrophy();
+  presentTrophy(o: TrophyPresentationOptions): Promise<PresentResult> {
+    return this.present(trophyScript(o, this.reducedMotion, this.baseCtx()));
+  }
+
+  /** Leaves the trophy presentation (no-op for other moments – use endPresentation()). */
+  endTrophy() { if (this.pres?.script.kind === "trophy") this.leavePresentation(); }
+
+  /** Pre-match establishing shot (toss / XI / bowler-pick screens): aerial sweep, then a slow orbit. Accepts a partial context. */
+  showPreMatch(o: PreMatchOptions = {}): Promise<PresentResult> {
+    if (o.conditions) this.setConditions(o.conditions);
+    if (o.teams?.batting && o.teams?.bowling && !this.ctx) this.teams = { batting: o.teams.batting, bowling: o.teams.bowling };
+    const ctx = completeContext(o.context, this.ctx, o.teams ?? this.teams);
+    if (!this.ctx || o.context) this.ctx = ctx;
+    return this.present(preMatchScript(ctx, this.reducedMotion, ctx.teams ?? this.teams));
+  }
+
+  /** Toss at the middle: both captains + the match referee, a 3D coin flip that lands on `result`, the winner's gesture. */
+  presentToss(o: TossPresentation): Promise<PresentResult> {
+    return this.present(tossScript(o, this.reducedMotion, this.baseCtx()));
+  }
+
+  /** Fielding side jogs out, umpires walk to their ends, openers walk to the crease; ends in the pre-ball tableau. */
+  presentWalkout(o: WalkoutPresentation): Promise<PresentResult> {
+    const ctx = o.context ?? completeContext(ctxFromTeams(o.battingTeam, o.bowlingTeam), this.ctx, { batting: o.battingTeam.kit, bowling: o.bowlingTeam.kit });
+    if (o.context) this.ctx = o.context;
+    return this.present(walkoutScript(o, this.reducedMotion, ctx));
+  }
+
+  /** Players leave the field, aerial stadium orbit, target / score on the big screen. */
+  presentInningsBreak(o: InningsBreakPresentation): Promise<PresentResult> {
+    const ctx = o.context ?? completeContext(ctxFromTeams(o.battingTeam, o.bowlingTeam), this.ctx, { batting: o.battingTeam.kit, bowling: o.bowlingTeam.kit });
+    return this.present(inningsBreakScript(o, this.reducedMotion, ctx));
+  }
+
+  /** Winning moment of a normal match: winners celebrate, losers slump, crowd erupts, slow crane / orbit. */
+  presentMatchWin(o: MatchWinPresentation): Promise<PresentResult> {
+    const kits = o.battingTeam && o.bowlingTeam ? { batting: o.battingTeam.kit, bowling: o.bowlingTeam.kit } : this.teams;
+    const ctx = o.context ?? completeContext(o.battingTeam && o.bowlingTeam ? ctxFromTeams(o.battingTeam, o.bowlingTeam) : null, this.ctx, kits);
+    return this.present(matchWinScript(o, this.reducedMotion, ctx));
+  }
+
+  /** Leaves any presentation and returns to the normal idle tableau of the current context. */
+  endPresentation() { this.leavePresentation(); }
+
+  /** The running presentation (null = normal match view). */
+  presentation(): { kind: PresentationKind; hudHidden: boolean; playing: boolean } | null {
+    const p = this.pres;
+    return p ? { kind: p.script.kind, hudHidden: p.script.hudHidden, playing: p.playing } : null;
+  }
+  /** HUD hint: true while a presentation that wants the score bug hidden is on. */
+  get hudHidden(): boolean { return !!this.pres?.script.hudHidden; }
+
+  private baseCtx(): MatchContext { return completeContext(null, this.ctx, this.teams); }
+
+  private present(script: PresentScript): Promise<PresentResult> {
+    this.leavePresentation();
     this.finishPending();
-    this.assets.setKit("batting", o.kit);
-    for (const r of this.rigs.values()) { r.root.visible = false; r.blob.visible = false; }
-    this.ball.visible = false; this.ballShadow.visible = false; this.trail.visible = false;
-    this.trophy = new TrophyPresentation(this.assets, this.blobMat, o.kit, o.playerIds, this.quality, this.reducedMotion);
-    this.scene.add(this.trophy.group);
-    this.trophyT = 0;
-    this.tl = null;
-    this.mode = "trophy";
-    this.crowd.level = 1; this.crowd.wave = !this.reducedMotion;
-    this.cb.onCue?.("crowdBig", 1);
+    this.assets.setKit("batting", script.kits.batting);
+    this.assets.setKit("bowling", script.kits.bowling);
+    const p: Presenting = { script, t: 0, playing: true, trophy: null, coin: null, shot: -2 };
+    if (script.trophy) { p.trophy = new TrophyProps(script.trophy, script.kits.batting, this.league.name, this.quality, script.reducedMotion); this.scene.add(p.trophy.group); }
+    if (script.coin) { p.coin = new CoinProp(script.coin); this.scene.add(p.coin.group); }
+    if (script.bigScreen) this.stadium.setScoreText(script.bigScreen);
+    this.pres = p;
+    this.tl = script.timeline; this.tlTime = 0; this.rate = 1; this.mode = "present";
+    this.ptr = { cue: 0, ov: 0, cam: 0, crowd: 0 };
+    this.crowd.wave = false;
+    this.trailN = 0;
+    const promise = this.gate.open(script.kind, script.hudHidden);
+    if (script.duration <= 0) this.finishPresent(false);
+    this.kick();
+    return promise;
+  }
+
+  /** Scripted part done (or skipped): resolve the promise, keep holding the end state. */
+  private finishPresent(skipped: boolean) {
+    const p = this.pres;
+    if (!p || !p.playing) return;
+    p.playing = false;
+    if (skipped && p.t < p.script.duration) {
+      p.t = p.script.duration; this.tlTime = p.t;
+      const tl = p.script.timeline;
+      while (this.ptr.cue < tl.cues.length && tl.cues[this.ptr.cue].t <= p.t) this.ptr.cue++;
+      for (; this.ptr.crowd < tl.crowd.length && tl.crowd[this.ptr.crowd].t <= p.t; this.ptr.crowd++) this.crowd.level = Math.max(this.crowd.level, tl.crowd[this.ptr.crowd].level);
+    }
+    this.gate.finish(skipped);
+  }
+
+  private leavePresentation() {
+    const p = this.pres;
+    if (!p) return;
+    this.pres = null;
+    if (p.trophy) { this.scene.remove(p.trophy.group); p.trophy.dispose(); }
+    if (p.coin) { this.scene.remove(p.coin.group); p.coin.dispose(); }
+    this.assets.setKit("batting", this.teams.batting);
+    this.assets.setKit("bowling", this.teams.bowling);
+    if (p.script.bigScreen) this.stadium.setScoreText(this.scoreLine);
+    this.crowd.wave = false;
+    if (this.mode === "present") {
+      this.mode = "idle"; this.tl = null;
+      if (this.ctx) this.goIdle();
+      else for (const r2 of this.rigs.values()) { r2.root.visible = false; r2.blob.visible = false; }
+    }
+    this.gate.close();
     this.kick();
   }
 
-  endTrophy() {
-    if (!this.trophy) return;
-    this.scene.remove(this.trophy.group);
-    this.trophy.dispose();
-    this.trophy = null;
-    this.assets.setKit("batting", this.teams.batting);
-    if (this.mode === "trophy") { this.mode = "idle"; this.goIdle(); }
-  }
-
-  private trophy: TrophyPresentation | null = null;
-  private trophyT = 0;
+  private gate = new PresentGate((e) => this.cb.onPresentation?.(e));
   private camEye = new THREE.Vector3();
   private camLook = new THREE.Vector3();
 
@@ -381,10 +546,34 @@ export class CricketScene {
   pause() { this.paused = true; }
   resume() { if (!this.paused) return; this.paused = false; this.last = 0; this.kick(); }
   get isPaused() { return this.paused; }
-  /** Is a sequence (or delivery) currently playing? */
-  get busy() { return this.mode === "delivery" || this.mode === "sequence" || this.mode === "replay"; }
+  /** Is a sequence (or delivery, or the scripted part of a presentation) currently playing? */
+  get busy() { return this.mode === "delivery" || this.mode === "sequence" || this.mode === "replay" || !!this.pres?.playing; }
 
-  setQuality(q: SceneQuality) { this.autoQuality = false; this.quality = q; this.applyQuality(); this.resize(); this.kick(); }
+  /** Manual tier (turns auto quality off). */
+  setQuality(q: SceneQuality) {
+    this.autoQuality = false;
+    if (q !== this.quality) { this.quality = q; this.applyQuality(); this.resize(); }
+    this.cb.onQualityChange?.(q, "manual");
+    this.kick();
+  }
+
+  /**
+   * Self-tuning tier: steps down on sustained slow frames and back up on sustained fast ones (cooldowns and an
+   * oscillation guard), within [min, max]. `start` sets the tier to begin from.
+   */
+  setAutoQuality(on: boolean, o: AutoQualityOptions = {}) {
+    this.autoQuality = on;
+    const a = this.auto;
+    a.min = o.min ?? "low"; a.max = o.max ?? "high";
+    if (tierIx(a.min) > tierIx(a.max)) a.max = a.min;
+    a.frames = 0; a.sum = 0; a.cost = 0; a.fast = 0; a.upBlocked = false; a.lastUp = 0; a.lastChange = performance.now();
+    let q = o.start ?? this.quality;
+    if (tierIx(q) < tierIx(a.min)) q = a.min;
+    if (tierIx(q) > tierIx(a.max)) q = a.max;
+    if (q !== this.quality) { this.quality = q; this.applyQuality(); this.resize(); this.cb.onQualityChange?.(q, "auto"); }
+    this.kick();
+  }
+  isAutoQuality(): boolean { return this.autoQuality; }
   getQuality(): SceneQuality { return this.quality; }
   setReducedMotion(on: boolean) { this.reducedMotion = on; this.director.reducedMotion = on; this.kick(); }
 
@@ -408,7 +597,12 @@ export class CricketScene {
     this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
     this.onDone?.(); this.onDone = null;
     this.onRelease = null;
-    if (this.trophy) { this.trophy.dispose(); this.trophy = null; }
+    const p = this.pres;
+    if (p) {
+      this.pres = null;
+      this.gate.close(true);
+      p.trophy?.dispose(); p.coin?.dispose();
+    }
     this.stadium.dispose();
     for (const r of this.rigs.values()) r.dispose();
     this.assets.dispose();
@@ -510,32 +704,62 @@ export class CricketScene {
     this.fpsFrames++;
     if (!this.fpsT0) this.fpsT0 = now;
     if (now - this.fpsT0 >= 1000) { this.fps = (this.fpsFrames * 1000) / (now - this.fpsT0); this.fpsFrames = 0; this.fpsT0 = now; }
-    this.autoTune(dt);
+    this.autoTune(dt, cost);
     // Keep running while anything moves; stop when idle (saves battery).
-    const active = this.mode === "trophy" || this.mode === "delivery" || this.mode === "sequence" || this.mode === "replay" || this.director.settling || (this.mode === "ended" && now - this.endedAt < 1400) || this.crowd.level > 0.2;
+    const active = this.mode === "present" || this.mode === "delivery" || this.mode === "sequence" || this.mode === "replay" || this.director.settling || (this.mode === "ended" && now - this.endedAt < 1400) || this.crowd.level > 0.2;
     if (this.mode === "ended" && now - this.endedAt >= 1200) this.goIdle();
     if (active) this.quietSince = 0; else if (!this.quietSince) this.quietSince = now;
     if (!this.paused && (active || now - this.quietSince < 1500)) this.raf = requestAnimationFrame(this.frame);
     else this.last = 0;
   };
 
-  /** Frame-time probe: steps down (never up) while auto quality is on. */
-  private autoTune(dt: number) {
-    if (!this.autoQuality || !this.busy) return;
-    this.probe.frames++; this.probe.sum += dt;
-    if (this.probe.frames < 90) return;
-    const avg = this.probe.sum / this.probe.frames;
-    this.probe = { frames: 0, sum: 0 };
-    if (this.quality === "high" && avg > 26) { this.quality = "medium"; this.applyQuality(); this.resize(); }
-    else if (this.quality === "medium" && avg > 38) { this.quality = "low"; this.applyQuality(); this.resize(); }
+  /**
+   * Auto quality: sustained slow frames (avg interval > 26 ms over ~1.5 s of animation) step down; sustained fast
+   * ones (≈6 s under budget) step back up. 4 s cooldown after any change; a step down within 20 s of a step up
+   * blocks further step-ups (no oscillation). Only frames that animate something are measured.
+   */
+  private autoTune(dt: number, cost: number) {
+    if (!this.autoQuality || !(this.busy || this.mode === "present")) return;
+    const a = this.auto;
+    a.frames++; a.sum += dt; a.cost += cost;
+    if (a.frames < 90) return;
+    const avg = a.sum / a.frames, c = a.cost / a.frames;
+    a.frames = 0; a.sum = 0; a.cost = 0;
+    const now = performance.now();
+    if (now - a.lastChange < 4000) return;
+    const i = tierIx(this.quality);
+    let next = this.quality;
+    if (avg > 26 && i > tierIx(a.min)) {
+      next = TIERS[i - 1];
+      if (a.lastUp && now - a.lastUp < 20000) a.upBlocked = true;
+      a.fast = 0;
+    } else if (!a.upBlocked && i < tierIx(a.max)) {
+      // Low is capped at 30 fps: judge it on CPU cost; otherwise on the frame interval.
+      const fast = this.quality === "low" ? c < 3 && avg < 40 : avg < 18 && c < 5;
+      a.fast = fast ? a.fast + 1 : 0;
+      if (a.fast >= 4) { next = TIERS[i + 1]; a.lastUp = now; a.fast = 0; }
+    }
+    if (next !== this.quality) {
+      this.quality = next; a.lastChange = now;
+      this.applyQuality(); this.resize();
+      this.cb.onQualityChange?.(next, "auto");
+    }
   }
 
   private advance(dt: number) {
-    if (this.mode === "trophy") {
-      this.trophyT += dt / 1000;
+    if (this.mode === "present" && this.pres && this.tl) {
+      const p = this.pres, tl = this.tl;
+      p.t += dt; this.tlTime = p.t;
       this.clock += dt / 1000;
-      this.crowd.level += (0.6 - this.crowd.level) * Math.min(1, dt / 3500);
+      for (; this.ptr.cue < tl.cues.length && tl.cues[this.ptr.cue].t <= p.t; this.ptr.cue++) { const c = tl.cues[this.ptr.cue]; this.cb.onCue?.(c.cue, c.v); }
+      for (; this.ptr.crowd < tl.crowd.length && tl.crowd[this.ptr.crowd].t <= p.t; this.ptr.crowd++) {
+        const c = tl.crowd[this.ptr.crowd];
+        this.crowd.level = Math.max(this.crowd.level, c.level);
+        this.crowd.wave = c.wave;
+      }
+      this.crowd.level += (0.3 - this.crowd.level) * Math.min(1, dt / 5000);
       this.crowd.waveAngle = (this.crowd.waveAngle + dt * 0.0016) % (Math.PI * 2);
+      if (p.playing && p.t >= p.script.duration) this.finishPresent(false);
       return;
     }
     const tl = this.tl;
@@ -599,59 +823,77 @@ export class CricketScene {
   }
 
   private draw(dt: number) {
-    if (this.trophy && this.mode === "trophy") {
-      this.trophy.update(this.trophyT, dt);
-      this.trophy.cameraAt(this.trophyT, this.camEye, this.camLook);
-      const c = this.director.camera;
-      c.up.set(0, 0, 1);
-      c.position.copy(this.camEye);
-      c.lookAt(this.camLook);
-      const fov = fitFov(30, c.aspect, 60);
-      if (Math.abs(c.fov - fov) > 1e-3) { c.fov = fov; c.updateProjectionMatrix(); }
-      this.stadium.update(this.clock, this.crowd, !this.reducedMotion && this.quality !== "low");
-      this.renderer.render(this.scene, c);
-      return;
-    }
     const tl = this.tl;
     const t = this.tlTime;
-    if (tl) {
-      const seen = new Set<string>();
-      for (const tr of tl.tracks) {
-        const rig = this.rigFor(tr);
-        seen.add(tr.id);
-        evalTrack(tr, t, this.pose, this.root);
-        rig.root.visible = !this.root.hidden && !(tr.id === "incoming" && tl.newBatter !== null && t < tl.newBatter);
-        rig.blob.visible = rig.root.visible;
-        if (!rig.root.visible) continue;
-        rig.setPlayer(tr.player);
-        rig.apply(this.pose, this.root.x, this.root.y, this.root.yaw, tr.mirror);
-        if (tr.id === "striker" || tr.id === "keeper" || tr.id === "bowler") this.ikHints.set(tr.id, this.pose[P.ik]);
-        else if (this.pose[P.ik] > 1.5) this.ikHints.set(tr.id, 2); else this.ikHints.delete(tr.id);
+    if (tl) this.drawTimeline(tl, t, dt);
+    if (this.mode === "present" && this.pres) {
+      const p = this.pres;
+      if (p.trophy) {
+        const cap = this.rigs.get(p.script.trophy!.captain);
+        let hands: THREE.Vector3 | null = null;
+        if (cap && cap.root.visible) { cap.root.updateMatrixWorld(true); hands = cap.handWorld(this.v2, true); }
+        p.trophy.update(p.t, hands);
       }
-      for (const [id, r] of this.rigs) if (!seen.has(id)) { r.root.visible = false; r.blob.visible = false; }
-      this.focus.off = this.ctx ? offSign(this.ctx.handedness) : 1;
-      // Ball.
-      sampleBall(tl.ball, t, this.bp, this.bs);
-      if (this.bs.held) {
-        const rig = this.rigs.get(this.bs.held);
-        if (rig && rig.root.visible) { rig.handWorld(this.v, (this.ikHints.get(this.bs.held) ?? 0) > 1.5); this.bp[0] = this.v.x; this.bp[1] = this.v.y; this.bp[2] = this.v.z; }
-      }
-      this.ball.visible = this.bs.visible;
-      this.ball.position.set(this.bp[0], this.bp[1], this.bp[2]);
-      const flying = this.bs.visible && !this.bs.held && tl.ball[this.bs.seg]?.k === "fly";
-      if (flying) this.ball.rotation.x += dt * 0.04;
-      this.ballShadow.visible = this.bs.visible && !this.bs.held;
-      this.ballShadow.position.set(this.bp[0], this.bp[1], 0.014);
-      const sh = 1 + this.bp[2] * 0.15;
-      this.ballShadow.scale.set(sh, sh, 1);
-      this.updateTrail(flying && this.quality !== "low" && !this.reducedMotion);
-      this.focus.ball.set(this.bp[0], this.bp[1], this.bp[2]);
-      this.focus.ballVisible = this.bs.visible;
-      this.updateStumps(tl, t);
+      p.coin?.update(p.t);
+      // Camera: the script's shots (the live broadcast frame where a shot asks for it), framed for the safe band.
+      const fov = this.director.broadcastFrame(this.focus.off, this.director.safeAspect, 0, this.camEye, this.camLook);
+      const bc = this.bcPose;
+      bc.eye[0] = this.camEye.x; bc.eye[1] = this.camEye.y; bc.eye[2] = this.camEye.z;
+      bc.look[0] = this.camLook.x; bc.look[1] = this.camLook.y; bc.look[2] = this.camLook.z;
+      bc.fov = fov;
+      p.shot = sampleCam(p.script, p.t, bc, this.camPose);
+      const cp = this.camPose;
+      this.director.placeDirect(this.camEye.set(cp.eye[0], cp.eye[1], cp.eye[2]), this.camLook.set(cp.look[0], cp.look[1], cp.look[2]), cp.fov, 1);
+    } else {
+      // Broadcast lens push-in on the striker from just before release (live, replays); none with reduced motion.
+      const live = tl && (this.mode === "delivery" || this.mode === "sequence" || this.mode === "replay");
+      this.director.push = live && !this.reducedMotion ? smooth((t - (tl.release - 250)) / 800) : 0;
+      this.director.update(dt, this.focus);
     }
-    this.director.update(dt, this.focus);
     this.stadium.update(this.clock, this.crowd, this.quality !== "low" && !this.reducedMotion);
     this.renderer.render(this.scene, this.director.camera);
+  }
+
+  /** Rigs, ball, trail and stumps of a timeline at time t. */
+  private drawTimeline(tl: Timeline, t: number, dt: number) {
+    const seen = new Set<string>();
+    for (const tr of tl.tracks) {
+      const rig = this.rigFor(tr);
+      seen.add(tr.id);
+      evalTrack(tr, t, this.pose, this.root);
+      rig.root.visible = !this.root.hidden && !(tr.id === "incoming" && tl.newBatter !== null && t < tl.newBatter);
+      rig.blob.visible = rig.root.visible;
+      if (!rig.root.visible) continue;
+      rig.setPlayer(tr.player);
+      rig.apply(this.pose, this.root.x, this.root.y, this.root.yaw, tr.mirror);
+      // Presentation extras: height variety, standing on the stage, shirt numbers.
+      if (tr.scale && tr.scale !== 1) rig.root.scale.multiplyScalar(tr.scale);
+      if (tr.z) { rig.root.position.z += tr.z; rig.blob.position.z += tr.z; }
+      const num = tr.number ?? null;
+      if ((this.rigNumbers.get(tr.id) ?? null) !== num) { rig.setNumber(num, this.numberMat); this.rigNumbers.set(tr.id, num); }
+      if (tr.id === "striker" || tr.id === "keeper" || tr.id === "bowler") this.ikHints.set(tr.id, this.pose[P.ik]);
+      else if (this.pose[P.ik] > 1.5) this.ikHints.set(tr.id, 2); else this.ikHints.delete(tr.id);
+    }
+    for (const [id, r] of this.rigs) if (!seen.has(id)) { r.root.visible = false; r.blob.visible = false; }
+    this.focus.off = this.ctx ? offSign(this.ctx.handedness) : 1;
+    // Ball.
+    sampleBall(tl.ball, t, this.bp, this.bs);
+    if (this.bs.held) {
+      const rig = this.rigs.get(this.bs.held);
+      if (rig && rig.root.visible) { rig.handWorld(this.v, (this.ikHints.get(this.bs.held) ?? 0) > 1.5); this.bp[0] = this.v.x; this.bp[1] = this.v.y; this.bp[2] = this.v.z; }
+    }
+    this.ball.visible = this.bs.visible;
+    this.ball.position.set(this.bp[0], this.bp[1], this.bp[2]);
+    const flying = this.bs.visible && !this.bs.held && tl.ball[this.bs.seg]?.k === "fly";
+    if (flying) this.ball.rotation.x += dt * 0.04;
+    this.ballShadow.visible = this.bs.visible && !this.bs.held;
+    this.ballShadow.position.set(this.bp[0], this.bp[1], 0.014);
+    const sh = 1 + this.bp[2] * 0.15;
+    this.ballShadow.scale.set(sh, sh, 1);
+    this.updateTrail(flying && this.quality !== "low" && !this.reducedMotion);
+    this.focus.ball.set(this.bp[0], this.bp[1], this.bp[2]);
+    this.focus.ballVisible = this.bs.visible;
+    this.updateStumps(tl, t);
   }
 
   private ikHints = new Map<string, number>();

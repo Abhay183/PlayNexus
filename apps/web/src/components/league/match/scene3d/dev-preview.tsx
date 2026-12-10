@@ -6,16 +6,28 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_LEAGUE } from "@/league/engine";
-import type { CameraChoice, CricketScene, OverlayKind, OverlayPayload, SceneQuality, SceneStats, TimeOfDay } from "./index";
+import type { Weather } from "../../../../league/engine/types";
+import type { CameraChoice, CricketScene, MatchContext, OverlayKind, OverlayPayload, PresentResult, PresentTeam, SceneQuality, SceneStats, TimeOfDay } from "./index";
 import { isWebGLAvailable, loadCricketScene } from "./index";
 import type { SampleBall } from "./samples";
 
 const CAMS: CameraChoice[] = ["auto", "broadcast", "bowler", "batter", "ball", "boundary", "wicket", "celebration", "pavilion", "overview", "side", "spider"];
 
 /** Canvas aspect presets for checking the camera framing (auto = the responsive default). */
+/** HUD mock heights (fraction of the stage) per layout – what the match UI passes to setSafeArea. */
+const HUDS = { none: { top: 0, bottom: 0 }, desktop: { top: 0.08, bottom: 0.14 }, phone: { top: 0.08, bottom: 0.25 }, landscape: { top: 0.1, bottom: 0.28 } } as const;
+
 const ASPECTS = { auto: null, "16:9": "16 / 9", "16:10": "16 / 10", "4:3": "4 / 3", "phone 390×844": "390 / 844", "phone 844×390": "844 / 390" } as const;
 
-declare global { interface Window { __pnScene?: CricketScene; __pnSamples?: SampleBall[]; __pnOverlays?: string[] } }
+declare global { interface Window { __pnScene?: CricketScene; __pnSamples?: SampleBall[]; __pnOverlays?: string[]; __pnPresent?: (kind: string) => Promise<PresentResult | null>; __pnEvents?: string[] } }
+
+/** Both sides of a sample context as PresentTeams (real dataset names / kits). */
+function sidesOf(ctx: MatchContext): { bat: PresentTeam; bowl: PresentTeam } {
+  return {
+    bat: { kit: ctx.teams!.batting, players: [ctx.striker, ctx.nonStriker] },
+    bowl: { kit: ctx.teams!.bowling, players: [ctx.bowler, ...ctx.fielders, ctx.keeper], keeperId: ctx.keeper.id, captainId: ctx.bowler.id },
+  };
+}
 
 export function DevScenePreview() {
   const wrap = useRef<HTMLDivElement>(null);
@@ -24,6 +36,10 @@ export function DevScenePreview() {
   const [samples, setSamples] = useState<SampleBall[] | null>(null);
   const [quality, setQuality] = useState<SceneQuality>("high");
   const [tod, setTod] = useState<TimeOfDay>("night");
+  const [weather, setWeather] = useState<Weather>("clear");
+  const [hud, setHud] = useState<keyof typeof HUDS>("desktop");
+  const [autoQ, setAutoQ] = useState(false);
+  const [presenting, setPresenting] = useState<string | null>(null);
   const [cam, setCam] = useState<CameraChoice>("auto");
   const [reduced, setReduced] = useState(false);
   const [aspect, setAspect] = useState<keyof typeof ASPECTS>("auto");
@@ -60,6 +76,9 @@ export function DevScenePreview() {
       const s = new Scene(c, {
         quality, reducedMotion: reduced, teams: first.ctx.teams!, leagueName: DEFAULT_LEAGUE.name, leagueShort: DEFAULT_LEAGUE.shortName,
         conditions: { pitch: "dry", weather: tod === "day" ? "clear" : "clear", night: tod === "night", timeOfDay: tod },
+        safeArea: HUDS.desktop,
+        onPresentation: (e) => { (window.__pnEvents ??= []).push(`${e.kind}:${e.phase}`); setPresenting(e.phase === "exit" ? null : `${e.kind} (${e.phase}${e.hudHidden ? ", HUD hidden" : ""})`); },
+        onQualityChange: (q, why) => { (window.__pnEvents ??= []).push(`quality:${q}:${why}`); if (why === "auto") setQuality(q); },
         onOverlay: (k: OverlayKind, p: OverlayPayload) => {
           const txt = k === "NEW_BATTER" ? `NEW BATTER · ${p.player?.name ?? ""}` : k === "WICKET" ? `WICKET · ${p.dismissal?.replace("_", " ")} · ${p.batter?.name ?? ""}` : k === "RUNS" ? `${p.runs} RUN${p.runs === 1 ? "" : "S"}` : k === "REPLAY" ? (p.on ? "REPLAY" : "") : k.replace("_", " ");
           (window.__pnOverlays ??= []).push(k);
@@ -79,7 +98,10 @@ export function DevScenePreview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- quality / reduced motion are applied live below
   }, [samples, tod]);
 
-  useEffect(() => { sceneRef.current?.setQuality(quality); }, [quality]);
+  useEffect(() => { const sc = sceneRef.current; if (sc && !sc.isAutoQuality()) sc.setQuality(quality); }, [quality]);
+  useEffect(() => { sceneRef.current?.setAutoQuality(autoQ); }, [autoQ]);
+  useEffect(() => { sceneRef.current?.setSafeArea(HUDS[hud]); }, [hud, samples, tod]);
+  useEffect(() => { sceneRef.current?.setConditions({ weather }); }, [weather, samples, tod]);
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
   useEffect(() => { sceneRef.current?.setCamera(cam); }, [cam]);
   useEffect(() => {
@@ -110,6 +132,26 @@ export function DevScenePreview() {
     setBusy(false);
   }, []);
 
+  /** Plays one presentation moment with real sample players (dev only). */
+  const present = useCallback(async (kind: string): Promise<PresentResult | null> => {
+    const sc = sceneRef.current; const S = samples; if (!sc || !S) return null;
+    const ctx = S[0].ctx, { bat, bowl } = sidesOf(ctx);
+    setLast(kind);
+    switch (kind) {
+      case "prematch": return sc.showPreMatch({ context: { teams: ctx.teams, striker: ctx.striker, nonStriker: ctx.nonStriker, keeper: ctx.keeper, fielders: ctx.fielders } });
+      case "toss": return sc.presentToss({ callerTeam: { ...bat, captainId: ctx.striker.id }, otherTeam: bowl, call: "heads", result: "tails", winnerChoice: "bowl" });
+      case "toss-bat": return sc.presentToss({ callerTeam: { ...bat, captainId: ctx.striker.id }, otherTeam: bowl, call: "tails", result: "tails", winnerChoice: "bat" });
+      case "walkout": return sc.presentWalkout({ battingTeam: bat, bowlingTeam: bowl, context: ctx });
+      case "innings": return sc.presentInningsBreak({ battingTeam: bat, bowlingTeam: bowl, context: ctx, scoreText: `${ctx.teams?.batting.short ?? "BAT"} 168/6 (20)`, targetText: "TARGET 169" });
+      case "win-bat": return sc.presentMatchWin({ winner: "batting", context: ctx, resultText: `${ctx.teams?.batting.short ?? "BAT"} WON BY 4 WICKETS` });
+      case "win-bowl": return sc.presentMatchWin({ winner: "bowling", context: ctx, resultText: `${ctx.teams?.bowling.short ?? "BOWL"} WON BY 12 RUNS` });
+      case "trophy": return sc.presentTrophy({ kit: ctx.teams!.bowling, playerIds: [ctx.bowler.id, ...ctx.fielders.map((f) => f.id), ctx.keeper.id], captainId: ctx.bowler.id, teamName: ctx.teams?.bowling.name });
+      case "bowler-pick": sc.setPartialContext({ bowler: undefined, striker: ctx.striker }); return null;
+      default: return null;
+    }
+  }, [samples]);
+  useEffect(() => { window.__pnPresent = present; }, [present]);
+
   const replay = useCallback(async (speed: number) => {
     const sc = sceneRef.current; if (!sc) return;
     setBusy(true);
@@ -125,6 +167,11 @@ export function DevScenePreview() {
       </div>
       <div className="relative overflow-hidden rounded-2xl border border-line bg-black">
         <div ref={wrap} data-testid="scene-wrap" className={ASPECTS[aspect] ? "mx-auto max-h-[78vh] max-w-full" : "aspect-video w-full max-h-[78vh] [@media(orientation:portrait)]:aspect-[9/14]"} style={ASPECTS[aspect] ? { aspectRatio: ASPECTS[aspect], height: "min(78vh, 900px)" } : undefined} onPointerDown={() => sceneRef.current?.skip()} />
+        {HUDS[hud].bottom > 0 && (
+          <div data-testid="hud-mock" className="pointer-events-none absolute inset-x-2 bottom-2 rounded-lg border border-white/20 bg-black/55 px-3 text-[11px] text-white/70" style={{ height: `calc(${HUDS[hud].bottom * 100}% - 8px)` }}>
+            HUD mock ({hud}) – bottom {Math.round(HUDS[hud].bottom * 100)}%{presenting ? ` · ${presenting}` : ""}
+          </div>
+        )}
         {banner && <div data-testid="overlay-banner" className="pointer-events-none absolute left-1/2 top-6 -translate-x-1/2 rounded-xl bg-black/70 px-5 py-2 font-display text-xl font-bold tracking-wide text-white">{banner}</div>}
         {!samples && !error && <div className="absolute inset-0 grid place-items-center text-sm text-muted">Simulating sample matches…</div>}
         {error && <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-danger">{error}</div>}
@@ -147,13 +194,25 @@ export function DevScenePreview() {
         <label className="flex items-center gap-1">Aspect
           <select value={aspect} onChange={(e) => setAspect(e.target.value as keyof typeof ASPECTS)} className="rounded-lg border border-line bg-card px-2 py-1">{Object.keys(ASPECTS).map((c) => <option key={c}>{c}</option>)}</select>
         </label>
+        <label className="flex items-center gap-1">Weather
+          <select value={weather} onChange={(e) => setWeather(e.target.value as Weather)} className="rounded-lg border border-line bg-card px-2 py-1">{(["clear", "overcast", "humid"] as const).map((c) => <option key={c}>{c}</option>)}</select>
+        </label>
+        <label className="flex items-center gap-1">HUD
+          <select value={hud} onChange={(e) => setHud(e.target.value as keyof typeof HUDS)} className="rounded-lg border border-line bg-card px-2 py-1">{Object.keys(HUDS).map((c) => <option key={c}>{c}</option>)}</select>
+        </label>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={autoQ} onChange={(e) => setAutoQ(e.target.checked)} /> Auto quality</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={reduced} onChange={(e) => setReduced(e.target.checked)} /> Reduced motion</label>
         <button type="button" onClick={() => void replay(0.5)} className="rounded-lg border border-line bg-card px-3 py-1">Replay ½×</button>
         <button type="button" onClick={() => void replay(0.25)} className="rounded-lg border border-line bg-card px-3 py-1">Replay ¼×</button>
         <button type="button" onClick={() => sceneRef.current?.skip()} className="rounded-lg border border-line bg-card px-3 py-1">Skip</button>
-        <button type="button" data-testid="trophy" onClick={() => { const sc = sceneRef.current; const k = samples?.[0]?.ctx.teams?.batting; if (sc && k) sc.presentTrophy({ kit: k, playerIds: samples![0].ctx.fielders.map((f) => f.id) }); }} className="rounded-lg border border-line bg-card px-3 py-1">Trophy</button>
-        <button type="button" onClick={() => sceneRef.current?.endTrophy()} className="rounded-lg border border-line bg-card px-3 py-1">End trophy</button>
         <span className="text-muted">{busy ? `Playing: ${last}` : last ? `Last: ${last}` : ""}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold">Moments</span>
+        {([["prematch", "Pre-match"], ["toss", "Toss (bowl)"], ["toss-bat", "Toss (bat)"], ["walkout", "Walk-out"], ["innings", "Innings break"], ["win-bat", "Win (chase)"], ["win-bowl", "Win (defend)"], ["trophy", "Trophy"], ["bowler-pick", "Bowler pick (partial ctx)"]] as const).map(([k, l]) => (
+          <button key={k} type="button" data-testid={`moment-${k}`} onClick={() => void present(k)} className="rounded-lg border border-line bg-card px-3 py-1">{l}</button>
+        ))}
+        <button type="button" data-testid="moment-end" onClick={() => sceneRef.current?.endPresentation()} className="rounded-lg border border-line bg-card px-3 py-1">End moment</button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {(samples ?? []).map((s) => (

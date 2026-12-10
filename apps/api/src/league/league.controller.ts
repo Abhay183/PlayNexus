@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, UseFilters } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Query, UseFilters } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { CurrentUser, RequireAuth } from "../common/decorators";
 import { parseId } from "../common/ids";
@@ -97,9 +97,12 @@ export class LeagueController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   tournamentDelete(@CurrentUser() u: AuthUser, @Param("id") id: string) { return this.tournaments.remove(u.id, parseId(id)); }
 
+  /** `?include=dataset` also returns the season's (immutable) dataset version, so the match page needs one request. */
   @Get("matches/:id")
   @RequireAuth()
-  match(@CurrentUser() u: AuthUser, @Param("id") id: string) { return this.league.getMatch(u.id, parseId(id)); }
+  match(@CurrentUser() u: AuthUser, @Param("id") id: string, @Query("include") include?: string) {
+    return this.league.getMatch(u.id, parseId(id), include === "dataset");
+  }
 
   @Post("matches/:id/toss")
   @RequireAuth()

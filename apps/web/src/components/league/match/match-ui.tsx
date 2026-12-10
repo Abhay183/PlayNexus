@@ -28,16 +28,66 @@ export function BroadcastKeyframes() {
   );
 }
 
+/**
+ * Match layout modes (data attributes on the match-centre root). Plain CSS so it wins over the utility classes:
+ *   data-imm="1"     immersive full screen (Fullscreen API or a fixed full-viewport layer on iOS): the stage fills the
+ *                    screen; the side panel is a translucent drawer (landscape / desktop) or a compact bottom dock
+ *                    (phone portrait); header, summary and tabs are hidden (tabs via the "Match details" sheet).
+ *   data-theatre="1" desktop theatre: the match breaks out of the page container, the stage is as tall as the
+ *                    viewport allows and the side panel floats over the stage's right edge.
+ *   data-drawer      "open" / "closed" side panel in both modes.
+ * From 1600px the match uses a wider container so the stage isn't capped at ~1000px.
+ */
+export function MatchLayoutStyles() {
+  return (
+    <style>{`
+@media (min-width:1600px){.mc-root:not([data-imm]){margin-inline:calc(50% - min(50vw - 1.5rem, 920px))}}
+.mc-root[data-imm="1"]{position:fixed;inset:0;z-index:80;margin:0!important;background:#000;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);height:100dvh}
+.mc-root[data-imm="1"]>*{margin-block:0!important}
+.mc-root[data-imm="1"] .mc-hide-imm{display:none!important}
+.mc-root[data-imm="1"] .mc-grid{position:relative;flex:1 1 auto;min-height:0;display:block}
+.mc-root[data-imm="1"] .mc-stagebox{position:absolute;inset:0}
+.mc-root[data-imm="1"] .mc-stage{position:absolute!important;inset:0!important;height:100%!important;max-height:none!important;min-height:0!important;aspect-ratio:auto!important;border-radius:0!important;border:0!important;box-shadow:none!important}
+.mc-root[data-imm="1"] .mc-aside{position:absolute!important;top:0!important;right:0;bottom:0;width:min(42vw,340px);margin:0;overflow-y:auto;overscroll-behavior:contain;z-index:62;
+  background:rgb(7 10 20/.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-left:1px solid rgb(255 255 255/.1);padding:.5rem;transition:transform .25s ease}
+.mc-root[data-imm="1"] .mc-aside>*+*{margin-top:.375rem}
+.mc-root[data-imm="1"] .mc-dockaction{--tw-ring-color:#070a14}
+.mc-root[data-imm="1"] .mc-dock{background:transparent;border-color:rgb(255 255 255/.08);box-shadow:none;padding:.5rem}
+.mc-root[data-imm="1"][data-drawer="closed"] .mc-aside{transform:translateX(100%);visibility:hidden}
+.mc-root[data-imm="1"][data-drawer="open"] .mc-shift{right:calc(min(42vw,340px) + .5rem)!important}
+.mc-root[data-imm="1"][data-drawer="closed"] .mc-shift{right:.5rem!important}
+@media (orientation:portrait) and (max-width:767px){
+  .mc-root[data-imm="1"] .mc-grid{display:flex;flex-direction:column}
+  .mc-root[data-imm="1"] .mc-stagebox{position:relative;flex:1 1 auto;min-height:52%}
+  .mc-root[data-imm="1"] .mc-aside{position:relative!important;width:auto;max-height:48%;flex:0 1 auto;border-left:0;border-top:1px solid rgb(255 255 255/.1);transform:none!important;visibility:visible!important;background:#070a14}
+  .mc-root[data-imm="1"][data-drawer] .mc-shift{right:.5rem!important}
+  .mc-root[data-imm="1"] .mc-drawer-btn{display:none}
+}
+@media (min-width:1024px){
+  .mc-root[data-theatre="1"]{margin-inline:calc(50% - 50vw + 1.5rem)}
+  .mc-root[data-theatre="1"] .mc-grid{grid-template-columns:minmax(0,1fr)!important;position:relative}
+  .mc-root[data-theatre="1"] .mc-stage{aspect-ratio:auto!important;height:calc(100dvh - 6rem)!important;max-height:none!important}
+  .mc-root[data-theatre="1"] .mc-aside{position:absolute!important;top:.75rem!important;right:.75rem;width:360px;max-height:calc(100% - 1.5rem);overflow-y:auto;overscroll-behavior:contain;z-index:35;
+    background:rgb(7 10 20/.78);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgb(255 255 255/.1);border-radius:1rem;padding:.5rem}
+  .mc-root[data-theatre="1"] .mc-dock{background:transparent;border-color:rgb(255 255 255/.08);box-shadow:none}
+  .mc-root[data-theatre="1"][data-drawer="closed"] .mc-aside{display:none}
+  .mc-root[data-theatre="1"][data-drawer="open"] .mc-shift{right:calc(360px + 1.5rem)!important}
+}
+`}</style>
+  );
+}
+
 /* ------------------------------------------------------------------ segmented control */
 
 export interface SegOption<T extends string> { id: T; label: string; kbd?: string; disabled?: boolean; title?: string }
 
 /**
- * One segmented group: equal-width cells with a fixed height, single-line labels (never wrap) and the key hint
- * pinned to the top-right corner of each cell (hidden on touch-first layouts).
+ * One segmented group: equal-width cells with a fixed height and single-line labels (never wrap). Key hints live in
+ * one consistent spot – the group label's right side (GroupLabel `keys`) – never inside the cells.
  */
-export function Segmented<T extends string>({ label, options, value, onChange, disabled, cols, className, size = "md", hideKbd }: {
-  label: string; options: SegOption<T>[]; value: T; onChange: (v: T) => void; disabled?: boolean; cols?: string; className?: string; size?: "sm" | "md"; hideKbd?: boolean;
+export function Segmented<T extends string>({ label, options, value, onChange, disabled, cols, className, size = "md" }: {
+  label: string; options: SegOption<T>[]; value: T; onChange: (v: T) => void; disabled?: boolean; cols?: string; className?: string; size?: "sm" | "md";
 }) {
   return (
     <div role="radiogroup" aria-label={label} className={cn("grid gap-1 rounded-xl border border-line bg-bg/60 p-1", cols ?? "grid-flow-col auto-cols-fr", className)}>
@@ -50,7 +100,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
             role="radio"
             aria-checked={on}
             disabled={disabled || o.disabled}
-            title={o.title}
+            title={o.title ?? (o.kbd ? `${o.label} (${o.kbd})` : undefined)}
             onClick={() => onChange(o.id)}
             className={cn(
               "relative flex min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-1.5 font-semibold transition-colors touch-manipulation disabled:cursor-not-allowed disabled:opacity-35",
@@ -59,9 +109,6 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
             )}
           >
             {o.label}
-            {o.kbd && !hideKbd && (
-              <span aria-hidden className={cn("pointer-events-none absolute right-1 top-1 hidden h-3.5 min-w-3.5 place-items-center rounded-[4px] border px-0.5 font-sans text-[9px] font-bold leading-none lg:grid", on ? "border-white/30 text-white/80" : "border-white/10 text-muted/80")}>{o.kbd}</span>
-            )}
           </button>
         );
       })}
@@ -81,6 +128,17 @@ export function PickSummary({ show, children }: { show: boolean; children: React
   return <p className="hidden truncate rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-center text-[13px] font-semibold text-fg max-sm:block [@media(orientation:landscape)_and_(max-height:520px)]:block">{children}</p>;
 }
 
+/** Phones (portrait and landscape): the collapsed bowling plan with an "Edit plan" toggle; hidden on larger screens. */
+export function PlanSummary({ show, open, onToggle, children }: { show: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  if (!show) return null;
+  return (
+    <div className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-1 pl-3 max-sm:flex [@media(orientation:landscape)_and_(max-height:520px)]:flex" data-testid="plan-summary">
+      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg">{children}</span>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="h-11 shrink-0 whitespace-nowrap rounded-lg border border-line bg-bg/60 px-3 text-xs font-bold text-fg hover:bg-white/5">{open ? "Done" : "Edit plan"}</button>
+    </div>
+  );
+}
+
 export function GroupLabel({ children, keys, id, phoneHidden }: { children: ReactNode; keys?: string; id?: string; phoneHidden?: boolean }) {
   return (
     <div className={cn("mb-1 flex items-center justify-between gap-2 px-0.5", phoneHidden && "max-sm:sr-only")}>
@@ -97,7 +155,8 @@ export function DockAction({ tone = "primary", children, kbd, className, ...p }:
       type="button"
       {...p}
       className={cn(
-        "flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10",
+        // Phones: sticky above the bottom nav; a 10px ring in the dock colour masks the controls scrolling underneath.
+        "mc-dockaction flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:ring-[10px] max-sm:ring-[rgb(19_24_38)] justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10",
         tone === "primary" && "bg-gradient-to-r from-violet to-[#4f7dff] text-white shadow-[0_12px_30px_-12px_rgb(128_92_255/0.9)] hover:brightness-110 active:scale-[0.99] disabled:opacity-50",
         tone === "swing" && "bg-warning font-extrabold uppercase tracking-wide text-[#2A1A00] shadow-[0_12px_30px_-12px_rgb(255_181_71/0.95)] active:scale-[0.98]",
         tone === "idle" && "border border-line bg-[#1a2033] text-muted",
@@ -116,9 +175,15 @@ const overlayBase = "grid h-10 w-10 place-items-center rounded-xl border text-wh
 /** Floating stage button (all the same size); `on` = pressed / open. */
 export const overlayBtn = (on = false) => cn(overlayBase, on ? "border-violet/60 bg-violet/40" : "border-white/10 bg-[#070a14]/70 hover:bg-[#070a14]/90");
 
-export function IconButton({ label, tip, align, active, className, children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tip?: string; align?: "start" | "end"; active?: boolean }) {
+export function IconButton({ label, tip, align, active, className, children, onClick, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tip?: string; align?: "start" | "end"; active?: boolean }) {
+  const open = p["aria-expanded"] === true || p["aria-expanded"] === "true";
   return (
-    <button type="button" aria-label={label} data-tip={tip ?? label} data-tip-align={align} {...p} className={cn(overlayBtn(!!active), className)}>
+    <button
+      type="button" aria-label={label} data-tip={open ? undefined : tip ?? label} data-tip-align={align} {...p}
+      // A pointer click must not leave a focus ring + tooltip stuck over the stage (keyboard focus keeps them).
+      onClick={(e) => { onClick?.(e); if (e.detail > 0) e.currentTarget.blur(); }}
+      className={cn(overlayBtn(!!active), className)}
+    >
       {children}
     </button>
   );
@@ -147,14 +212,14 @@ export function ChoiceMenu<T extends string>({ label, tip, icon, items, value, o
   }, [open]);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} data-tip={open || up ? undefined : tip ?? label} data-tip-align={align} onClick={() => setOpen((o) => !o)}
+      <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} data-tip={open || up ? undefined : tip ?? label} data-tip-align={align} onClick={(e) => { setOpen((o) => !o); if (e.detail > 0) e.currentTarget.blur(); }}
         className={variant === "overlay" ? overlayBtn(open) : cn("grid h-9 w-9 place-items-center rounded-lg text-white/80 max-sm:h-11 max-sm:w-11", open ? "bg-white/15" : "hover:bg-white/10")}>
         {icon}
       </button>
       {open && (
-        <div id={id} role="menu" aria-label={label} className={cn("absolute z-50 min-w-[13rem] max-h-[min(60vh,320px)] overflow-y-auto", up ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]", "rounded-xl border border-line bg-bg-2/95 p-1 text-sm shadow-2xl backdrop-blur-md pn-rise", align === "end" ? "right-0" : "left-0")}>
+        <div id={id} role="menu" aria-label={label} className={cn("absolute z-50 min-w-[13rem] max-h-[min(calc(100dvh-5rem),420px)] overflow-y-auto overscroll-contain scrollbar-thin", up ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]", "rounded-xl border border-line bg-bg-2/95 p-1 text-sm shadow-2xl backdrop-blur-md pn-rise", align === "end" ? "right-0" : "left-0")}>
           {items.map((it) => (
-            <button key={it.id} type="button" role="menuitemradio" aria-checked={value === it.id} onClick={() => { onChange(it.id); setOpen(false); }} className={cn("flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left hover:bg-white/[0.06]", value === it.id ? "text-fg" : "text-muted")}>
+            <button key={it.id} type="button" role="menuitemradio" aria-checked={value === it.id} onClick={() => { onChange(it.id); setOpen(false); }} className={cn("flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left hover:bg-white/[0.06] [@media(max-height:520px)]:py-1.5", value === it.id ? "text-fg" : "text-muted")}>
               <Check className={cn("h-4 w-4 shrink-0 text-violet-soft", value !== it.id && "invisible")} aria-hidden />
               <span className="flex-1 font-medium">{it.label}</span>
               {it.hint && <span className="text-[11px] text-muted">{it.hint}</span>}

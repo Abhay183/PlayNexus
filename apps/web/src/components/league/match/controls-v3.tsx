@@ -13,7 +13,7 @@ import {
 } from "@/league/engine";
 import { cn } from "@/lib/format";
 import { BatDock, lineOrder, SkillMeter, type BatPhase } from "./controls";
-import { collapseOnPhone, DockAction, GroupLabel, Segmented } from "./match-ui";
+import { collapseOnPhone, DockAction, GroupLabel, PickSummary, PlanSummary, Segmented } from "./match-ui";
 
 const seg = (on: boolean) => cn("rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors touch-manipulation disabled:opacity-40", on ? "bg-violet text-white" : "bg-bg-2 text-muted hover:text-fg");
 
@@ -73,6 +73,9 @@ export function BowlControlsV3({ spin, lengths, paces, variations, pick, hand, b
   field?: { preset: FieldPreset; onSet: (p: FieldPreset) => void; disabled: boolean };
 }) {
   const off = metering || sent;
+  // Phones: the plan collapses to a one-line summary (the stage stays on screen); "Edit plan" opens the groups.
+  const [edit, setEdit] = useState(false);
+  const groups = collapseOnPhone(off || !edit);
   const paceLabels = spin ? PACE_SHORT.spin : PACE_SHORT.pace;
   const longPace = spin ? PACE_BAND_LABELS.spin : PACE_BAND_LABELS.pace;
   // One helper line, most important note first.
@@ -82,12 +85,16 @@ export function BowlControlsV3({ spin, lengths, paces, variations, pick, hand, b
     : { warn: false, text: `${BOWL_LENGTH_LABELS[pick.length]} · ${longPace[pick.pace]}${spin && pick.variation !== "none" ? ` · ${VARIATION_LABELS[pick.variation]}` : ""} · ${LINE_SHORT[pick.line].toLowerCase()} line` };
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5">
-      <div className={collapseOnPhone(off)}>
+      <PlanSummary show={!off} open={edit} onToggle={() => setEdit((e) => !e)}>
+        {LEN_SHORT[pick.length]} · {paceLabels[pick.pace]}{spin && pick.variation !== "none" ? ` · ${VAR_SHORT[pick.variation]}` : ""} · {LINE_SHORT[pick.line]}{field ? ` · ${FIELD_SHORT[field.preset]}` : ""}
+      </PlanSummary>
+      <PickSummary show={off}>{LEN_SHORT[pick.length]} · {paceLabels[pick.pace]} · {LINE_SHORT[pick.line]}</PickSummary>
+      <div className={groups}>
         <GroupLabel keys={`1–${lengths.length}`}>Length</GroupLabel>
         <Segmented label="Length" value={pick.length} onChange={(l) => onPick({ length: l })} disabled={off}
           options={lengths.map((l, i) => ({ id: l, label: LEN_SHORT[l], kbd: String(i + 1), title: BOWL_LENGTH_LABELS[l] }))} />
       </div>
-      <div className={cn("grid gap-2", spin && variations.length > 1 ? "grid-cols-2" : "grid-cols-1", collapseOnPhone(off))}>
+      <div className={cn("grid gap-2", spin && variations.length > 1 ? "grid-cols-2" : "grid-cols-1", groups)}>
         <div className="min-w-0">
           <GroupLabel keys="Q W E">{spin ? "Flight" : "Pace"}</GroupLabel>
           <Segmented label={spin ? "Flight" : "Pace"} value={pick.pace} onChange={(p) => onPick({ pace: p })} disabled={off} size={spin && variations.length > 1 ? "sm" : "md"}
@@ -101,14 +108,14 @@ export function BowlControlsV3({ spin, lengths, paces, variations, pick, hand, b
           </div>
         )}
       </div>
-      <div className={collapseOnPhone(off)}>
+      <div className={groups}>
         <GroupLabel keys="← →">Line</GroupLabel>
         <Segmented label="Line" value={pick.line} onChange={(l) => onPick({ line: l })} disabled={off}
           options={lineOrder(hand).map((l) => ({ id: l, label: LINE_SHORT[l] }))} />
       </div>
       {field && (
-        <div className={collapseOnPhone(off)}>
-          <GroupLabel keys="F">Field</GroupLabel>
+        <div className={groups}>
+          <GroupLabel keys="G">Field</GroupLabel>
           <Segmented label="Field setting" value={field.preset} onChange={field.onSet} disabled={field.disabled || off} size="sm" cols="grid-cols-5"
             options={FIELD_PRESETS.map((p) => ({ id: p, label: FIELD_SHORT[p], title: `${FIELD_LABELS[p]} – ${FIELD_NOTES[p]}` }))} />
         </div>
@@ -162,7 +169,7 @@ export function FieldPanel({ inn, overs, editable, busy, leftHanded, onSet }: {
     <div className="rounded-xl border border-line bg-bg-2/60 p-2">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 text-left text-sm">
         <span><span className="text-muted">{editable ? "Your field" : "Their field"}:</span> <b>{FIELD_LABELS[f.preset]}</b> <span className="text-xs text-muted">· {f.out} out{f.clamped ? ` (restricted to ${f.maxOut})` : ""}</span></span>
-        <span className="text-[11px] text-muted">{open ? "Hide" : "Show"}{editable && <span className="hidden lg:inline"> · F cycles</span>}</span>
+        <span className="text-[11px] text-muted">{open ? "Hide" : "Show"}{editable && <span className="hidden lg:inline"> · G cycles</span>}</span>
       </button>
       {open && (
         <div className="mt-2 flex flex-wrap items-start gap-3">

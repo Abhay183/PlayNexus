@@ -86,14 +86,14 @@ function ExhibitionInner() {
         key={gen}
         driver={driver}
         initial={match}
-        meta={{ home: c.home, away: c.away, userTeam: c.userTeam!, overs: c.overs, difficulty: c.difficulty, engineVersion: match.v, conditions: c.conditions ?? null }}
+        meta={{ home: c.home, away: c.away, userTeam: c.userTeam!, overs: c.overs, difficulty: c.difficulty, engineVersion: match.v, conditions: c.conditions ?? null, competition: "Exhibition" }}
         headerInfo={{
-          back: { href: "/league", label: L.league.shortName },
+          back: { href: "/league", label: "League hub" },
           stage: "Exhibition",
           badge: <HeaderBadge>Not saved</HeaderBadge>,
           actions: <Button variant="ghost" size="sm" onClick={reset} className="max-sm:h-10"><RotateCcw className="h-4 w-4" /> New exhibition</Button>,
         }}
-        doneActions={<><Button onClick={reset}>Play another exhibition</Button><LinkButton href="/league" variant="secondary">Back to {L.league.shortName}</LinkButton></>}
+        doneActions={<><Button onClick={reset}>Play another exhibition</Button><LinkButton href="/league" variant="secondary">Back to the league hub</LinkButton></>}
       />
       </LeagueViewProvider>
     );
@@ -103,7 +103,7 @@ function ExhibitionInner() {
     <div className="space-y-8 pb-12">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/league" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> {L.league.shortName} hub</Link>
+          <Link href="/league" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> League hub</Link>
           <h1 className="font-display text-3xl font-bold tracking-tight">Quick exhibition match</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">One match against the AI, played entirely in your browser. Nothing is sent to PlayNexus: no account needed, no XP, no stats, and it won&apos;t appear in any season. Your match is kept on this device so you can resume it.</p>
         </div>

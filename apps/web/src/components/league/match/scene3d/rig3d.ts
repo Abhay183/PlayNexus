@@ -13,6 +13,7 @@ import { hash32 } from "./math";
 import type { ActorKind } from "./choreographer";
 import type { Kit, SceneQuality } from "./types";
 
+const NUMBER_NAME = "pn-number";
 const UPPER = 0.29, FORE = 0.27, HAND = 0.05, THIGH = 0.44, SHIN = 0.44;
 const SKIN = ["#f1c27d", "#e0ac69", "#c68642", "#a1665e", "#8d5524", "#5c3a21"];
 
@@ -161,9 +162,14 @@ export class RigAssets {
   kitVersion = 0;
 
   /** Single vertex-coloured material shared by every merged low-quality rig. */
-  lowMat(): THREE.Material {
-    let m = this.mats.get("low|rig");
-    if (!m) { m = new THREE.MeshLambertMaterial({ vertexColors: true }); this.mats.set("low|rig", m); }
+  lowMat(quality: SceneQuality = "low"): THREE.Material {
+    const key = quality === "low" ? "low|rig" : "merged|rig";
+    let m = this.mats.get(key);
+    if (!m) {
+      // Medium: the same one-draw merged figure, but lit like the full rigs (standard material, shadows).
+      m = quality === "low" ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+      this.mats.set(key, m);
+    }
     return m;
   }
 
@@ -304,7 +310,7 @@ export class Rig {
   private buildLow() {
     this.dropLow();
     const meshes: THREE.Mesh[] = [];
-    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh && m.visible && m.parent) meshes.push(m); });
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh && m.visible && m.parent && m.name !== NUMBER_NAME) meshes.push(m); });
     const bones: THREE.Object3D[] = [];
     const geos: THREE.BufferGeometry[] = [];
     let start = 0;
@@ -331,12 +337,12 @@ export class Rig {
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
     if (!merged) { for (const p of this.lowParts) p.mesh.visible = true; this.lowParts = []; return; }
-    const sk = new THREE.SkinnedMesh(merged, this.assets.lowMat());
+    const sk = new THREE.SkinnedMesh(merged, this.assets.lowMat(this.mergedTier));
     // Bones are the rig's own joint groups (any Object3D works for the skeleton: it only reads matrixWorld).
     const skeleton = new THREE.Skeleton(bones as THREE.Bone[], bones.map(() => new THREE.Matrix4()));
     sk.bind(skeleton, new THREE.Matrix4());
     sk.frustumCulled = false;
-    sk.castShadow = false;
+    sk.castShadow = this.mergedTier !== "low";
     this.root.add(sk);
     this.low = sk;
     this.bakeLow();
@@ -367,15 +373,40 @@ export class Rig {
   }
 
   /** Frees per-rig GPU resources (the shared geometries / materials belong to RigAssets). */
-  dispose() { this.dropLow(); }
+  dispose() { this.dropLow(); this.setNumber(null); }
 
+  private mergedTier: SceneQuality = "low";
+
+  /**
+   * high: one mesh per body part (full detail); medium: the whole figure merged into one skinned mesh (lit,
+   * shadow-casting – ~1 draw per player instead of ~20); low: merged, Lambert, no small parts, no shadows.
+   */
   setDetail(quality: SceneQuality) {
     this.dropLow();
     for (const d of this.detail) d.visible = quality !== "low";
     // Shadow maps on high / medium; tiny parts (hands, feet, neck, grille, peaks) skip the shadow pass.
     const small = new Set<THREE.BufferGeometry>([this.assets.geo.hand, this.assets.geo.foot, this.assets.geo.neck, this.assets.geo.grill, this.assets.geo.peak, this.assets.geo.handle, this.assets.geo.glove, this.assets.geo.kglove]);
-    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = quality !== "low" && !small.has(m.geometry); });
-    if (quality === "low") this.buildLow();
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== NUMBER_NAME) m.castShadow = quality !== "low" && !small.has(m.geometry); });
+    this.mergedTier = quality;
+    if (quality !== "high") this.buildLow();
+  }
+
+  /* ---- shirt number on the back (presentations) ---- */
+  private numberMesh: THREE.Mesh | null = null;
+  /** Shows `n` (0–99) on the shirt back using a 10×10 number atlas material; null removes it. */
+  setNumber(n: number | null, atlasMat?: THREE.Material) {
+    if (this.numberMesh) { this.spine.remove(this.numberMesh); this.numberMesh.geometry.dispose(); this.numberMesh = null; }
+    if (n === null || !atlasMat) return;
+    const g = new THREE.PlaneGeometry(0.2, 0.2);
+    const u0 = (n % 10) / 10, v1 = 1 - Math.floor(n / 10) / 10, v0 = v1 - 0.1;
+    const uv = g.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * 0.1, v0 + uv.getY(i) * 0.1);
+    g.rotateX(Math.PI / 2); // faces −Y (the shirt back), u to the viewer's right
+    const m = new THREE.Mesh(g, atlasMat);
+    m.name = NUMBER_NAME;
+    m.position.set(0, -0.178, 0.27);
+    this.spine.add(m);
+    this.numberMesh = m;
   }
 
   /** Hand world position (right hand by default; both = midpoint). */

@@ -44,6 +44,21 @@ const STAGE_ORDER: Record<LeagueStage, number> = { LEAGUE: 0, Q1: 1, ELIM: 1, KO
 export const key = (m: { stage: LeagueStage; matchday: number }) => m.matchday * 10 + STAGE_ORDER[m.stage];
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
+/**
+ * Season columns a match action / advance needs: everything except the large `stats` / `awards` JSON
+ * (cached player stats grow with every match and are only read by the dashboard / stats endpoints).
+ */
+export const SEASON_CORE = {
+  id: true, userId: true, teamId: true, datasetId: true, overs: true, length: true, difficulty: true, seed: true, engineVersion: true, pointsRule: true, tieRule: true,
+  conditionsMode: true, conditions: true, kind: true, name: true, format: true, structure: true, status: true, championTeamId: true, createdAt: true, updatedAt: true, completedAt: true,
+} as const;
+export type SeasonCore = Omit<LeagueSeason, "stats" | "awards">;
+/** A user's match row with its season's core columns (what ownMatch loads). */
+type OwnedMatch = LeagueMatch & { season: SeasonCore };
+
+/** Prisma "record to update not found" – a conditional single-row update whose WHERE didn't match. */
+const notFound = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025";
+
 export type LightMatch = Pick<LeagueMatch, "id" | "stage" | "matchday" | "homeTeamId" | "awayTeamId" | "isUserMatch" | "status" | "result" | "completedAt" | "group" | "round" | "slot">;
 export const LIGHT = { id: true, stage: true, matchday: true, homeTeamId: true, awayTeamId: true, isUserMatch: true, status: true, result: true, completedAt: true, group: true, round: true, slot: true } as const;
 
@@ -159,8 +174,8 @@ export class LeagueService {
   }
 
   async getSeason(userId: string, id: string) {
-    const season = await this.ownSeason(userId, id);
-    const matches = await this.prisma.leagueMatch.findMany({ where: { seasonId: id }, select: LIGHT });
+    // One round trip: the season (ownership check) and its fixtures in parallel; the fixtures are discarded on a 404.
+    const [season, matches] = await Promise.all([this.ownSeason(userId, id), this.prisma.leagueMatch.findMany({ where: { seasonId: id }, select: LIGHT })]);
     matches.sort((a, b) => key(a) - key(b) || a.id.localeCompare(b.id));
     const ds = await this.datasets.byId(season.datasetId);
     const roster = await this.datasets.roster(season.datasetId);
@@ -192,9 +207,8 @@ export class LeagueService {
   }
 
   async seasonStats(userId: string, id: string) {
-    const season = await this.ownSeason(userId, id);
+    const [season, matches] = await Promise.all([this.ownSeason(userId, id), this.prisma.leagueMatch.findMany({ where: { seasonId: id, status: "COMPLETED" }, select: LIGHT })]);
     const stats = (season.stats as unknown as PlayerSeasonStats[] | null) ?? [];
-    const matches = await this.prisma.leagueMatch.findMany({ where: { seasonId: id, status: "COMPLETED" }, select: LIGHT });
     const roster = await this.datasets.roster(season.datasetId);
     return { players: stats, teams: this.table(matches.filter((m) => m.stage === "LEAGUE"), roster, season), awards: season.awards ?? (stats.length ? computeAwards(stats, roster) : null), provisional: season.status !== "COMPLETED" };
   }
@@ -214,35 +228,50 @@ export class LeagueService {
   }
 
   /** Simulates AI fixtures up to the user's next match, creating playoff / knockout rounds as they unlock. */
-  async advanceInternal(season: LeagueSeason): Promise<ReturnType<LeagueService["fixtureSummary"]>[]> {
+  async advanceInternal(season: SeasonCore, known?: LightMatch[]): Promise<ReturnType<LeagueService["fixtureSummary"]>[]> {
     const simulated: ReturnType<LeagueService["fixtureSummary"]>[] = [];
     const roster = await this.datasets.roster(season.datasetId);
+    // The fixture list is read once and then kept up to date in memory; it is re-read only after new fixtures were
+    // created or another writer completed one of ours.
+    let matches: LightMatch[] | null = known ? [...known] : null;
     for (let guard = 0; guard < 20; guard++) {
-      const matches = await this.prisma.leagueMatch.findMany({ where: { seasonId: season.id }, select: LIGHT });
+      matches ??= await this.prisma.leagueMatch.findMany({ where: { seasonId: season.id }, select: LIGHT });
       matches.sort((a, b) => key(a) - key(b) || a.id.localeCompare(b.id));
       const next = matches.find((m) => m.isUserMatch && m.status !== "COMPLETED");
       const todo = matches.filter((m) => !m.isUserMatch && m.status === "SCHEDULED" && (!next || key(m) <= key(next)));
-      for (const m of todo) {
+      // Simulate (CPU) first, then store all results in parallel: one round trip instead of one per match.
+      // Each write is a single conditional UPDATE (status still SCHEDULED), so a fixture is never completed twice.
+      const done = await Promise.all(todo.map(async (m) => {
         const st = simulateMatch(this.config(season, m, false, roster));
         const result = st.result!;
-        const scorecard = buildScorecard(st);
-        const upd = await this.prisma.leagueMatch.updateMany({
+        const completedAt = new Date();
+        const ok = await this.prisma.leagueMatch.update({
           where: { id: m.id, status: "SCHEDULED" },
-          data: { status: "COMPLETED", result: json(result), scorecard: json(scorecard), completedAt: new Date(), version: { increment: 1 } },
-        });
-        if (upd.count) simulated.push(this.fixtureSummary({ ...m, status: "COMPLETED", result: json(result) as Prisma.JsonValue, completedAt: new Date() }));
+          data: { status: "COMPLETED", result: json(result), scorecard: json(buildScorecard(st)), completedAt, version: { increment: 1 } },
+          select: { id: true },
+        }).then(() => true, (e) => { if (notFound(e)) return false; throw e; });
+        return { m, ok, row: { ...m, status: "COMPLETED" as const, result: json(result) as Prisma.JsonValue, completedAt } };
+      }));
+      let lost = false;
+      for (const d of done) {
+        if (!d.ok) { lost = true; continue; }
+        simulated.push(this.fixtureSummary(d.row));
+        matches[matches.indexOf(d.m)] = d.row;
       }
+      if (lost) matches = null;
       if (todo.length) await this.refreshStats(season.id, roster);
       if (next) break;
-      if (!(await this.progressStages(season, roster))) break;
+      const changed = await this.progressStages(season, roster, matches ?? undefined);
+      if (!changed) break;
+      matches = null; // new fixtures were created: read them (with their ids)
     }
     return simulated;
   }
 
   /** Creates the next playoff round or completes the season. Returns true if something changed. */
-  private async progressStages(season: LeagueSeason, roster: Roster): Promise<boolean> {
-    if (season.kind === "TOURNAMENT") return this.progressTournament(season, roster);
-    const matches = await this.prisma.leagueMatch.findMany({ where: { seasonId: season.id }, select: LIGHT });
+  private async progressStages(season: SeasonCore, roster: Roster, known?: LightMatch[]): Promise<boolean> {
+    if (season.kind === "TOURNAMENT") return this.progressTournament(season, roster, known);
+    const matches = known ?? await this.prisma.leagueMatch.findMany({ where: { seasonId: season.id }, select: LIGHT });
     const league = matches.filter((m) => m.stage === "LEAGUE");
     if (league.some((m) => m.status !== "COMPLETED")) return false;
     const lastDay = Math.max(...league.map((m) => m.matchday));
@@ -270,7 +299,7 @@ export class LeagueService {
     return false;
   }
 
-  private async completeSeason(season: LeagueSeason, matches: LightMatch[], roster: Roster) {
+  private async completeSeason(season: SeasonCore, matches: LightMatch[], roster: Roster) {
     const fresh = await this.prisma.leagueSeason.findUnique({ where: { id: season.id } });
     if (!fresh || fresh.status !== "ACTIVE") return;
     const fin = matches.find((m) => m.stage === "FINAL")!;
@@ -306,9 +335,9 @@ export class LeagueService {
   }
 
   /** Tournament: schedules the next knockout / playoff fixtures (engine competition.ts) or completes it. */
-  private async progressTournament(season: LeagueSeason, roster: Roster): Promise<boolean> {
+  private async progressTournament(season: SeasonCore, roster: Roster, known?: LightMatch[]): Promise<boolean> {
     const st = season.structure as unknown as CompetitionStructure;
-    const matches = await this.prisma.leagueMatch.findMany({ where: { seasonId: season.id }, select: LIGHT });
+    const matches = known ?? await this.prisma.leagueMatch.findMany({ where: { seasonId: season.id }, select: LIGHT });
     const p = progressCompetition(st, LeagueService.played(matches), LeagueService.pointsRule(season));
     if (p.create.length) {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -332,7 +361,7 @@ export class LeagueService {
     return false;
   }
 
-  private async completeTournament(season: LeagueSeason, st: CompetitionStructure, matches: LightMatch[], champion: string, roster: Roster) {
+  private async completeTournament(season: SeasonCore, st: CompetitionStructure, matches: LightMatch[], champion: string, roster: Roster) {
     const fresh = await this.prisma.leagueSeason.findUnique({ where: { id: season.id } });
     if (!fresh || fresh.status !== "ACTIVE") return;
     const stats = await this.refreshStats(season.id, roster);
@@ -380,7 +409,7 @@ export class LeagueService {
   async refreshStats(seasonId: string, roster: Roster): Promise<PlayerSeasonStats[]> {
     const rows = await this.prisma.leagueMatch.findMany({ where: { seasonId, status: "COMPLETED" }, select: { scorecard: true } });
     const stats = aggregateStats(rows.map((r) => r.scorecard as unknown as Scorecard).filter(Boolean), roster);
-    await this.prisma.leagueSeason.update({ where: { id: seasonId }, data: { stats: json(stats) } });
+    await this.prisma.leagueSeason.update({ where: { id: seasonId }, data: { stats: json(stats) }, select: { id: true } });
     return stats;
   }
 
@@ -410,7 +439,7 @@ export class LeagueService {
   /* ------------------------------ matches ------------------------------ */
 
   /** Match config from the season: its seed and its own dataset snapshot (never the currently published one). */
-  private config(season: LeagueSeason, m: Pick<LeagueMatch, "id" | "homeTeamId" | "awayTeamId" | "stage">, user: boolean, roster: Roster): MatchConfig {
+  private config(season: SeasonCore, m: Pick<LeagueMatch, "id" | "homeTeamId" | "awayTeamId" | "stage">, user: boolean, roster: Roster): MatchConfig {
     const cfg: MatchConfig = {
       matchId: m.id, seed: season.seed, overs: season.overs as Overs, difficulty: season.difficulty as Difficulty, home: m.homeTeamId, away: m.awayTeamId,
       userTeam: user ? season.teamId : null, roster: subRoster(roster, [m.homeTeamId, m.awayTeamId]),
@@ -427,7 +456,7 @@ export class LeagueService {
   }
 
   /** Conditions of a v3 match (shown on the toss screen before the match state exists). */
-  private conditionsOf(season: LeagueSeason, matchId: string): Conditions | null {
+  private conditionsOf(season: SeasonCore, matchId: string): Conditions | null {
     if (season.engineVersion < 3) return null;
     if (season.conditionsMode === "FIXED" && isConditions(season.conditions)) return season.conditions as unknown as Conditions;
     return conditionsFor(season.seed, matchId);
@@ -438,23 +467,35 @@ export class LeagueService {
     return { ...state, config: { ...state.config, roster: subRoster(roster, [state.config.home, state.config.away]) } };
   }
 
-  private async ownMatch(userId: string, id: string) {
-    const m = await this.prisma.leagueMatch.findFirst({ where: { id, season: { userId } }, include: { season: true } });
-    if (!m) throw new NotFoundException("Match not found");
-    return m;
+  /**
+   * The user's match + its season's core columns in ONE round trip: two single-statement queries in parallel (a Prisma
+   * `include` would be two sequential ones). With `withFixtures`, the season's fixture list is read in the same round
+   * trip (used when a match is about to start). 404 for anyone else's match.
+   */
+  private async ownMatch(userId: string, id: string, withFixtures = false): Promise<{ m: OwnedMatch; fixtures: LightMatch[] | null }> {
+    const [row, season, fixtures] = await Promise.all([
+      this.prisma.leagueMatch.findFirst({ where: { id, season: { userId } } }),
+      this.prisma.leagueSeason.findFirst({ where: { userId, matches: { some: { id } } }, select: SEASON_CORE }),
+      withFixtures ? this.prisma.leagueMatch.findMany({ where: { season: { userId, matches: { some: { id } } } }, select: LIGHT }) : null,
+    ]);
+    if (!row || !season || season.id !== row.seasonId) throw new NotFoundException("Match not found");
+    return { m: { ...row, season }, fixtures };
   }
 
-  async getMatch(userId: string, id: string) {
-    const m = await this.ownMatch(userId, id);
+  /** `withDataset`: also the season's dataset version (immutable, served from the in-process cache once loaded). */
+  async getMatch(userId: string, id: string, withDataset = false) {
+    const { m } = await this.ownMatch(userId, id);
     const roster = await this.datasets.roster(m.season.datasetId);
     const stored = (m.state as unknown as MatchState | null) ?? null;
     let state: MatchState | null = stored ? this.withRoster(stored, roster) : null;
     // AI matches store only result + scorecard; the ball-by-ball replays exactly from the seed.
     if (!state && !m.isUserMatch && m.status === "COMPLETED" && SUPPORTED_ENGINE_VERSIONS.includes(m.season.engineVersion)) state = simulateMatch(this.config(m.season, m, false, roster));
-    return this.view(m, state);
+    if (!withDataset) return this.view(m, state);
+    const d = await this.datasets.byId(m.season.datasetId); // already cached by roster() above
+    return { ...this.view(m, state), dataset: { id: d.id, name: d.name, version: d.version, status: d.status, publishedAt: d.publishedAt, data: d.data } };
   }
 
-  private view(m: LeagueMatch & { season: LeagueSeason }, state: MatchState | null) {
+  private view(m: OwnedMatch, state: MatchState | null) {
     const scorecard = (m.scorecard as unknown as Scorecard | null) ?? (state ? buildScorecard(state) : null);
     const tour = m.season.kind === "TOURNAMENT";
     return {
@@ -472,18 +513,18 @@ export class LeagueService {
   }
 
   /** Current state of a stored match (with its season's roster) – what getMatch serves. */
-  private async stateOf(m: LeagueMatch & { season: LeagueSeason }, roster?: Roster): Promise<MatchState | null> {
+  private async stateOf(m: OwnedMatch, roster?: Roster): Promise<MatchState | null> {
     const stored = (m.state as unknown as MatchState | null) ?? null;
     return stored ? this.withRoster(stored, roster ?? (await this.datasets.roster(m.season.datasetId))) : null;
   }
 
   /** 409 for a request made against an older match state: carries the current match so the client can resync. */
-  private async stale(m: LeagueMatch & { season: LeagueSeason }, message = "The match has moved on – synced to the latest ball") {
+  private async stale(m: OwnedMatch, message = "The match has moved on – synced to the latest ball") {
     return new StaleMatchException(message, this.view(m, await this.stateOf(m)));
   }
 
   /** The stored result of the last action when `key` is a retry of it (and nothing was applied since), else null. */
-  private async replayed(m: LeagueMatch & { season: LeagueSeason }, key: string | undefined) {
+  private async replayed(m: OwnedMatch, key: string | undefined) {
     const last = m.lastAction as unknown as StoredAction | null;
     if (!key || !last || last.key !== key || last.seq + 1 !== m.version) return null;
     return { match: this.view(m, await this.stateOf(m)), events: last.events, ballsPlayed: last.ballsPlayed };
@@ -501,8 +542,15 @@ export class LeagueService {
     return this.withLock(`match:${matchId}`, () => this.actOnce(userId, matchId, build, meta));
   }
 
+  /**
+   * Round trips (hosted DB ≈ 100–400 ms each): one parallel read (match + season core [+ fixtures when starting]),
+   * engine work in memory, ONE conditional single-statement UPDATE (where version = the version read; no interactive
+   * transaction), and the response built from the in-memory state – the row is never re-read. Only the action that
+   * ends the match adds the season-stats refresh and XP (in parallel).
+   */
   private async actOnce(userId: string, matchId: string, build: (st: MatchState) => MatchAction[] | { error: string }, meta: ActMeta) {
-    const m = await this.ownMatch(userId, matchId);
+    // seq 0 = the client saw a match that has not started: read the fixture list in the same round trip.
+    const { m, fixtures } = await this.ownMatch(userId, matchId, meta.seq === 0);
     if (!m.isUserMatch) throw new BadRequestException("This match is simulated");
     // Idempotency first: a retry of an already-applied action (even the one that ended the match, or within the
     // per-ball interval) gets the stored response.
@@ -511,13 +559,7 @@ export class LeagueService {
     if (meta.seq !== undefined && meta.seq !== m.version) throw await this.stale(m);
     if (m.season.status !== "ACTIVE") throw new ConflictException("This season is not active");
     if (m.status === "COMPLETED") throw new ConflictException("The match is over");
-    if (m.status === "SCHEDULED") {
-      // Starting a match: everything scheduled before it must be played first.
-      await this.withLock(m.seasonId, () => this.advanceInternal(m.season));
-      const next = (await this.prisma.leagueMatch.findMany({ where: { seasonId: m.seasonId, isUserMatch: true, status: { not: "COMPLETED" } }, select: LIGHT }))
-        .sort((a, b) => key(a) - key(b))[0];
-      if (!next || next.id !== m.id) throw new ConflictException("Play your earlier fixtures first");
-    }
+    if (m.status === "SCHEDULED") await this.ensureNextUserMatch(m, fixtures);
     const roster = await this.datasets.roster(m.season.datasetId);
     const stored = (m.state as unknown as MatchState | null) ?? null;
     let state = stored ? this.withRoster(stored, roster) : createMatch(this.config(m.season, m, true, roster));
@@ -547,32 +589,61 @@ export class LeagueService {
     const done = state.phase === "DONE";
     const scorecard = done ? buildScorecard(state) : null;
     const last: StoredAction | null = meta.key ? { key: meta.key, seq: m.version, events, ballsPlayed: balls } : null;
-    // Atomic: applies only if nobody else changed the match since it was read (version = optimistic lock).
-    const upd = await this.prisma.leagueMatch.updateMany({
-      where: { id: m.id, version: m.version },
-      data: {
-        state: json(state), status: done ? "COMPLETED" : "IN_PROGRESS", version: { increment: 1 }, userBalls: userBallCount(state),
-        lastAction: last ? json(last) : Prisma.DbNull,
-        ...(balls > 0 ? { lastBallAt: now } : {}),
-        ...(done ? { result: json(state.result), scorecard: json(scorecard), completedAt: now } : {}),
-      },
-    });
-    if (!upd.count) {
+    const status = done ? "COMPLETED" as const : "IN_PROGRESS" as const;
+    const userBalls = userBallCount(state);
+    // Atomic: a single UPDATE … WHERE id AND version = <version read> (optimistic lock). Prisma's `update` with that
+    // where issues exactly one statement (updateMany would wrap it in BEGIN/COMMIT = 3 round trips); no match → P2025.
+    try {
+      await this.prisma.leagueMatch.update({
+        where: { id: m.id, version: m.version },
+        data: {
+          state: json(state), status, version: { increment: 1 }, userBalls,
+          lastAction: last ? json(last) : Prisma.DbNull,
+          ...(balls > 0 ? { lastBallAt: now } : {}),
+          ...(done ? { result: json(state.result), scorecard: json(scorecard), completedAt: now } : {}),
+        },
+        select: { id: true },
+      });
+    } catch (e) {
+      if (!notFound(e)) throw e;
       // Lost the race (e.g. another API instance): if the winner was this very request, answer with its result.
-      const cur = await this.ownMatch(userId, matchId);
+      const { m: cur } = await this.ownMatch(userId, matchId);
       const won = await this.replayed(cur, meta.key);
       if (won) return won;
       throw await this.stale(cur, "The match was updated elsewhere – synced to the latest ball");
     }
+    // The row as just written (what a re-read would return) – the response is built from it, not re-read.
+    const written: OwnedMatch = {
+      ...m, state: json(state) as Prisma.JsonValue, status, version: m.version + 1, userBalls, updatedAt: now,
+      lastAction: last ? (json(last) as Prisma.JsonValue) : null,
+      lastBallAt: balls > 0 ? now : m.lastBallAt,
+      ...(done ? { result: json(state.result) as Prisma.JsonValue, scorecard: json(scorecard) as Prisma.JsonValue, completedAt: now } : {}),
+    };
     if (done) {
-      await this.refreshStats(m.seasonId, roster);
-      if (userBallCount(state) >= MIN_BALLS_FOR_XP) {
-        const won = state.result!.winner === m.season.teamId;
-        await this.progression.awardXp(userId, XP_MATCH + (won ? XP_MATCH_WIN_BONUS : 0), "LEAGUE_MATCH", m.id).catch((e) => this.log.warn(`XP failed: ${e}`));
-      }
+      const xp = userBalls >= MIN_BALLS_FOR_XP
+        ? this.progression.awardXp(userId, XP_MATCH + (state.result!.winner === m.season.teamId ? XP_MATCH_WIN_BONUS : 0), "LEAGUE_MATCH", m.id).catch((e) => this.log.warn(`XP failed: ${e}`))
+        : null;
+      await Promise.all([this.refreshStats(m.seasonId, roster), xp]);
     }
-    const fresh = await this.prisma.leagueMatch.findUniqueOrThrow({ where: { id: m.id }, include: { season: true } });
-    return { match: this.view(fresh, state), events, ballsPlayed: balls };
+    return { match: this.view(written, state), events, ballsPlayed: balls };
+  }
+
+  /**
+   * Starting a match: everything scheduled before it must be played first. Usually nothing is pending (the season
+   * dashboard advances first), so the fixture list – read with the match when the client sent seq 0 – settles it
+   * without the season lock; otherwise the pending AI fixtures are simulated (as before) and the list re-checked.
+   */
+  private async ensureNextUserMatch(m: OwnedMatch, fixtures: LightMatch[] | null) {
+    let list = fixtures ?? await this.prisma.leagueMatch.findMany({ where: { seasonId: m.seasonId }, select: LIGHT });
+    const nextUser = (l: LightMatch[]) => l.filter((x) => x.isUserMatch && x.status !== "COMPLETED").sort((a, b) => key(a) - key(b))[0];
+    const next = nextUser(list);
+    const pendingAi = list.some((x) => !x.isUserMatch && x.status === "SCHEDULED" && (!next || key(x) <= key(next)));
+    if (pendingAi) {
+      await this.withLock(m.seasonId, () => this.advanceInternal(m.season));
+      list = await this.prisma.leagueMatch.findMany({ where: { seasonId: m.seasonId }, select: LIGHT });
+    }
+    const first = pendingAi ? nextUser(list) : next;
+    if (!first || first.id !== m.id) throw new ConflictException("Play your earlier fixtures first");
   }
 
   /** Builds BAT/BOWL actions from raw inputs according to what the match is waiting for, stopping at the end of the over. */

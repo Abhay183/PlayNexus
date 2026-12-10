@@ -15,7 +15,7 @@ import { MatchHeaderBar, type HeaderInfo } from "./match/match-header";
 import { RunChart } from "./run-chart";
 import { ScorecardView } from "./scorecard";
 import { MatchSkeleton } from "./skeletons";
-import { LeagueDataProvider } from "./league-data";
+import { datasetKey, LeagueDataProvider } from "./league-data";
 import { useMeReady } from "./use-me-ready";
 
 /** Where "back" goes: the season dashboard, or the tournament dashboard for custom-tournament matches. */
@@ -71,7 +71,18 @@ function MatchReport({ m }: { m: MatchView }) {
 export function SeasonMatch({ id }: { id: string }) {
   const { me: meData, pending: mePending } = useMeReady();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["league", "match", id], queryFn: () => leagueApi.match(id), enabled: !!meData, staleTime: Infinity, refetchOnWindowFocus: false, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 });
+  // One round trip to the toss screen: the match request starts at once (in parallel with the session check, not after
+  // it; a guest just gets the sign-in prompt below) and carries the season's dataset version, which is put in the
+  // dataset cache so <LeagueDataProvider> renders without a second request.
+  const q = useQuery({
+    queryKey: ["league", "match", id],
+    queryFn: async () => {
+      const { dataset, ...match } = await leagueApi.matchWithDataset(id);
+      if (dataset) qc.setQueryData(datasetKey(dataset.id), dataset);
+      return match;
+    },
+    staleTime: Infinity, refetchOnWindowFocus: false, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
+  });
   const [driver] = useState(() => new RemoteDriver(id));
   // The server's sequence number as loaded: actions carry it (409 + resync if stale), and an unacknowledged action
   // remembered from before a reload that the server has since decided is dropped instead of being re-sent.

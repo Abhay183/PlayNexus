@@ -80,15 +80,20 @@ export interface Compare extends Wrapped { players: [PlayerCore, PlayerCore]; sh
 
 export interface TeamLine { team: string; played: number; won: number; lost: number; tied: number; superOverWins: number; noResult: number; firstSeason: number; lastSeason: number; seasons: number; titles: number; finals: number; alsoAppearsAs: string[] }
 export interface TeamsList extends Wrapped { teams: TeamLine[]; groupingNote: string }
+/** Toss decisions and results (decided = matches with a recorded winner; ties / no results excluded). */
+export interface TossLine { tosses: number; choseBat: number; choseField: number; decided: number; tossWinnerWon: number }
+export interface TeamToss { matches: number; won: TossLine; lostTossDecided: number; lostTossWon: number }
 export interface TeamDetail extends Wrapped {
   team: TeamLine;
   headToHead: { opponent: string; played: number; won: number; lost: number; tied: number; noResult: number }[];
   seasons: { season: number; played: number; won: number; lost: number; playoffStages: string | null; champion: boolean }[];
   topRunScorers: BatLeader[]; topWicketTakers: BowlLeader[]; highestTotals: TeamTotal[];
   vs: string | null; vsMatches: { id: number; season: number; date: string; venue: string; stage: string | null; teams: [string, string]; result: string }[];
+  /** Absent from responses cached before the toss stats were added. */
+  toss?: TeamToss;
 }
 export interface VenuesList extends Wrapped {
-  venues: { venue: string; city: string | null; matches: number; firstSeason: number; lastSeason: number; averageFirstInnings: number | null; highestFirstInnings: number | null; battingFirstWins: number; chasingWins: number }[];
+  venues: { venue: string; city: string | null; matches: number; firstSeason: number; lastSeason: number; averageFirstInnings: number | null; highestFirstInnings: number | null; battingFirstWins: number; chasingWins: number; toss?: TossLine | null }[];
   note: string;
 }
 export interface Records extends Wrapped {

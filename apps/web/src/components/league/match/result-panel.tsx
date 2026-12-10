@@ -28,7 +28,7 @@ export function InningsSummary({ inn, label }: { inn: InningsCard; label?: strin
       </div>
       <div className="mt-2 grid gap-1 text-xs text-muted sm:grid-cols-2">
         {b && <span>Top bat · <b className="text-fg">{b.name}</b> <span className="tabular-nums">{b.runs}{b.out ? "" : "*"} ({b.balls})</span></span>}
-        {w && <span>Top bowl · <b className="text-fg">{w.name}</b> <span className="tabular-nums">{w.wickets}/{w.runs} ({w.overs})</span></span>}
+        {w && <span>Top bowl · <b className="text-fg">{w.name}</b> <span className="tabular-nums">{w.wickets}-{w.runs} ({w.overs})</span></span>}
       </div>
     </div>
   );
@@ -107,7 +107,7 @@ export function PotmCard({ card }: { card: Scorecard }) {
       </div>
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Batting</dt><dd className="font-gaming text-base font-bold tabular-nums">{bat ? `${bat.runs}${bat.out ? "" : "*"} (${bat.balls})` : "–"}</dd></div>
-        <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Bowling</dt><dd className="font-gaming text-base font-bold tabular-nums">{bowl ? `${bowl.wickets}/${bowl.runs} (${bowl.overs})` : "–"}</dd></div>
+        <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Bowling</dt><dd className="font-gaming text-base font-bold tabular-nums">{bowl ? `${bowl.wickets}-${bowl.runs} (${bowl.overs})` : "–"}</dd></div>
         <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Fielding</dt><dd className="font-gaming text-base font-bold tabular-nums">{field}</dd></div>
       </dl>
     </section>
@@ -142,7 +142,7 @@ function InningsPerformers({ inn }: { inn: InningsCard }) {
             {bowls.length ? bowls.map((b) => (
               <li key={b.playerId} className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="min-w-0">{b.name}</span>
-                <span className="shrink-0 tabular-nums"><b className="font-gaming text-base">{b.wickets}/{b.runs}</b> <span className="text-xs text-muted">({b.overs})</span></span>
+                <span className="shrink-0 tabular-nums"><b className="font-gaming text-base">{b.wickets}-{b.runs}</b> <span className="text-xs text-muted">({b.overs})</span></span>
               </li>
             )) : <li className="text-sm text-muted">No overs bowled.</li>}
           </ul>

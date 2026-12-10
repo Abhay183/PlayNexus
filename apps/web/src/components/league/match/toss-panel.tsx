@@ -7,38 +7,39 @@ import { cn } from "@/lib/format";
 import { Crest } from "../team";
 import { useLeague } from "../league-data";
 
-function Coin({ face, spinning }: { face: "heads" | "tails" | null; spinning: boolean }) {
+function Coin({ face, spinning, small }: { face: "heads" | "tails" | null; spinning: boolean; small?: boolean }) {
   return (
-    <div className={cn("relative mx-auto grid h-24 w-24 place-items-center rounded-full border-4 border-warning/70 bg-[radial-gradient(circle_at_35%_30%,#FFE6A8,#D99A1E_60%,#8A5A08)] font-gaming text-2xl font-extrabold text-[#5A3A00] shadow-[0_10px_40px_-10px_rgb(255_181_71/0.6)]", spinning && "npl-coin-spin")} aria-hidden>
+    <div className={cn("relative mx-auto grid", small ? "h-14 w-14 text-xl" : "h-24 w-24 text-2xl", "place-items-center rounded-full border-4 border-warning/70 bg-[radial-gradient(circle_at_35%_30%,#FFE6A8,#D99A1E_60%,#8A5A08)] font-gaming font-extrabold text-[#5A3A00] shadow-[0_10px_40px_-10px_rgb(255_181_71/0.6)]", spinning && "npl-coin-spin")} aria-hidden>
       {face ? (face === "heads" ? "H" : "T") : "?"}
       <style>{`.npl-coin-spin{animation:npl-coin .5s linear infinite}@keyframes npl-coin{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}`}</style>
     </div>
   );
 }
 
-function TeamBadge({ id }: { id: string }) {
+function TeamBadge({ id, small }: { id: string; small?: boolean }) {
   const L = useLeague();
   return (
-    <div className="flex flex-col items-center gap-2">
-      <Crest teamId={id} size={64} title={L.teamName(id)} />
-      <span className="font-display text-sm font-bold leading-tight sm:text-base">{L.teamName(id)}</span>
+    <div className="flex min-w-0 flex-col items-center gap-2">
+      <Crest teamId={id} size={small ? 40 : 64} title={L.teamName(id)} />
+      <span className="font-display text-sm font-bold leading-tight [overflow-wrap:anywhere] sm:text-base">{L.teamName(id)}</span>
     </div>
   );
 }
 
 /** The user calls the toss. */
-export function TossCallPanel({ home, away, busy, onCall }: { home: string; away: string; busy: boolean; onCall: (c: "heads" | "tails") => void }) {
+/** `compact`: the glass card over the 3D stadium (smaller crests and coin). */
+export function TossCallPanel({ home, away, busy, onCall, compact }: { home: string; away: string; busy: boolean; onCall: (c: "heads" | "tails") => void; compact?: boolean }) {
   const [called, setCalled] = useState<"heads" | "tails" | null>(null);
   return (
-    <div className="mx-auto max-w-lg space-y-5 text-center">
+    <div className={cn("mx-auto max-w-lg text-center", compact ? "space-y-3 sm:space-y-4 [@media(max-height:520px)]:space-y-2" : "space-y-5")}>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
-        <TeamBadge id={home} />
+        <TeamBadge id={home} small={compact} />
         <span className="grid h-10 w-10 place-items-center rounded-full border border-line bg-bg/70 font-gaming text-sm font-bold text-muted">VS</span>
-        <TeamBadge id={away} />
+        <TeamBadge id={away} small={compact} />
       </div>
-      <Coin face={null} spinning={busy} />
+      <div className={cn(compact && "[@media(max-height:520px)]:hidden")}><Coin face={null} spinning={busy} small={compact} /></div>
       <div>
-        <h2 className="font-display text-2xl font-bold">Call the toss</h2>
+        <h2 className={cn("font-display font-bold", compact ? "text-xl sm:text-2xl" : "text-2xl")}>Call the toss</h2>
         <p className="mt-1 text-sm text-muted">{busy ? "Flipping the coin…" : "The coin is flipped on the server – call it."}</p>
       </div>
       <div className="flex justify-center gap-3">
@@ -53,14 +54,14 @@ export function TossCallPanel({ home, away, busy, onCall }: { home: string; away
 }
 
 /** Shows the toss outcome; if the user won, asks bat or bowl. */
-export function TossResultPanel({ toss, userTeam, mustDecide, busy, onDecide, onContinue }: {
-  toss: TossState; userTeam: string; mustDecide: boolean; busy: boolean; onDecide: (c: "bat" | "bowl") => void; onContinue?: () => void;
+export function TossResultPanel({ toss, userTeam, mustDecide, busy, onDecide, onContinue, compact }: {
+  toss: TossState; userTeam: string; mustDecide: boolean; busy: boolean; onDecide: (c: "bat" | "bowl") => void; onContinue?: () => void; compact?: boolean;
 }) {
   const L = useLeague();
   const userWon = toss.winner === userTeam;
   return (
-    <div className="mx-auto max-w-lg space-y-5 text-center" role="status" aria-live="polite">
-      <Coin face={toss.coin} spinning={false} />
+    <div className={cn("mx-auto max-w-lg text-center", compact ? "space-y-3 sm:space-y-4" : "space-y-5")} role="status" aria-live="polite">
+      <div className={cn(compact && "[@media(max-height:520px)]:hidden")}><Coin face={toss.coin} spinning={false} small={compact} /></div>
       <div>
         <p className="text-sm text-muted">You called <b className="capitalize text-fg">{toss.call}</b> – it&apos;s <b className="capitalize text-fg">{toss.coin}</b>.</p>
         <h2 className="mt-1 font-display text-2xl font-bold">{userWon ? "You won the toss!" : `${L.teamName(toss.winner)} won the toss`}</h2>

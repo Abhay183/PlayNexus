@@ -193,27 +193,153 @@ test("idle tableau keeps everyone at home", () => {
 
 /* ------------------------------------------------------------------ camera framing (broadcast polish) */
 
-test("broadcast camera frames striker, keeper, slip and bowler's crease at 16:9, 16:10 and phone aspects", async () => {
+test("broadcast camera: striker, keeper, slip and the waiting bowler sit inside the HUD-safe band; stands at the top", async () => {
   const THREE = await import("three");
   const { CameraDirector, fitFov } = await import("./camera3d");
   assert.equal(fitFov(20, 16 / 9), 20);
   assert.ok(fitFov(20, 390 / 844) > 20 && fitFov(20, 390 / 844) <= 70);
-  for (const aspect of [16 / 9, 16 / 10, 844 / 390, 9 / 14, 390 / 844]) {
-    for (const off of [1, -1]) {
-      const d = new CameraDirector(aspect);
-      d.set("broadcast", undefined, true);
-      d.update(16, { ball: new THREE.Vector3(), ballVisible: false, actor: () => null, actorYaw: () => 0, stumps: (e) => new THREE.Vector3(0, e ? 20.12 : 0, 0.4), off });
-      d.camera.updateMatrixWorld(true);
-      const ndc = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).project(d.camera);
-      const pts = { striker: ndc(-0.42 * off, 1.05, 1.8), strikerFeet: ndc(-0.42 * off, 1.05, 0), keeper: ndc(0.55 * off, -11.5, 0.9), slip: ndc(2.4 * off, -11.5, 1.2), slip2: ndc(3.5 * off, -11, 1.2), crease: ndc(0.4, 19, 0) };
-      for (const [k, p] of Object.entries(pts)) assert.ok(Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.97, `${k} in frame at aspect ${aspect.toFixed(2)} (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
-      // TV framing: bowler's crease near the bottom edge, the 22 yards fill about half the frame height.
-      assert.ok(pts.crease.y < -0.7, `crease near the bottom at aspect ${aspect.toFixed(2)} (${pts.crease.y.toFixed(2)})`);
-      const pitchSpan = (pts.strikerFeet.y - pts.crease.y) / 2;
-      assert.ok(pitchSpan > (aspect >= 1.5 ? 0.52 : 0.38), `pitch span at aspect ${aspect.toFixed(2)} (${pitchSpan.toFixed(2)})`);
-      // Striker ≥ 19 % of the frame height at 16:9 / wider, ≥ 14 % on narrower (phone portrait) canvases.
-      const h = (pts.striker.y - pts.strikerFeet.y) / 2;
-      assert.ok(h >= (aspect >= 16 / 9 - 1e-6 ? 0.19 : 0.14), `striker height at aspect ${aspect.toFixed(2)} (${h.toFixed(3)})`);
+  const SAFE = { none: { top: 0, bottom: 0 }, desktop: { top: 0.06, bottom: 0.14 }, phone: { top: 0.08, bottom: 0.25 }, landscape: { top: 0.1, bottom: 0.28 } };
+  for (const [name, sa] of Object.entries(SAFE)) {
+    for (const aspect of [16 / 9, 16 / 10, 844 / 390, 9 / 14, 390 / 844]) {
+      for (const off of [1, -1]) {
+        const d = new CameraDirector(aspect);
+        d.setSafeArea(sa);
+        assert.deepEqual(d.getSafeArea(), sa);
+        d.set("broadcast", undefined, true);
+        d.update(16, { ball: new THREE.Vector3(), ballVisible: false, actor: () => null, actorYaw: () => 0, stumps: (e) => new THREE.Vector3(0, e ? 20.12 : 0, 0.4), off });
+        d.camera.updateMatrixWorld(true);
+        const ndc = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).project(d.camera);
+        const lo = -1 + 2 * sa.bottom, hi = 1 - 2 * sa.top;
+        const tag = `${name} @ ${aspect.toFixed(2)} off ${off}`;
+        const pts = {
+          striker: ndc(-0.42 * off, 1.05, 1.8), strikerFeet: ndc(-0.42 * off, 1.05, 0), keeper: ndc(0.55 * off, -11.5, 0.9),
+          slip: ndc(2.4 * off, -11.5, 1.2), bowlerHead: ndc(1.55 * off, PITCH_LEN + 2.3, 1.8),
+        };
+        for (const [k, p] of Object.entries(pts)) assert.ok(Math.abs(p.x) < 0.95 && p.y > lo && p.y < hi, `${k} inside the safe band (${tag}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+        // Horizon / far stand above the striker and still in frame (the "broadcast" look: stadium at the top).
+        const stand = ndc(0, PITCH_LEN + 75, 10);
+        assert.ok(stand.y > pts.striker.y && stand.y < 1, `far stand at the top (${tag}: ${stand.y.toFixed(2)})`);
+        // Striker size: ≥ 12 % of the canvas at desktop 16:9-ish, ≥ 7 % on the tightest phone layouts.
+        const h = (pts.striker.y - pts.strikerFeet.y) / 2;
+        assert.ok(h >= (aspect >= 1.5 && sa.bottom <= 0.14 ? 0.12 : 0.07), `striker height (${tag}: ${h.toFixed(3)})`);
+      }
     }
   }
+});
+
+test("safe-area lens: the safe fov maps exactly onto the band between the HUD insets", async () => {
+  const { safeLens, ndcOfAngle, CameraDirector } = await import("./camera3d");
+  for (const [top, bottom] of [[0, 0], [0.06, 0.14], [0.08, 0.25], [0.1, 0.28]]) {
+    const fovSafe = 24;
+    const L = safeLens(fovSafe, top, bottom);
+    assert.ok(Math.abs(L.scale - (1 - top - bottom)) < 1e-9);
+    assert.ok(L.fov >= fovSafe - 1e-9);
+    // Rays at ±fovSafe/2 hit the safe band edges (NDC −1 + 2·bottom and 1 − 2·top).
+    assert.ok(Math.abs(ndcOfAngle(fovSafe / 2, L.fov, L.offset) - (1 - 2 * top)) < 1e-6, `top edge ${top}/${bottom}`);
+    assert.ok(Math.abs(ndcOfAngle(-fovSafe / 2, L.fov, L.offset) - (-1 + 2 * bottom)) < 1e-6, `bottom edge ${top}/${bottom}`);
+  }
+  const d = new CameraDirector(16 / 9);
+  assert.deepEqual(d.getSafeArea(), { top: 0, bottom: 0 });
+});
+
+/* ------------------------------------------------------------------ presentations (pre / post-match moments) */
+
+test("presentation scripts: durations, reduced-motion variants, HUD hint, finite camera, coin lands on its result", async () => {
+  const P = await import("./presentations");
+  const s = byKey("four");
+  const ctx = s.ctx;
+  const bat = { kit: ctx.teams!.batting, players: [ctx.striker, ctx.nonStriker] };
+  const bowl = { kit: ctx.teams!.bowling, players: [ctx.bowler, ...ctx.fielders, ctx.keeper], keeperId: ctx.keeper.id, captainId: ctx.bowler.id };
+  const kits = ctx.teams!;
+  const build = (rm: boolean) => ({
+    prematch: P.preMatchScript(ctx, rm, kits),
+    toss: P.tossScript({ callerTeam: bat, otherTeam: bowl, call: "heads", result: "tails", winnerChoice: "bowl" }, rm, ctx),
+    walkout: P.walkoutScript({ battingTeam: bat, bowlingTeam: bowl, context: ctx }, rm, ctx),
+    innings: P.inningsBreakScript({ battingTeam: bat, bowlingTeam: bowl, context: ctx, scoreText: "ABC 154/6 (20)", targetText: "TARGET 155" }, rm, ctx),
+    winBat: P.matchWinScript({ winner: "batting", context: ctx }, rm, ctx),
+    winBowl: P.matchWinScript({ winner: "bowling", context: ctx }, rm, ctx),
+    trophy: P.trophyScript({ kit: kits.bowling, playerIds: [ctx.bowler.id, ...ctx.fielders.map((f) => f.id), ctx.keeper.id], captainId: ctx.bowler.id }, rm, ctx),
+  });
+  const full = build(false), reduced = build(true);
+  const bc = { eye: [0, -30, 7] as V3, look: [0, 10, 0] as V3, fov: 20 };
+  for (const [k, sc] of Object.entries(full)) {
+    const r = reduced[k as keyof typeof reduced];
+    assert.equal(sc.reducedMotion, false); assert.equal(r.reducedMotion, true);
+    assert.ok(r.duration <= sc.duration, `${k}: reduced motion is not longer`);
+    assert.ok(sc.duration <= 10_000, `${k}: ≤ 10 s (${sc.duration})`);
+    assert.equal(sc.hudHidden, k !== "prematch", `${k}: HUD hint`);
+    assert.equal(P.preMatchScript(ctx, false, kits).kind, "prematch");
+    for (const script of [sc, r]) {
+      const out = { eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: 0 };
+      for (let t = 0; t <= script.duration + 3000; t += 97) {
+        P.sampleCam(script, t, bc, out);
+        assert.ok([...out.eye, ...out.look, out.fov].every(Number.isFinite), `${k}: finite camera at ${t}`);
+        assert.ok(out.fov > 5 && out.fov < 80, `${k}: sane fov at ${t} (${out.fov})`);
+        assert.ok(out.eye[2] > 0.3, `${k}: camera above ground at ${t}`);
+      }
+      // Reduced motion: no orbit in the hold, and cuts instead of moves (sample at shot start == shot end).
+      if (script.reducedMotion) {
+        const a = { eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: 0 }, b = { eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: 0 };
+        P.sampleCam(script, script.duration + 1000, bc, a); P.sampleCam(script, script.duration + 9000, bc, b);
+        assert.deepEqual(a, b, `${k}: reduced-motion hold is static`);
+      }
+    }
+    // Deterministic: building the same moment twice gives the same timeline.
+    assert.deepEqual(JSON.stringify(sc.timeline), JSON.stringify(build(false)[k as keyof typeof full].timeline), `${k}: deterministic`);
+  }
+  // Coin: starts in the hand, lands at its target, face matches the result.
+  const toss = full.toss;
+  assert.ok(toss.coin);
+  const c = toss.coin!;
+  const end = P.coinState(c, c.t1 + 500, { x: 0, y: 0, z: 0, rot: 0 });
+  assert.ok(Math.abs(end.x - c.to[0]) < 1e-6 && Math.abs(end.y - c.to[1]) < 1e-6 && Math.abs(end.z - c.to[2]) < 1e-6);
+  const mid = P.coinState(c, (c.t0 + c.t1) / 2, { x: 0, y: 0, z: 0, rot: 0 });
+  assert.ok(mid.z > Math.max(c.from[2], c.to[2]), "coin rises during the flip");
+  const tails = P.coinState(c, c.t1, { x: 0, y: 0, z: 0, rot: 0 }).rot;
+  const heads = P.coinState(P.tossScript({ callerTeam: bat, otherTeam: bowl, call: "heads", result: "heads" }, false, ctx).coin!, c.t1, { x: 0, y: 0, z: 0, rot: 0 }).rot;
+  assert.ok(Math.abs(Math.cos(tails) - Math.cos(heads)) > 1.9, "heads and tails land on opposite faces");
+  // Trophy: captain + 10 team-mates with varied heights and unique shirt numbers.
+  const tr = full.trophy;
+  assert.ok(tr.trophy);
+  const people = tr.timeline.tracks.filter((t) => t.number !== undefined);
+  assert.ok(people.length >= 11, `trophy squad ${people.length}`);
+  assert.equal(new Set(people.map((t) => t.number)).size, people.length, "unique shirt numbers");
+  assert.ok(new Set(people.map((t) => (t.scale ?? 1).toFixed(3))).size >= 4, "varied heights");
+});
+
+test("presentation gate: promise resolves once on completion or skip, replaced / closed moments resolve completed:false, events in order", async () => {
+  const { PresentGate } = await import("./presentations");
+  const ev: string[] = [];
+  const g = new PresentGate((e) => ev.push(`${e.kind}:${e.phase}:${e.hudHidden}`));
+  // 1. plays to the end, then is left.
+  const a = g.open("toss", true);
+  assert.equal(g.playing, true);
+  assert.equal(g.finish(false), true);
+  assert.equal(g.finish(true), false, "finish is idempotent");
+  assert.deepEqual(await a, { skipped: false, completed: true });
+  assert.equal(g.active, true, "holds the end state until left");
+  assert.equal(g.close(), true);
+  assert.equal(g.active, false);
+  // 2. skipped.
+  const b = g.open("walkout", true);
+  g.finish(true);
+  assert.deepEqual(await b, { skipped: true, completed: true });
+  // 3. replaced by another moment mid-way.
+  const c = g.open("inningsBreak", true);
+  const d = g.open("matchWin", true);
+  assert.deepEqual(await c, { skipped: false, completed: false });
+  // 4. closed (ball played / stop) while playing.
+  g.close();
+  assert.deepEqual(await d, { skipped: false, completed: false });
+  assert.equal(g.close(), false, "closing twice is a no-op");
+  // 5. destroy closes silently.
+  const e = g.open("trophy", true);
+  g.close(true);
+  assert.deepEqual(await e, { skipped: false, completed: false });
+  assert.deepEqual(ev, [
+    "toss:start:true", "toss:hold:true", "toss:exit:false",
+    "walkout:start:true", "walkout:hold:true", "walkout:exit:false",
+    "inningsBreak:start:true", "inningsBreak:exit:false", "matchWin:start:true", "matchWin:exit:false",
+    "trophy:start:true",
+  ]);
 });

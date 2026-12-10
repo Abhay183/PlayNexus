@@ -16,7 +16,7 @@ export function playerLine(p: Player) {
   return `${p.bat}HB${p.bowl !== "none" ? ` · ${p.arm === "L" && !style.startsWith("Left-arm") ? "L-arm " : ""}${style}` : ""} · ${p.nation}`;
 }
 
-function Rating({ label, v }: { label: string; v: number }) {
+export function Rating({ label, v }: { label: string; v: number }) {
   return (
     <span className="inline-flex items-center gap-1 text-[11px] text-muted" title={`${label} rating ${Math.round(v)} / 100`}>
       {label}<span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-white/10"><span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-violet to-cyan" style={{ width: `${v}%` }} /></span><span className="tabular-nums text-fg/80">{Math.round(v)}</span>
@@ -133,7 +133,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
                 {p.role === "WK" && wks.length > 1 && (
                   <label className="flex shrink-0 items-center gap-1 text-[11px] text-muted"><input type="radio" name="keeper" checked={effKeeper === p.id} onChange={() => setKeeper(p.id)} className="accent-violet" /> Gloves</label>
                 )}
-                {p.role === "WK" && wks.length === 1 && <span className="shrink-0 rounded bg-warning/15 px-1.5 text-[10px] font-bold text-warning" title="Keeps wicket">†</span>}
+                {p.role === "WK" && wks.length === 1 && <span className="shrink-0 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning" title="Keeps wicket">† Keeper</span>}
                 {leaders && (
                   <span className="flex shrink-0 gap-0.5" role="group" aria-label={`Leadership for ${p.name}`}>
                     <button type="button" onClick={() => setLead("captain", p.id)} aria-pressed={captain === p.id} title="Captain" className={cn("grid h-7 w-7 place-items-center rounded-md text-[11px] font-extrabold", captain === p.id ? "bg-warning text-[#2A1A00]" : "text-muted hover:bg-white/5")}>C</button>
@@ -141,8 +141,8 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
                   </span>
                 )}
                 <div className="flex shrink-0 gap-0.5">
-                  <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Move ${p.name} up`} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => move(i, i + 1)} disabled={i === xi.length - 1} aria-label={`Move ${p.name} down`} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Move ${p.name} up`} className="grid h-8 w-8 place-items-center rounded-lg text-fg/70 hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => move(i, i + 1)} disabled={i === xi.length - 1} aria-label={`Move ${p.name} down`} className="grid h-8 w-8 place-items-center rounded-lg text-fg/70 hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setXi(xi.filter((x) => x !== p.id))} aria-label={`Drop ${p.name}`} className="grid h-8 w-8 place-items-center rounded-lg text-danger/80 hover:bg-danger/10 hover:text-danger"><Minus className="h-4 w-4" /></button>
                 </div>
               </PlayerRow>
@@ -154,7 +154,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
           <ul className="space-y-1.5">
             {bench.map((p) => (
               <PlayerRow key={p.id} p={p}>
-                <button type="button" onClick={() => setXi([...xi, p.id])} disabled={xi.length >= XI_SIZE} aria-label={`Add ${p.name}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-success hover:bg-success/10 disabled:opacity-30"><Plus className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setXi([...xi, p.id])} disabled={xi.length >= XI_SIZE} aria-label={`Add ${p.name}`} className="flex h-9 shrink-0 items-center gap-1 rounded-lg border border-success/40 bg-success/10 px-2.5 text-xs font-bold text-success hover:bg-success/20 disabled:border-line disabled:bg-transparent disabled:text-fg/50"><Plus className="h-4 w-4" aria-hidden />Add</button>
               </PlayerRow>
             ))}
           </ul>

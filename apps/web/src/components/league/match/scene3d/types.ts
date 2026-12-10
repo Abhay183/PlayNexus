@@ -104,6 +104,104 @@ export interface OverlayPayload {
 export interface SceneCallbacks {
   onCue?: (cue: SceneCue, intensity: number) => void;
   onOverlay?: (kind: OverlayKind, payload: OverlayPayload) => void;
+  /** A presentation moment started / reached its hold / was left (HUD hint: hide the score bug while `hudHidden`). */
+  onPresentation?: (e: PresentationEvent) => void;
+  /** The render tier changed (auto quality stepping, or setQuality). */
+  onQualityChange?: (q: SceneQuality, reason: "auto" | "manual") => void;
+}
+
+/**
+ * Canvas band the cameras frame their subject in, as fractions of the canvas height (HUD insets). The canvas still
+ * renders edge to edge; the strips under the HUD just show extra ground / stand. Each value is clamped to 0..0.45.
+ */
+export interface SafeArea { top?: number; bottom?: number }
+
+export interface AutoQualityOptions {
+  /** Lowest / highest tier the auto tuner may pick (default low / high). */
+  min?: SceneQuality;
+  max?: SceneQuality;
+  /** Tier to start from (default: the current one). */
+  start?: SceneQuality;
+}
+
+/* ---------------------------------------------------------------- presentation moments (v2) */
+
+export type PresentationKind = "prematch" | "toss" | "walkout" | "inningsBreak" | "matchWin" | "trophy";
+
+export interface PresentationEvent {
+  kind: PresentationKind;
+  /** start: began · hold: scripted part finished, holding the end state · exit: left (HUD may return). */
+  phase: "start" | "hold" | "exit";
+  hudHidden: boolean;
+}
+
+/** Result of a presentation promise (never rejects). */
+export interface PresentResult {
+  /** Ended early by skip(). */
+  skipped: boolean;
+  /** False when it was replaced / stopped / destroyed before its scripted part ended. */
+  completed: boolean;
+}
+
+/** A side for the presentation moments. Missing players get generic ids (rigs still look varied). */
+export interface PresentTeam {
+  kit: Kit;
+  /** The XI (≤ 11 used). */
+  players?: ScenePlayer[];
+  /** Default: players[0]. */
+  captainId?: string;
+  keeperId?: string;
+}
+
+export interface TossPresentation {
+  callerTeam: PresentTeam;
+  otherTeam: PresentTeam;
+  call: "heads" | "tails";
+  result: "heads" | "tails";
+  /** What the toss winner chose (shown as a gesture), if already known. */
+  winnerChoice?: "bat" | "bowl" | null;
+}
+
+export interface WalkoutPresentation {
+  battingTeam: PresentTeam;
+  bowlingTeam: PresentTeam;
+  /** Ends in this pre-ball tableau (fielders at their spots, openers at the crease). */
+  context?: MatchContext;
+}
+
+export interface InningsBreakPresentation {
+  /** The side that just batted. */
+  battingTeam: PresentTeam;
+  bowlingTeam: PresentTeam;
+  /** Tableau the players walk off from (last ball's context). */
+  context?: MatchContext;
+  /** Big-screen lines (real values only), e.g. "NBR 154/6 (20)" and "TARGET 155". */
+  scoreText?: string;
+  targetText?: string;
+}
+
+export interface MatchWinPresentation {
+  /** Winner relative to the innings of `context` (the side batting on the last ball). */
+  winner: "batting" | "bowling";
+  context?: MatchContext;
+  battingTeam?: PresentTeam;
+  bowlingTeam?: PresentTeam;
+  /** Big-screen line, e.g. "PKM WON BY 17 RUNS". */
+  resultText?: string;
+}
+
+export interface TrophyPresentationOptions {
+  kit: Kit;
+  playerIds: string[];
+  players?: ScenePlayer[];
+  captainId?: string;
+  teamName?: string;
+}
+
+export interface PreMatchOptions {
+  context?: Partial<MatchContext>;
+  teams?: Partial<SceneTeams>;
+  conditions?: Partial<SceneConditions>;
 }
 
 export interface CricketSceneOptions extends SceneCallbacks {
@@ -118,6 +216,8 @@ export interface CricketSceneOptions extends SceneCallbacks {
   leagueShort?: string;
   /** Device pixel ratio override (tests); default window.devicePixelRatio capped per quality. */
   pixelRatio?: number;
+  /** HUD insets the cameras keep the action out of (default { top: 0.06, bottom: 0.14 }). */
+  safeArea?: SafeArea;
   /** WebGL context lost (show the 2D fallback / a message) and restored. */
   onContextLost?: () => void;
   onContextRestored?: () => void;

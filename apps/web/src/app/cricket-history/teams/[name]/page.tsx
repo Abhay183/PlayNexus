@@ -76,6 +76,16 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
           <Panel title="Top run-scorers for this team"><BatLeaderTable rows={d.topRunScorers} label="Top run-scorers" /></Panel>
           <Panel title="Top wicket-takers for this team"><BowlLeaderTable rows={d.topWicketTakers} label="Top wicket-takers" /></Panel>
         </div>
+        {d.toss && d.toss.matches > 0 && (
+          <Panel title="Toss" subtitle="Computed from the toss recorded for each match in the data. Results count matches with a winner (ties and no results excluded).">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Tosses won" value={`${d.toss.won.tosses} of ${d.toss.matches}`} />
+              <Stat label="Chose to bat / field" value={`${d.toss.won.choseBat} / ${d.toss.won.choseField}`} />
+              <Stat label="Won match after winning toss" value={`${d.toss.won.tossWinnerWon} of ${d.toss.won.decided}`} hint={d.toss.won.decided ? `${Math.round((100 * d.toss.won.tossWinnerWon) / d.toss.won.decided)}%` : undefined} />
+              <Stat label="Won match after losing toss" value={`${d.toss.lostTossWon} of ${d.toss.lostTossDecided}`} hint={d.toss.lostTossDecided ? `${Math.round((100 * d.toss.lostTossWon) / d.toss.lostTossDecided)}%` : undefined} />
+            </div>
+          </Panel>
+        )}
         <div className="grid gap-6 xl:grid-cols-2">
           <Panel title="Highest totals"><TotalsTable rows={d.highestTotals} label="Highest totals" /></Panel>
           <Panel title="Not in the source data">

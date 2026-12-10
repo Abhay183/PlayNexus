@@ -57,6 +57,10 @@ export interface Track {
   /** Rig is mirrored (left-handed batter / left-arm bowler). */
   mirror: boolean;
   actions: Action[];
+  /** Presentation extras: body height factor, standing height (podium) and shirt number. */
+  scale?: number;
+  z?: number;
+  number?: number;
 }
 
 export interface CamDirective { t: number; mode: CameraMode; cut: boolean; focus?: ActorId | "ball" | "stumps0" | "stumps1" }
@@ -125,7 +129,8 @@ const RUN_MOVE = 1170;
 const SHOT_CLIP: Record<Shot, string> = { defend: "defend", ground: "drive", loft: "loft", drive: "drive", cut: "cut", pull: "pull", sweep: "sweep" };
 const aimOf = (d: Direction) => (d === "off" ? 1 : d === "leg" ? -1 : 0);
 
-class Builder {
+/** Track builder (also used by presentations.ts). */
+export class Builder {
   tracks = new Map<ActorId, Track>();
   pos = new Map<ActorId, V2>();
   free = new Map<ActorId, number>();
@@ -912,9 +917,13 @@ export function buildIdle(ctx: MatchContext): Timeline {
     const first = tr.actions[0];
     const home: V2 = tr.id.startsWith("f") ? (tr.actions[tr.actions.length - 1].to) : first.from;
     const clip = tr.id === "bowler" ? "idle" : first.clip === "walkIn" ? "ready" : first.clip;
-    tr.actions = [{ ...first, clip, from: home, to: home, m0: 0, m1: 0, gait: undefined, upper: undefined }];
+    // Between balls the bowler waits beside the umpire, ball in hand (in the broadcast frame), then cuts to his mark.
+    const bowlerSide = (ctx.bowler.arm ?? "R") === "L" ? -1 : 1;
+    const at: V2 = tr.id === "bowler" ? [1.55 * bowlerSide, PITCH_LEN + 2.3] : home;
+    const face = tr.id === "bowler" ? { k: "at" as const, x: 0, y: 0 } : first.face;
+    tr.actions = [{ ...first, clip, from: at, to: at, face, m0: 0, m1: 0, gait: undefined, upper: undefined }];
   }
-  tl.ball = [{ k: "held", t0: 0, t1: 1e9, actor: "bowler", p: [0, PITCH_LEN + 8, 1] }];
+  tl.ball = [{ k: "held", t0: 0, t1: 1e9, actor: "bowler", p: [0, PITCH_LEN + 2.3, 1] }];
   tl.cues = []; tl.overlays = []; tl.cams = [{ t: 0, mode: "broadcast", cut: true }]; tl.crowd = [{ t: 0, level: 0.15, wave: false }];
   tl.end = 1e9; tl.pending = false; tl.kind = "idle";
   return tl;

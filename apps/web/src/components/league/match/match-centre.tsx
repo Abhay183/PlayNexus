@@ -20,10 +20,10 @@
  * skips it (never a new ball). Replays are purely visual: they never call the driver.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, BarChart3, Info, Keyboard, ListOrdered, MessageSquareText, PanelBottomOpen, Pause, Play, RefreshCw, Repeat2, Settings2, ShieldCheck, SkipForward, Target, Video, WifiOff, X, FastForward } from "lucide-react";
+import { AlertTriangle, BarChart3, Keyboard, ListOrdered, Maximize2, MessageSquareText, Minimize2, PanelBottomOpen, PanelRightClose, PanelRightOpen, Pause, Play, RectangleHorizontal, RefreshCw, Repeat2, Settings2, ShieldCheck, SkipForward, Target, Trophy, Video, WifiOff, X, FastForward } from "lucide-react";
 import {
-  buildScorecard, FIELD_PRESETS, FIXED_DIRECTION, isSpin, LEGACY_SHOTS, TIMING_CLAMP_MS, type BallEvent, type Conditions, type DeliveryKind, type Difficulty, type Direction,
-  type Delivery, type FieldPreset, type InputLine, type MatchAction, type MatchState, type Shot,
+  buildScorecard, FIELD_PRESETS, oversString, FIXED_DIRECTION, isSpin, LEGACY_SHOTS, TIMING_CLAMP_MS, type BallEvent, type Conditions, type DeliveryKind, type Difficulty, type Direction,
+  type Delivery, type FieldPreset, type InningsState, type InputLine, type MatchAction, type MatchState, type Shot,
 } from "@/league/engine";
 import { useEffectivePreferences, usePreferences } from "@/lib/preferences-hooks";
 import { MATCH_CAMERAS, preferences, type MatchCamera, type MatchQuality } from "@/lib/preferences";
@@ -35,19 +35,20 @@ import { Crest, teamMark } from "../team";
 import { BowlerPicker } from "./bowler-picker";
 import { EventBanner, PlayerCardView, ScoreBar, SpeedGun, TimingChip, type Banner, type BannerTone, type PlayerCard } from "./broadcast-hud";
 import { BatControls, BowlControls, directionOrder, lineOrder, SHOTS, type BatPhase } from "./controls";
-import { BatControlsV3, BowlControlsV3, ConditionsCard, FieldPanel, fieldNow, SHOTS_V3, TimingGuide, type BowlPick } from "./controls-v3";
+import { BatControlsV3, BowlControlsV3, ConditionsChip, FieldPanel, fieldNow, SHOTS_V3, TimingGuide, type BowlPick } from "./controls-v3";
 import { ballHeadline, cardFor, currentInnings, timingFeedback, type TimingFeedback } from "./derive";
 import { DriverError, type ActResult, type MatchDriver } from "./driver";
 import { debugDeliveryStart, debugLog } from "./state/debug";
 import { batPhaseOf, DeliveryMachine, INITIAL_DELIVERY, TimerBag, type DeliveryState } from "./state/delivery-machine";
 import { Commentary, feedOf } from "./hud";
 import { MatchAudio } from "./match-audio";
-import { MatchStage, type StageHandle, type StageMode } from "./match-stage";
+import { MatchStage, type Presentation, type StageHandle, type StageMode } from "./match-stage";
 import { inningsOf, milestonesBetween, sceneHints, type Milestone } from "./milestones";
-import { InningsSummary, MatchSummary, PotmCard, ResultCard } from "./result-panel";
+import { MatchSummary, PotmCard, ResultCard } from "./result-panel";
 import { MatchHeaderBar, type HeaderInfo, type MatchStatus } from "./match-header";
-import { BroadcastKeyframes, ChoiceMenu, IconButton, initialsName, KeyRow, MatchDialog } from "./match-ui";
-import { kitOf, sceneContextFor, teamsFor, type CameraMode, type MatchContext, type OverlayKind, type OverlayPayload, type SceneTeams } from "./scene3d";
+import { BroadcastKeyframes, ChoiceMenu, IconButton, initialsName, KeyRow, MatchDialog, MatchLayoutStyles } from "./match-ui";
+import { Kbd } from "@/components/ui/kbd";
+import { kitOf, sceneContextFor, teamsFor, type CameraMode, type MatchContext, type OverlayKind, type OverlayPayload, type PresentTeam, type ScenePlayer, type SceneTeams } from "./scene3d";
 import { leagueSfx } from "./sfx";
 import { TossCallPanel, TossResultPanel } from "./toss-panel";
 import { XIPicker } from "./xi-picker";
@@ -57,6 +58,8 @@ import { DIFFICULTY_LABEL } from "@/lib/league-api";
 type Interlude = { kind: "break" | "super"; from: number } | null;
 const CAM_LABEL: Record<MatchCamera, string> = { auto: "Director (auto)", broadcast: "Broadcast", bowler: "Bowler end", batter: "Batter close-up", ball: "Ball tracking", boundary: "Boundary", overview: "Overview (top-down)", side: "Side-on", spider: "Spider cam (aerial)" };
 const REPLAY_CAMS: { id: CameraMode | "auto"; label: string }[] = [{ id: "auto", label: "Director" }, { id: "broadcast", label: "Broadcast" }, { id: "batter", label: "Batter" }, { id: "ball", label: "Ball" }, { id: "wicket", label: "Stumps" }, { id: "side", label: "Side-on" }, { id: "spider", label: "Spider cam" }, { id: "overview", label: "Overview" }];
+const THEATRE_KEY = "pn:match-theatre";
+const IMM_OFFER_KEY = "pn:match-fullscreen-offered";
 const DISMISS: Record<string, string> = { bowled: "Bowled", caught: "Caught", lbw: "LBW", run_out: "Run out", stumped: "Stumped", hit_wicket: "Hit wicket" };
 /** Landscape phones (classes written out in full so Tailwind sees them): `[@media(orientation:landscape)_and_(max-height:520px)]:` – the stage fills the screen, controls float over it. */
 
@@ -64,7 +67,9 @@ export interface MatchCentreProps {
   driver: MatchDriver;
   initial: MatchState | null;
   /** Needed when `initial` is null (a season match that hasn't started). `final`: a season / tournament final (trophy presentation). */
-  meta: { home: string; away: string; userTeam: string; overs: number; difficulty: Difficulty; engineVersion?: number; conditions?: Conditions | null; final?: boolean };
+  meta: { home: string; away: string; userTeam: string; overs: number; difficulty: Difficulty; engineVersion?: number; conditions?: Conditions | null; final?: boolean;
+    /** Competition name for the champions graphic (tournament name / season label). Default: the tournament name from the back link, else the league name. */
+    competition?: string };
   onStateChange?: (st: MatchState) => void;
   /** Rendered in the result card when the match is over (e.g. "Back to season"). */
   doneActions?: ReactNode;
@@ -73,6 +78,18 @@ export interface MatchCentreProps {
 }
 
 let bannerSeq = 0;
+
+/**
+ * Scene context between balls. At the start of an over the bowler isn't chosen yet (pending BOWLER): the tableau
+ * keeps the batters, keeper and fielders with a stand-in bowler (last over's bowler, else the first eligible one)
+ * at the top of the mark instead of an empty pitch.
+ */
+function idleContext(st: MatchState, inn: InningsState): MatchContext | null {
+  const ctx = sceneContextFor(st, inn);
+  if (ctx) return ctx;
+  const stand = st.pending?.kind === "BOWLER" ? st.pending.eligible[0] : undefined;
+  return stand ? sceneContextFor(st, { ...inn, bowler: stand }) : null;
+}
 
 /** Worth a replay: wickets, boundaries, the last ball of an innings / the match. */
 const notable = (e: BallEvent, after: MatchState) => !!(e.wicket && !e.freeHitSaved) || e.boundary !== null || after.phase === "DONE" || (inningsOf(after, e)?.inn !== currentInnings(after));
@@ -110,6 +127,28 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Viewing modes: theatre (desktop: full-width stage, side panel as an overlay) and immersive full screen
+  // (Fullscreen API where supported, otherwise a fixed full-viewport layer – iOS Safari).
+  const [theatre, setTheatre] = useState(false);
+  const [imm, setImm] = useState(false);
+  const [drawer, setDrawer] = useState(true);
+  const [immOffer, setImmOffer] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stageBox = useRef<HTMLDivElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const lowerRef = useRef<HTMLDivElement>(null);
+  /** Broadcast presentation running on the stage (toss, walk-out, innings break, winning moment) – inputs only skip it. */
+  const [presenting, setPresenting] = useState<null | "toss" | "walkout" | "inningsBreak" | "matchWin">(null);
+  const presentingRef = useRef(false);
+  const [tossShown, setTossShown] = useState(() => !!initial?.toss);
+  const [celebrating, setCelebrating] = useState(false);
+  const [trophyOn, setTrophyOn] = useState(false);
+  /** NEW BATTER card is up: the dock already names the incoming batter (the state commits after the sequence). */
+  const [nextIn, setNextIn] = useState<string | null>(null);
+  const [replayProg, setReplayProg] = useState(0);
+  /** The scene hides the score bug during toss / walk-out / break / winning moment / trophy (and brings it back on exit). */
+  const [hudHidden, setHudHidden] = useState(false);
   /** Speed-gun graphic of the ball in play (shown from the release frame). */
   const [gun, setGun] = useState<(Delivery & { id: number }) | null>(null);
   const ballDel = useRef<Delivery | null>(null);
@@ -226,7 +265,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       case "FREE_HIT": pushBanner("extra", "FREE HIT", "Next ball: the batter can only be run out", 1800); break;
       case "BYES": pushBanner("extra", `${p.runs ?? 1} BYE${(p.runs ?? 1) > 1 ? "S" : ""}`, undefined, 1500); break;
       case "LEG_BYES": pushBanner("extra", `${p.runs ?? 1} LEG BYE${(p.runs ?? 1) > 1 ? "S" : ""}`, undefined, 1500); break;
-      case "NEW_BATTER": if (p.player && cur) setCard({ kind: "NEW_BATTER", playerId: p.player.id, team: cur.battingTeam, id: ++bannerSeq }); break;
+      case "NEW_BATTER": if (p.player && cur) { setCard({ kind: "NEW_BATTER", playerId: p.player.id, team: cur.battingTeam, id: ++bannerSeq }); setNextIn(p.player.name); } break;
       case "REPLAY": if (!p.on) { replayingRef.current = false; setReplaying(false); } break;
       default: break;
     }
@@ -242,8 +281,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     else if (h.tone === "extra") pushBanner("extra", h.text.toUpperCase());
     if (e.wicket && !e.freeHitSaved) {
       const ai = currentInnings(after);
-      if (ai && after.phase === "PLAY" && ai.striker && ai.striker !== e.striker && ai.striker !== e.nonStriker) setCard({ kind: "NEW_BATTER", playerId: ai.striker, team: ai.battingTeam, id: ++bannerSeq });
-      else if (ai && after.phase === "PLAY" && ai.nonStriker && ai.nonStriker !== e.striker && ai.nonStriker !== e.nonStriker) setCard({ kind: "NEW_BATTER", playerId: ai.nonStriker, team: ai.battingTeam, id: ++bannerSeq });
+      const inId = ai && after.phase === "PLAY" ? [ai.striker, ai.nonStriker].find((x) => x && x !== e.striker && x !== e.nonStriker) : undefined;
+      if (ai && inId) { setCard({ kind: "NEW_BATTER", playerId: inId, team: ai.battingTeam, id: ++bannerSeq }); setNextIn(playerName(inId)); }
     }
   }, [pushBanner, playerName]);
 
@@ -263,6 +302,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     const prev = truth.current;
     truth.current = next;
     setSt(next);
+    setNextIn(null);
     onStateChange?.(next);
     if (prev && next.phase !== "DONE" && next.innings.length > prev.innings.length && prev.innings.length > 0) {
       const sup = next.innings[next.innings.length - 1].superOver > 0;
@@ -271,6 +311,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (prev) showMilestones(milestonesBetween(prev, next, { player: (id) => L.player(id)?.name ?? id, team: (id) => L.teamName(id) }, events));
     if (next.phase === "DONE" && prev?.phase !== "DONE" && next.result) {
       if (next.result.winner === userTeam) { leagueSfx.win(); audio.win(); } else leagueSfx.lose();
+      // Winning moment on the stage before the result card (3D only; reduced motion goes straight to the card).
+      if (stage.current?.mode() === "3d" && next.result.winner) setCelebrating(true);
     }
   }, [onStateChange, userTeam, showMilestones, L, audio]);
 
@@ -294,6 +336,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     const strikerHand = L.player(ctx?.striker.id ?? i.striker)?.bat ?? "R";
     const view = p?.kind === "BAT" || (i.battingTeam === userTeam && p?.kind !== "BOWL") ? "bat" : "bowl";
     const scoreText = `${L.teamShort(i.battingTeam)} ${i.runs}/${i.wickets} · ${Math.floor(i.legal / 6)}.${i.legal % 6} ov`;
+    // A null context keeps the last tableau on the stage (never an empty pitch).
     stage.current?.setContext(ctx ? { ...ctx, scoreText } : null, {
       view, hand: strikerHand,
       colors: { bat: teamMark(bt), batTrim: bt?.colors.accent ?? "#22D3EE", bowl: teamMark(bw), bowlTrim: bw?.colors.accent ?? "#22D3EE", crowdA: teamMark(L.team(s.config.home)), crowdB: teamMark(L.team(s.config.away)) },
@@ -385,7 +428,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
 
   useEffect(() => {
     if (!st || !inn || st.phase !== "PLAY") return;
-    pushContext(st, sceneContextFor(st, inn));
+    pushContext(st, idleContext(st, inn));
   }, [st, inn, pushContext, stageMode]);
 
   /** After the server answered: play the user's ball through to its decided outcome, AI balls, commit, READY. */
@@ -413,16 +456,53 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     machine.send({ type: "COMMITTED", id });
   }, [machine, timers, audio, nextCtx, bannersFor2D, fastForward, commit, showGun]);
 
+  /** Phones: a delivery starts with the stage on screen (the dock may have been scrolled). */
+  const revealStage = useCallback(() => {
+    const el = stageBox.current;
+    if (!el || imm) return;
+    const r = el.getBoundingClientRect();
+    // Below the sticky site header (~4rem); only when the stage is partly off screen.
+    if (r.top < 56 || r.bottom > window.innerHeight + 4) window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 64) });
+  }, [imm]);
+
+  /* ------------------------------------------------------------ presentations (purely visual, never a ball) */
+
+  /** Runs one stage presentation; inputs meanwhile only skip it. Resolves when it ends or is skipped. */
+  // The scene shortens every moment for reduced motion (static coin, no orbit), so they run in both modes.
+  const presentSeq = useRef(0);
+  const present = useCallback(async (p: Presentation) => {
+    const sg = stage.current;
+    if (!sg || sg.mode() !== "3d" || machine.state.phase !== "READY") return;
+    const my = ++presentSeq.current;
+    presentingRef.current = true;
+    setPresenting(p.kind === "preMatch" ? null : p.kind);
+    try { await sg.present(p); } finally {
+      if (presentSeq.current === my) { presentingRef.current = false; setPresenting(null); }
+    }
+  }, [machine]);
+  const skipPresentation = useCallback(() => {
+    skipGuard.current = performance.now() + 650;
+    stage.current?.endPresentation("skip");
+  }, []);
+  /** A side as the presentation moments need it (the XI when picked, else the first 11 of the squad). */
+  const presentTeam = useCallback((s: MatchState | null, id: string): PresentTeam => {
+    const xi = s?.xi[id];
+    const ids = xi?.players ?? L.squad(id).slice(0, 11).map((p) => p.id);
+    const players: ScenePlayer[] = ids.map((pid) => { const p = L.player(pid); return p ? { id: p.id, name: p.name, short: p.short, hand: p.bat, role: p.role, bowl: p.bowl, arm: p.arm } : { id: pid, name: pid }; });
+    return { kit: kitOf(L.team(id)), players, captainId: xi?.captain, keeperId: xi?.keeper };
+  }, [L]);
+
   /* ------------------------------------------------------------ batting */
 
   const face = useCallback(() => {
     const s = truth.current;
-    if (!s || s.pending?.kind !== "BAT" || pausedRef.current || replayingRef.current) return;
+    if (!s || s.pending?.kind !== "BAT" || pausedRef.current || replayingRef.current || presentingRef.current) return;
     const sg = stage.current;
     if (!sg || sg.mode() === "loading") return;
     const id = machine.newId("bat");
     if (!machine.send({ type: "FACE", id })) return; // a delivery is already active: ignore
     debugDeliveryStart(id, "bat");
+    revealStage();
     setError(null);
     setReplayable(false);
     setCard(null);
@@ -442,7 +522,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       // Never pressed: swing automatically at the latest allowed moment (same path as a manual swing; first one wins).
       lateTimer.current = timers.set(() => swingRef.current({ id, late: true }), t.arriveAt - now + TIMING_CLAMP_MS);
     }, () => cancelUnsent());
-  }, [machine, timers, audio, cancelUnsent, showGun]);
+  }, [machine, timers, audio, cancelUnsent, showGun, revealStage]);
 
   const swing = useCallback(async (o: { id?: string; late?: boolean } = {}) => {
     const s = truth.current;
@@ -472,16 +552,17 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   /* ------------------------------------------------------------ bowling */
 
   const startBowl = useCallback(() => {
-    if (truth.current?.pending?.kind !== "BOWL" || pausedRef.current || replayingRef.current || stage.current?.mode() === "loading") return;
+    if (truth.current?.pending?.kind !== "BOWL" || pausedRef.current || replayingRef.current || presentingRef.current || stage.current?.mode() === "loading") return;
     const id = machine.newId("bowl");
     if (!machine.send({ type: "START_BOWL", id })) return;
     debugDeliveryStart(id, "bowl");
+    revealStage();
     setError(null);
     setReplayable(false);
     setCard(null);
     setQueue([]);
     audio.wake();
-  }, [machine, audio]);
+  }, [machine, audio, revealStage]);
 
   const lockBowl = useCallback(async (accuracy: number) => {
     const s = truth.current;
@@ -513,13 +594,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   /** Skips the running outcome sequence, replay or highlights. Never starts a ball. */
   const skip = useCallback(() => {
     skipGuard.current = performance.now() + 650;
+    if (presentingRef.current) { stage.current?.endPresentation("skip"); return; }
     if (simming) skipAll.current = true;
     stage.current?.skip();
   }, [simming]);
 
   const startReplay = useCallback(async (speed = replaySpeed, cam = replayCam) => {
     const sg = stage.current;
-    if (!sg || !replayable || machine.state.phase !== "READY" || replayingRef.current || pausedRef.current) return;
+    if (!sg || !replayable || machine.state.phase !== "READY" || replayingRef.current || pausedRef.current || presentingRef.current) return;
     replayingRef.current = true;
     setReplaying(true);
     setLiveText(`Replay, ${speed === 1 ? "full" : speed === 0.5 ? "half" : "quarter"} speed`);
@@ -563,6 +645,66 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const setCamera = useCallback((c: MatchCamera) => { preferences.set({ matchCamera: c }); }, []);
   const setQuality = useCallback((q: MatchQuality) => { preferences.set({ matchQuality: q }); }, []);
 
+  /* ------------------------------------------------------------ theatre / full screen */
+
+  const exitImm = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    setImm(false);
+  }, []);
+  const enterImm = useCallback(() => {
+    setImm(true);
+    setSettingsOpen(false);
+    setImmOffer(false);
+    try { localStorage.setItem(IMM_OFFER_KEY, "1"); } catch { /* not remembered */ }
+    const el = rootRef.current;
+    // Real full screen where the browser allows it (desktop, Android); otherwise the fixed full-viewport layer.
+    if (el && document.fullscreenEnabled && !document.fullscreenElement) void el.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  }, []);
+  const toggleImm = useCallback(() => { if (imm) exitImm(); else enterImm(); }, [imm, enterImm, exitImm]);
+  const toggleTheatre = useCallback(() => {
+    setTheatre((t) => {
+      try { localStorage.setItem(THEATRE_KEY, t ? "0" : "1"); } catch { /* not remembered */ }
+      return !t;
+    });
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is browser-only; read after hydration
+  useEffect(() => { try { setTheatre(localStorage.getItem(THEATRE_KEY) === "1"); } catch { /* default off */ } }, []);
+  // The browser left full screen (Esc, gesture): leave the immersive layer too.
+  useEffect(() => {
+    const on = () => { if (!document.fullscreenElement) setImm(false); };
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  // Immersive layer: no page scroll / overscroll bounce behind it (iOS fallback); restored on exit.
+  useEffect(() => {
+    if (!imm) return;
+    const h = document.documentElement, b = document.body;
+    const prev = [h.style.overflow, b.style.overflow, b.style.overscrollBehavior];
+    const y = window.scrollY;
+    h.style.overflow = "hidden"; b.style.overflow = "hidden"; b.style.overscrollBehavior = "none";
+    // Leaving restores the page exactly where it was.
+    return () => { h.style.overflow = prev[0]; b.style.overflow = prev[1]; b.style.overscrollBehavior = prev[2]; requestAnimationFrame(() => window.scrollTo({ top: y })); };
+  }, [imm]);
+  useEffect(() => () => { if (document.fullscreenElement && document.fullscreenElement === rootRef.current) void document.exitFullscreen().catch(() => {}); }, []);
+  // Phones: offer full screen once when play starts (dismissible, remembered on this device).
+  const playing = st?.phase === "PLAY";
+  useEffect(() => {
+    if (!playing) return;
+    let seen = true;
+    try { seen = localStorage.getItem(IMM_OFFER_KEY) === "1"; } catch { /* treat as seen */ }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- device check (matchMedia) after hydration
+    if (!seen && window.matchMedia("(max-width: 767px), (max-height: 520px)").matches && window.matchMedia("(pointer: coarse)").matches) setImmOffer(true);
+  }, [playing]);
+  const dismissImmOffer = useCallback(() => {
+    setImmOffer(false);
+    try { localStorage.setItem(IMM_OFFER_KEY, "1"); } catch { /* not remembered */ }
+  }, []);
+
+  const closeInterlude = useCallback(() => {
+    stage.current?.endPresentation("exit");
+    setInterlude(null);
+  }, []);
+
   /* ------------------------------------------------------------ lifecycle guards */
 
   // Tab hidden / app backgrounded mid run-up or meter: the ball hasn't been sent, so abandon it cleanly (timers
@@ -579,15 +721,29 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || interlude || confirmSim || keysOpen || sheetOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || confirmSim || keysOpen || sheetOpen || e.metaKey || e.ctrlKey || e.altKey) return;
       const s = truth.current;
       const p = s?.pending;
       const action = e.code === "Space" || e.key === "Enter";
       const k = e.key.toLowerCase();
+      // The graphics popover is open: Escape closes it; action keys never start a ball behind it.
+      if (settingsOpen) { if (e.key === "Escape") { e.preventDefault(); setSettingsOpen(false); } else if (action) e.preventDefault(); return; }
       // Held keys auto-repeat: only a fresh press may face / swing / bowl.
       if (e.repeat) { if (action) e.preventDefault(); return; }
+      // Innings break card: Space / Enter continue (it never starts the next ball – that needs a fresh press).
+      if (interlude) {
+        if (action) { e.preventDefault(); skipGuard.current = performance.now() + 650; closeInterlude(); }
+        return;
+      }
+      if (k === "f" && s && (s.phase === "PLAY" || s.phase === "DONE")) { e.preventDefault(); toggleImm(); return; }
+      if (k === "t" && s && (s.phase === "PLAY" || s.phase === "DONE") && !imm && window.matchMedia("(min-width: 1024px)").matches) { e.preventDefault(); toggleTheatre(); return; }
       if (k === "p" && s && s.phase === "PLAY") { e.preventDefault(); togglePause(); return; }
       if (pausedRef.current) { if (action) e.preventDefault(); return; }
+      // A presentation (toss, walk-out, innings break, winning moment): any input only skips it.
+      if (presentingRef.current) {
+        if (action || k === "s" || e.key === "Escape") { e.preventDefault(); skipPresentation(); }
+        return;
+      }
       if (k === "c") { const i = MATCH_CAMERAS.indexOf(prefs.matchCamera); setCamera(MATCH_CAMERAS[(i + 1) % MATCH_CAMERAS.length]); return; }
       const phase = machine.state.phase;
       // Any input during an outcome sequence / replay / highlights only skips it – never a new ball.
@@ -596,6 +752,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
         return;
       }
       if (k === "s" && stage.current?.busy()) { skip(); return; }
+      // Full-screen layer without the Fullscreen API (iOS): Escape leaves it (the browser handles the real one).
+      if (e.key === "Escape" && imm && !document.fullscreenElement) { exitImm(); return; }
       if (k === "r" && phase === "READY") { void startReplay(); return; }
       if (!s || !p) return;
       if (action && performance.now() < skipGuard.current) { e.preventDefault(); return; }
@@ -636,17 +794,18 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       } else if (action && p.kind === "BOWL") {
         e.preventDefault(); // meter running (it has its own Space handler) or ball in progress
       }
-      if (s.v >= 3 && (p.kind === "BOWL" || p.kind === "BOWLER") && phase === "READY" && k === "f") {
+      if (s.v >= 3 && (p.kind === "BOWL" || p.kind === "BOWLER") && phase === "READY" && k === "g") {
         const cur = currentInnings(s);
         if (cur && cur.bowlingTeam === userTeam) setField(FIELD_PRESETS[(FIELD_PRESETS.indexOf(cur.field ?? "balanced") + 1) % FIELD_PRESETS.length]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [machine, face, swing, startBowl, line, interlude, confirmSim, keysOpen, sheetOpen, L, setField, userTeam, togglePause, skip, backToLive, startReplay, simming, prefs.matchCamera, setCamera]);
+  }, [machine, face, swing, startBowl, line, interlude, confirmSim, keysOpen, sheetOpen, L, setField, userTeam, togglePause, skip, backToLive, startReplay, simming, prefs.matchCamera, setCamera, settingsOpen, closeInterlude, toggleImm, toggleTheatre, exitImm, imm, skipPresentation]);
 
   const onStageTap = () => {
     if (pausedRef.current) return;
+    if (presentingRef.current) { skipPresentation(); return; }
     const ph = machine.state.phase;
     if (replayingRef.current) { skipGuard.current = performance.now() + 650; backToLive(); return; }
     if (simming || ph === "OUTCOME_ANIMATION" || ph === "DELIVERY_COMPLETE") { skip(); return; }
@@ -660,17 +819,135 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   /* ------------------------------------------------------------ match end: result, PoTM, trophy (final) */
 
   const done = st?.phase === "DONE";
+  /** Competition named on the champions graphic: the tournament / season label, never a hard-coded league name. */
+  const competition = meta.competition ?? (headerInfo?.back && headerInfo.back.label !== "Season" ? headerInfo.back.label : L.league.name);
+  // Winning moment (batters celebrate, fielders walk off, crowd swell) before the result card. Skippable.
+  const celebrated = useRef(false);
   useEffect(() => {
-    if (!done || !st?.result || trophyShown.current || stageMode !== "3d") return;
+    if (!celebrating || celebrated.current || !st?.result) return;
+    celebrated.current = true;
+    let fired = false;
+    const r = st.result;
+    const last = st.innings[st.innings.length - 1];
+    const ball = last?.balls.at(-1);
+    if (!r.winner || !last) return; // (a tie never starts a celebration – see commit)
+    const ctx = sceneContextFor(st, last, ball) ?? undefined;
+    const resultText = (scard?.result?.text ?? "").replace(L.teamName(r.winner), L.teamShort(r.winner)).toUpperCase();
+    // Let the final ball's sequence settle first (the commit happens right after it).
+    const t = window.setTimeout(() => {
+      fired = true;
+      void present({ kind: "matchWin", o: { winner: r.winner === last.battingTeam ? "batting" : "bowling", context: ctx, battingTeam: presentTeam(st, last.battingTeam), bowlingTeam: presentTeam(st, last.bowlingTeam), resultText } })
+        .finally(() => setCelebrating(false));
+    }, 300);
+    return () => { window.clearTimeout(t); if (!fired) celebrated.current = false; };
+  }, [celebrating, st, L, present, scard, presentTeam]);
+  // Final: the trophy ceremony after the winning moment.
+  useEffect(() => {
+    if (!done || !st?.result || trophyShown.current || stageMode !== "3d" || celebrating) return;
     if (!meta.final || !st.result.winner) return;
     trophyShown.current = true;
     const winner = st.result.winner;
     const t = window.setTimeout(() => {
-      const ok = stage.current?.presentTrophy(kitOf(L.team(winner)), st.xi[winner]?.players ?? []);
-      if (ok) pushBanner("result", L.teamName(winner), `${L.league.name} champions`, 5000, winner);
-    }, 4500);
+      const team = presentTeam(st, winner);
+      const ok = stage.current?.presentTrophy({ kit: team.kit, playerIds: st.xi[winner]?.players ?? [], players: team.players, captainId: team.captainId, teamName: L.teamName(winner) });
+      if (ok) { setTrophyOn(true); pushBanner("result", L.teamName(winner), `${competition} champions`, 5000, winner); }
+    }, celebrated.current ? 1200 : 4500);
     return () => window.clearTimeout(t);
-  }, [done, st, stageMode, meta.final, L, pushBanner]);
+  }, [done, st, stageMode, meta.final, L, pushBanner, celebrating, competition, presentTeam]);
+
+  // Pre-match: an establishing shot of the stadium behind the toss / XI panels; the toss in 3D once it's known;
+  // the walk-out before the first ball; an aerial innings-break moment. All skippable, all purely visual.
+  const prePhase = !st || st.phase === "TOSS" || st.phase === "DECIDE" || st.phase === "XI";
+  const home = st?.config.home ?? meta.home, away = st?.config.away ?? meta.away;
+  const condKey = conditions ? `${conditions.pitch}|${conditions.weather}|${conditions.night}` : "";
+  useEffect(() => {
+    // Establishing shot behind the toss call, and again behind the XI picker (after the toss moment).
+    if (stageMode !== "3d" || !prePhase || presentingRef.current) return;
+    if (st?.toss && st.phase !== "XI") return;
+    void stage.current?.present({ kind: "preMatch", o: { teams: { batting: kitOf(L.team(home)), bowling: kitOf(L.team(away)) }, ...(conditions ? { conditions: { pitch: conditions.pitch, weather: conditions.weather, night: conditions.night } } : {}) } });
+    // Re-run on the phase / conditions, not on every state object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageMode, prePhase, st?.phase, condKey, home, away, tossShown, tossAck]);
+  useEffect(() => {
+    if (stageMode !== "3d" || tossShown || !st?.toss) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot presentation trigger
+    setTossShown(true);
+    const tw = st.toss;
+    const other = st.config.home === userTeam ? st.config.away : st.config.home;
+    void present({ kind: "toss", o: { callerTeam: presentTeam(st, userTeam), otherTeam: presentTeam(st, other), call: tw.call, result: tw.coin, winnerChoice: tw.decision ?? null } });
+  }, [stageMode, tossShown, st, present, presentTeam, userTeam]);
+  const walked = useRef(!!initial && initial.innings.some((i) => i.balls.length > 0));
+  useEffect(() => {
+    if (walked.current || stageMode !== "3d" || !st || st.phase !== "PLAY" || !tossAck) return;
+    const first = st.innings[0];
+    if (!first || first.balls.length > 0 || st.innings.length > 1) { walked.current = true; return; }
+    const ctx = idleContext(st, first);
+    if (!ctx) return;
+    walked.current = true;
+    // The walk-out ends in the pre-ball tableau: leave the presentation so the score bug comes back.
+    void present({ kind: "walkout", o: { battingTeam: presentTeam(st, first.battingTeam), bowlingTeam: presentTeam(st, first.bowlingTeam), context: ctx } })
+      .then(() => { if (!presentingRef.current) stage.current?.endPresentation("exit"); });
+  }, [stageMode, st, tossAck, present, presentTeam]);
+  // Breaks and the winning moment happen on the stage: make sure it's on screen (phones scroll the dock).
+  useEffect(() => { if (interlude || celebrating) revealStage(); }, [interlude, celebrating, revealStage]);
+  useEffect(() => {
+    if (!interlude || !st) return;
+    const cur = currentInnings(st);
+    const prevInn = st.innings[interlude.from];
+    if (!cur || !prevInn) return;
+    void present({ kind: "inningsBreak", o: {
+      battingTeam: presentTeam(st, prevInn.battingTeam), bowlingTeam: presentTeam(st, prevInn.bowlingTeam),
+      context: sceneContextFor(st, prevInn, prevInn.balls.at(-1)) ?? undefined,
+      scoreText: `${L.teamShort(prevInn.battingTeam)} ${prevInn.runs}/${prevInn.wickets} (${oversString(prevInn.legal)})`,
+      targetText: cur.target !== null ? `TARGET ${cur.target}` : undefined,
+    } });
+    // Only when a break starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interlude]);
+
+  // HUD safe area: tell the scene how much of the stage the score bug (bottom), toolbar (top) and an overlaid side
+  // panel (right) cover, so it frames the action clear of them.
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const box = stageBox.current?.getBoundingClientRect();
+        if (!box || !box.height) return;
+        const bar = barRef.current?.getBoundingClientRect();
+        const bottom = bar && bar.height ? Math.max(0, Math.round(box.bottom - bar.top)) : 0;
+        const a = asideRef.current?.getBoundingClientRect();
+        const overlaid = !!a && a.width > 0 && a.left > box.left + box.width * 0.4 && a.left < box.right - 8 && a.top < box.bottom && a.bottom > box.top;
+        const right = overlaid ? Math.round(box.right - a!.left) : 0;
+        void right; // the scene frames vertically only; an overlaid panel is kept narrow instead
+        stage.current?.setSafeArea({ top: 56, bottom });
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const el of [stageBox.current, barRef.current, asideRef.current]) if (el) ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("resize", measure); };
+  }, [stageMode, imm, theatre, drawer, st?.phase, inn?.index, trophyOn, interlude]);
+
+  // XI confirmed (the long picker is gone): bring the match header + stage back to the top of the screen.
+  const wasPre = useRef(prePhase);
+  useEffect(() => {
+    if (wasPre.current && !prePhase && !imm) {
+      const r = rootRef.current?.getBoundingClientRect();
+      if (r && (r.top < 0 || r.top > 160)) window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 72) });
+    }
+    wasPre.current = prePhase;
+  }, [prePhase, imm]);
+
+  // Replay progress (thin bar in the replay controls).
+  useEffect(() => {
+    if (!replaying) return;
+    let raf = 0;
+    const tick = () => { setReplayProg(stage.current?.replayProgress() ?? 0); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [replaying]);
   // A finished match loaded as such (resume / view result): show the result + PoTM once on the stage.
   const shownDone = useRef(false);
   useEffect(() => {
@@ -705,49 +982,20 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     />
   );
 
-  // Pre-match: toss / decide / XI
-  if (!st || st.phase === "TOSS" || st.phase === "DECIDE" || (st.phase === "XI" && !tossAck)) {
-    return (
-      <div className="space-y-4">
-        <BroadcastKeyframes />
-        {headerBar}
-        {errorBar}
-        <section className="relative overflow-hidden rounded-2xl border border-line bg-card/50 px-4 py-8 sm:px-8 sm:py-10" aria-label="Toss">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_70%_at_50%_0%,rgb(128_92_255/0.16),transparent_70%)]" aria-hidden />
-          <div className="relative">
-            {!st || st.phase === "TOSS" ? (
-              <TossCallPanel home={st?.config.home ?? meta.home} away={st?.config.away ?? meta.away} busy={busy} onCall={(c) => { leagueSfx.coin(); void simple({ type: "TOSS", call: c }); }} />
-            ) : st.toss ? (
-              <TossResultPanel toss={st.toss} userTeam={userTeam} mustDecide={st.phase === "DECIDE"} busy={busy} onDecide={(c) => { setTossAck(true); void simple({ type: "DECIDE", choice: c }); }} onContinue={() => setTossAck(true)} />
-            ) : null}
-            {conditions && <div className="mt-8"><ConditionsCard c={conditions} /></div>}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  if (st.phase === "XI" && pending?.kind === "XI") {
-    return (
-      <div className="space-y-4">
-        <BroadcastKeyframes />
-        {headerBar}
-        {errorBar}
-        <section className="rounded-2xl border border-line bg-card/50 p-3 sm:p-5" aria-label="Playing XI">
-          {st.toss && <p className="mb-4 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-white/[0.04] px-3 py-1.5 text-sm text-muted"><Info className="h-4 w-4 text-cyan" aria-hidden />{st.toss.winner === userTeam ? "You" : L.teamName(st.toss.winner)} won the toss and chose to <b className="text-fg">{st.toss.decision}</b> first.</p>}
-          <XIPicker teamId={userTeam} busy={busy} leaders={v3} onSubmit={(players, keeper, captain, viceCaptain) => void simple(v3 && captain && viceCaptain ? { type: "XI", players, keeper, captain, viceCaptain } : { type: "XI", players, keeper })} />
-        </section>
-      </div>
-    );
-  }
+  // Pre-match (toss / decide / XI) is presented over the stadium: the same stage instance stays mounted into play.
+  const tossStage = !st || st.phase === "TOSS" || st.phase === "DECIDE" || (st.phase === "XI" && !tossAck);
+  const xiStage = !tossStage && st?.phase === "XI";
+  const preLayout = tossStage || xiStage;
+  const canImm = !preLayout;
 
   const userBatting = inn?.battingTeam === userTeam;
   const striker = inn ? L.player(inn.striker) : undefined;
-  const firstInn = st.innings[0] ?? null;
-  const initialTeams: SceneTeams = firstInn ? teamsFor(st, inn ?? firstInn) : { batting: kitOf(L.team(meta.home)), bowling: kitOf(L.team(meta.away)) };
-  const inputsLocked = paused || replaying || stageMode === "loading";
+  const firstInn = st?.innings[0] ?? null;
+  const initialTeams: SceneTeams = st && firstInn ? teamsFor(st, inn ?? firstInn) : { batting: kitOf(L.team(meta.home)), bowling: kitOf(L.team(meta.away)) };
+  const inputsLocked = paused || replaying || stageMode === "loading" || !!presenting || !!interlude;
   const canSim = !done && !!pending && ["BOWLER", "BAT", "BOWL"].includes(pending.kind);
   const simDisabled = busy || batPhase !== "ready" || metering || bowlSent || inputsLocked;
+  const showBar = !!inn && !preLayout && !interlude && !trophyOn && !hudHidden;
 
   const TABS = { commentary: { label: "Commentary", Icon: MessageSquareText }, scorecard: { label: "Scorecard", Icon: ListOrdered }, chart: { label: "Worm & Manhattan", Icon: BarChart3 }, field: { label: "Field", Icon: Target } } as const;
   const tabIds = ["commentary", "scorecard", "chart", ...(v3 && inn && !done ? ["field" as const] : [])] as const;
@@ -767,8 +1015,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       <div id={`match-tabpanel${sfx}`} role="tabpanel" aria-labelledby={`tab-${tab}${sfx}`} className={cn("mt-3", tab === "commentary" && "max-h-[440px] overflow-y-auto pr-1 scrollbar-thin")}>
         {tab === "commentary" && <Commentary items={feed} />}
         {tab === "scorecard" && scard && <ScorecardView key={scard.innings.length + scard.superOvers.length} card={scard} highlightTeam={userTeam} />}
-        {tab === "chart" && scard && <RunChart innings={scard.innings} maxOvers={st.config.overs} />}
-        {tab === "field" && v3 && inn && !done && (
+        {tab === "chart" && scard && st && <RunChart innings={scard.innings} maxOvers={st.config.overs} />}
+        {tab === "field" && v3 && inn && st && !done && (
           <FieldPanel
             key={`${inn.index}-${inn.bowlingTeam === userTeam}`}
             inn={inn} overs={st.config.overs} editable={inn.bowlingTeam === userTeam && pending?.kind !== "BAT"} busy={busy || metering || bowlSent || inputsLocked}
@@ -778,24 +1026,24 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       </div>
     </>
   );
-  const tabs = (
-    <section ref={tabsRef} className="scroll-mt-20 rounded-2xl border border-line bg-card/60 p-2.5 sm:p-4 [@media(orientation:landscape)_and_(max-height:520px)]:hidden" aria-label="Match details">
+  const tabs = !preLayout && (
+    <section ref={tabsRef} inert={paused || undefined} className="mc-hide-imm scroll-mt-20 rounded-2xl border border-line bg-card/60 p-2.5 sm:p-4 [@media(orientation:landscape)_and_(max-height:520px)]:hidden" aria-label="Match details">
       {tabsBody("")}
     </section>
   );
   const openScorecard = () => {
     setTab("scorecard");
-    if (window.matchMedia("(orientation: landscape) and (max-height: 520px)").matches) { setSheetOpen(true); return; }
+    if (imm || window.matchMedia("(orientation: landscape) and (max-height: 520px)").matches) { setSheetOpen(true); return; }
     tabsRef.current?.scrollIntoView({ behavior: fx.reducedMotion ? "auto" : "smooth", block: "start" });
   };
 
   const toolbar = (
-    <div className="absolute right-2 top-2 z-30 flex items-start gap-1.5 sm:right-3 sm:top-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]" data-testid="stage-toolbar">
-      {stageMode === "3d" && (
+    <div inert={paused || undefined} className="mc-shift absolute right-2 top-2 z-30 flex items-start gap-1.5 sm:right-3 sm:top-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]" data-testid="stage-toolbar">
+      {stageMode === "3d" && !preLayout && (
         <ChoiceMenu label="Camera" tip="Camera (C)" icon={<Video className="h-4 w-4" aria-hidden />} value={prefs.matchCamera} onChange={setCamera}
           items={MATCH_CAMERAS.map((c) => ({ id: c, label: CAM_LABEL[c] }))} />
       )}
-      {!done && (
+      {!done && !preLayout && (
         <IconButton label={paused ? "Resume (P)" : "Pause (P)"} aria-pressed={paused} onClick={togglePause} active={paused}>
           {paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
         </IconButton>
@@ -803,11 +1051,32 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       <IconButton label="Graphics and audio" tip="Graphics & audio" align="end" aria-expanded={settingsOpen} active={settingsOpen} onClick={() => setSettingsOpen((o) => !o)}>
         <Settings2 className="h-4 w-4" aria-hidden />
       </IconButton>
-      <div className="hidden [@media(orientation:landscape)_and_(max-height:520px)]:block">
-        <IconButton label="Match details" align="end" onClick={() => setSheetOpen(true)}><PanelBottomOpen className="h-4 w-4" aria-hidden /></IconButton>
-      </div>
+      {canImm && !imm && (
+        <span className="hidden lg:block">
+          <IconButton label={theatre ? "Exit theatre mode (T)" : "Theatre mode (T)"} align="end" aria-pressed={theatre} active={theatre} onClick={toggleTheatre} data-testid="theatre-toggle">
+            <RectangleHorizontal className="h-4 w-4" aria-hidden />
+          </IconButton>
+        </span>
+      )}
+      {canImm && (
+        <IconButton label={imm ? "Exit full screen (F)" : "Full screen (F)"} align="end" aria-pressed={imm} active={imm} onClick={toggleImm} data-testid="fullscreen-toggle">
+          {imm ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+        </IconButton>
+      )}
+      {canImm && (imm || theatre) && (
+        <span className="mc-drawer-btn">
+          <IconButton label={drawer ? "Hide side panel" : "Show side panel"} align="end" aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} data-testid="drawer-toggle">
+            {drawer ? <PanelRightClose className="h-4 w-4" aria-hidden /> : <PanelRightOpen className="h-4 w-4" aria-hidden />}
+          </IconButton>
+        </span>
+      )}
+      {canImm && (
+        <div className={cn("hidden [@media(orientation:landscape)_and_(max-height:520px)]:block", imm && "!block")}>
+          <IconButton label="Match details" align="end" onClick={() => setSheetOpen(true)}><PanelBottomOpen className="h-4 w-4" aria-hidden /></IconButton>
+        </div>
+      )}
       {settingsOpen && (
-        <div className="pn-rise absolute right-0 top-12 w-[min(19rem,84vw)] space-y-3 rounded-2xl border border-line bg-bg-2/95 p-3.5 text-sm shadow-2xl backdrop-blur-md max-sm:top-14" role="dialog" aria-label="Graphics and audio">
+        <SettingsPopover onClose={() => setSettingsOpen(false)}>
           <div className="flex items-center justify-between"><b className="font-display">Graphics &amp; audio</b><button type="button" onClick={() => setSettingsOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg" aria-label="Close"><X className="h-4 w-4" /></button></div>
           {stageMode === "3d" && (
             <div>
@@ -818,6 +1087,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
                     className={cn("h-9 rounded-lg text-xs font-semibold capitalize", prefs.matchQuality === q ? "bg-violet text-white" : "text-muted hover:bg-white/5 hover:text-fg")}>{q}</button>
                 ))}
               </div>
+              {prefs.matchQuality === "auto" && <p className="mt-1 text-[11px] text-muted">Auto starts from this device&apos;s tier and steps down if frames run slow.</p>}
             </div>
           )}
           {([["matchCrowd", "Crowd"], ["matchEffects", "Effects"], ["matchCommentary", "Commentary voice"]] as const).map(([key, label]) => (
@@ -834,7 +1104,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
             <input type="checkbox" checked={prefs.matchSimHighlights} onChange={(e) => preferences.set({ matchSimHighlights: e.target.checked })} className="h-5 w-5 accent-[#805CFF]" />
           </label>
           <p className="text-[11px] text-muted">Site-wide mute and master volume still apply. Saved on this device.</p>
-        </div>
+        </SettingsPopover>
       )}
     </div>
   );
@@ -846,8 +1116,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       <span className="bg-[#070a14]/90 px-2.5 py-1 text-[11px] font-semibold text-white/85 backdrop-blur-md">{speedText(replaySpeed)} · {REPLAY_CAMS.find((c) => c.id === replayCam)?.label ?? "Director"}</span>
     </div>
   );
-  const replayBar = stageMode === "3d" && !paused && (replaying || (replayable && dl.phase === "READY" && !simming)) && (
-    <div className="pn-rise pointer-events-auto flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#070a14]/85 p-1 text-white shadow-lg backdrop-blur-md" data-testid={replaying ? "replay-controls" : "replay-bar"}>
+  const replayBar = stageMode === "3d" && !paused && !presenting && (replaying || (replayable && dl.phase === "READY" && !simming)) && (
+    <div className="pn-rise pointer-events-auto relative flex items-center gap-0.5 overflow-visible rounded-xl border border-white/10 bg-[#070a14]/85 p-1 text-white shadow-lg backdrop-blur-md" data-testid={replaying ? "replay-controls" : "replay-bar"}>
       {replaying ? (
         <button type="button" onClick={backToLive} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-danger px-3 text-xs font-bold hover:brightness-110 max-sm:h-11" data-testid="back-to-live">
           <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden />Back to live
@@ -865,17 +1135,27 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       </div>
       <ChoiceMenu label="Replay camera" icon={<Video className="h-4 w-4" aria-hidden />} variant="bar" up value={replayCam} onChange={(c) => changeReplay(replaySpeed, c)}
         items={REPLAY_CAMS.map((c) => ({ id: c.id, label: c.label }))} />
+      {replaying && (
+        <div className="absolute inset-x-2 bottom-0 h-0.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Replay progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(replayProg * 100)} data-testid="replay-progress">
+          <div className="h-full bg-danger" style={{ width: `${replayProg * 100}%` }} />
+        </div>
+      )}
     </div>
   );
-  const skipBtn = animating && !replaying && stageMode === "3d" && !simming && (
-    <button type="button" onClick={skip} className="pn-rise pointer-events-auto flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#070a14]/80 px-3 text-xs font-bold text-white backdrop-blur-md hover:bg-[#070a14] max-sm:h-11" aria-label="Skip (S)" data-testid="skip-sequence">
+  const skipCls = "pn-rise pointer-events-auto flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#070a14]/80 px-3 text-xs font-bold text-white backdrop-blur-md hover:bg-[#070a14] max-sm:h-11";
+  const skipBtn = presenting ? (
+    <button type="button" onClick={skipPresentation} className={skipCls} aria-label="Skip (S)" data-testid="skip-presentation">
+      <SkipForward className="h-4 w-4" aria-hidden />Skip
+    </button>
+  ) : animating && !replaying && stageMode === "3d" && !simming && (
+    <button type="button" onClick={skip} className={skipCls} aria-label="Skip (S)" data-testid="skip-sequence">
       <SkipForward className="h-4 w-4" aria-hidden />Skip
     </button>
   );
 
   // Lower row (card · timing · speed gun / skip / replay) stacked on the score bug: overlays never overlap.
   const lower = (
-    <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex flex-col gap-2 sm:inset-x-3 sm:bottom-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]">
+    <div ref={lowerRef} inert={paused || undefined} className="mc-shift pointer-events-none absolute inset-x-2 bottom-2 z-20 flex flex-col gap-2 sm:inset-x-3 sm:bottom-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]">
       <div className="flex items-end justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-end"><PlayerCardView c={card} /></div>
         <div className="flex shrink-0 justify-center"><TimingChip t={timingChip} /></div>
@@ -885,13 +1165,74 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           {replayBar}
         </div>
       </div>
-      {inn && (
-        <>
+      {inn && showBar && (
+        <div ref={barRef}>
           <div className="hidden [@media(min-width:640px)_and_(min-height:521px)]:block [@media(min-width:640px)_and_(orientation:portrait)]:block"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} result={done ? scard?.result?.text : null} /></div>
           {/* Compact bug on phones, including phone landscape where the stage is only ~500px wide. */}
           <div className="[@media(min-width:640px)_and_(min-height:521px)]:hidden [@media(min-width:640px)_and_(orientation:portrait)]:hidden"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} compact result={done ? scard?.result?.text : null} /></div>
-        </>
+        </div>
       )}
+    </div>
+  );
+
+  const tossOverlay = tossStage && presenting !== "toss" && (
+    <div className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,rgb(5_7_13/0.25),rgb(5_7_13/0.55)_55%,rgb(5_7_13/0.8))] p-3 pt-14 sm:p-6 [@media(max-height:520px)]:p-2 [@media(max-height:520px)]:pr-16" data-testid="toss-overlay">
+      <div className="pn-rise m-auto w-full max-w-lg rounded-2xl border border-white/10 bg-[#070a14]/80 p-4 text-white shadow-2xl backdrop-blur-md sm:p-6 [@media(max-height:520px)]:p-3">
+        {!st || st.phase === "TOSS" ? (
+          <TossCallPanel compact home={st?.config.home ?? meta.home} away={st?.config.away ?? meta.away} busy={busy} onCall={(c) => { leagueSfx.coin(); void simple({ type: "TOSS", call: c }); }} />
+        ) : st.toss ? (
+          <TossResultPanel compact toss={st.toss} userTeam={userTeam} mustDecide={st.phase === "DECIDE"} busy={busy} onDecide={(c) => { setTossAck(true); void simple({ type: "DECIDE", choice: c }); }} onContinue={() => setTossAck(true)} />
+        ) : null}
+        {conditions && <div className="mt-4 flex justify-center [@media(max-height:520px)]:mt-2"><ConditionsChip c={conditions} /></div>}
+      </div>
+    </div>
+  );
+  const xiCaption = xiStage && (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#05070d]/90 to-transparent px-4 pb-3 pt-10 text-white">
+      <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan">Pre-match</div>
+      <div className="font-display text-lg font-bold leading-tight sm:text-xl">{pending?.kind === "XI" ? "Pick your playing XI" : "Teams are being named…"}</div>
+      {st?.toss && <p className="mt-0.5 text-xs text-white/75">{st.toss.winner === userTeam ? "You" : L.teamName(st.toss.winner)} won the toss and chose to <b className="text-white">{st.toss.decision}</b> first.</p>}
+    </div>
+  );
+
+  const prevCard = interlude && scard ? [...scard.innings, ...scard.superOvers].find((c) => c.index === interlude.from) : undefined;
+  // Innings break: a compact card over the 3D moment (not a modal), so the TARGET sting above it stays visible.
+  const breakCard = interlude && prevCard && inn && (
+    <div className="mc-shift absolute inset-x-0 bottom-2 z-30 flex justify-center px-2 sm:bottom-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]" role="region" aria-labelledby="break-title" data-testid="innings-break">
+      <div className="pn-rise w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#070a14]/88 text-white shadow-2xl backdrop-blur-md">
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-3.5 py-2">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan">{interlude.kind === "super" ? "Super over" : `End of the ${prevCard.index === 0 ? "1st" : "2nd"} innings`}</div>
+            <h2 id="break-title" className="font-display text-base font-bold leading-tight">{interlude.kind === "super" ? (inn.superOver === 1 && prevCard.superOver === 0 ? "It's a tie! Super Over" : `Super Over ${inn.superOver}`) : "Innings break"}</h2>
+          </div>
+          <span className="flex shrink-0 items-center gap-1.5 font-gaming text-xl font-bold tabular-nums"><Crest teamId={prevCard.battingTeam} size={22} />{prevCard.runs}/{prevCard.wickets} <span className="text-xs font-medium text-white/60">({prevCard.overs})</span></span>
+        </div>
+        <div className="space-y-2 px-3.5 py-2.5 text-[13px] sm:text-sm">
+          {inn.target !== null ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 text-white/80"><b className="text-white">{L.teamShort(inn.battingTeam)}</b> need <b className="tabular-nums text-white">{inn.target}</b> from <span className="tabular-nums">{inn.maxOvers * 6}</span> balls{inn.superOver ? ` · ${inn.maxWickets} wkts` : ""}{!inn.superOver && <span className="whitespace-nowrap text-white/60"> · RRR {(inn.target / inn.maxOvers).toFixed(2)}</span>}</div>
+              <div className="shrink-0 rounded-lg border border-cyan/30 bg-cyan/10 px-2 py-0.5 text-right"><div className="text-[9px] font-bold uppercase tracking-[0.16em] text-cyan">Target</div><div className="font-gaming text-2xl font-bold leading-none tabular-nums">{inn.target}</div></div>
+            </div>
+          ) : <p className="text-white/80">{L.teamName(inn.battingTeam)} bat first in Super Over {inn.superOver}.</p>}
+          <p className="text-xs text-white/65 max-sm:hidden">{inn.battingTeam === userTeam ? "You're batting next." : "You're in the field next."}{inn.superOver > 0 && " The AI picks the three super-over batters; you choose the bowler when you're in the field."}</p>
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-white/10 px-3.5 py-2">
+          <span className="text-xs text-white/60 sm:hidden">{inn.battingTeam === userTeam ? "You bat next" : "You field next"}</span>
+          <span className="max-sm:hidden" />
+          <Button size="sm" onClick={closeInterlude} autoFocus data-testid="break-continue" className="max-sm:h-11">{inn.battingTeam === userTeam ? "Pad up" : "Take the field"}<Kbd className="ml-1 border-white/25 bg-white/15 text-white max-lg:hidden">Enter</Kbd></Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const immOfferCard = immOffer && !imm && !preLayout && (
+    <div className="absolute inset-x-3 top-16 z-30 flex justify-center" data-testid="fullscreen-offer">
+      <div className="pn-rise flex w-full max-w-sm items-center gap-2 rounded-xl border border-white/10 bg-[#070a14]/90 p-2 pl-3 text-sm text-white shadow-2xl backdrop-blur-md">
+        <Maximize2 className="h-4 w-4 shrink-0 text-cyan" aria-hidden />
+        <span className="min-w-0 flex-1 font-semibold">Play in full screen?</span>
+        <Button size="sm" onClick={enterImm} className="h-11">Full screen</Button>
+        <Button size="sm" variant="ghost" onClick={dismissImmOffer} className="h-11">Not now</Button>
+      </div>
     </div>
   );
 
@@ -909,11 +1250,15 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       onCue={(c, v) => { if (replayingRef.current) return; audio.cue(c, v); if (c === "release") showGun(); }}
       onOverlay={onOverlay}
       onMode={(m, reason) => { setStageMode(m); if (m === "2d") setFallbackReason(reason ?? null); }}
+      onPresentation={(e) => setHudHidden(e.phase !== "exit" && e.hudHidden)}
       onTap={onStageTap}
-      label={pending?.kind === "BAT" ? "Match view – tap to face the ball, tap again to swing, tap during a replay or outcome to skip" : "Match view – tap to skip an outcome or replay"}
+      label={preLayout ? "Stadium view" : pending?.kind === "BAT" ? "Match view – tap to face the ball, tap again to swing, tap during a replay or outcome to skip" : "Match view – tap to skip an outcome or replay"}
       className={cn(
-        "h-[54svh] min-h-[300px] rounded-2xl border border-line shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)] sm:aspect-video sm:h-auto sm:min-h-0 lg:max-h-[74vh]",
-        "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[61] [@media(orientation:landscape)_and_(max-height:520px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:520px)]:h-[100dvh] [@media(orientation:landscape)_and_(max-height:520px)]:max-h-none [@media(orientation:landscape)_and_(max-height:520px)]:rounded-none [@media(orientation:landscape)_and_(max-height:520px)]:border-0",
+        "mc-stage h-[54svh] min-h-[300px] rounded-2xl border border-line shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)] sm:aspect-video sm:h-auto sm:min-h-0 lg:max-h-[74vh]",
+        xiStage && "max-sm:h-[30svh] max-sm:min-h-[200px] sm:aspect-[21/9] lg:max-h-[42vh]",
+        // Phone landscape before play: the stage fits between the site header and the bottom nav.
+        tossStage && "[@media(orientation:landscape)_and_(max-height:520px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:520px)]:h-[calc(100dvh-8.5rem)] [@media(orientation:landscape)_and_(max-height:520px)]:min-h-[230px]",
+        !preLayout && "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[61] [@media(orientation:landscape)_and_(max-height:520px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:520px)]:h-[100dvh] [@media(orientation:landscape)_and_(max-height:520px)]:max-h-none [@media(orientation:landscape)_and_(max-height:520px)]:rounded-none [@media(orientation:landscape)_and_(max-height:520px)]:border-0",
       )}
     >
       <EventBanner b={banner} />
@@ -921,6 +1266,10 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       {toolbar}
       {replaySting}
       {lower}
+      {tossOverlay}
+      {xiCaption}
+      {breakCard}
+      {immOfferCard}
       {simming !== null && (
         <div className={cn("absolute z-30", simming.highlight ? "inset-x-0 top-16 flex justify-center px-3" : "inset-0 grid place-items-center bg-[#05070d]/70 backdrop-blur-[2px]")} role="status">
           <div className="pn-rise flex max-w-full items-center gap-3 rounded-xl border border-white/10 bg-[#070a14]/90 px-4 py-2.5 text-sm text-white shadow-2xl backdrop-blur-md">
@@ -931,7 +1280,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
         </div>
       )}
       {paused && (
-        <div className="absolute inset-0 z-40 grid place-items-center bg-[#05070d]/60 backdrop-blur-[3px]" role="dialog" aria-modal="false" aria-label="Paused">
+        <div className="absolute inset-0 z-40 grid place-items-center bg-[#05070d]/60 backdrop-blur-[3px]" role="dialog" aria-modal="true" aria-label="Paused" onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); (e.currentTarget.querySelector("[data-testid=resume]") as HTMLElement | null)?.focus(); } }}>
           <div className="pn-rise w-[min(340px,86%)] space-y-3 rounded-2xl border border-white/10 bg-[#070a14]/90 p-5 text-center text-white shadow-2xl">
             <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-white/10"><Pause className="h-5 w-5" aria-hidden /></div>
             <div className="font-gaming text-2xl font-bold tracking-[0.3em]">PAUSED</div>
@@ -956,29 +1305,31 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       {right && <div className="shrink-0 text-right text-[11px] leading-tight text-muted">{right}</div>}
     </div>
   );
-  const controls = (
-    <div className={cn("rounded-2xl border border-line bg-card/70 p-3 shadow-[0_20px_50px_-30px_rgb(0_0_0/0.9)] sm:p-3.5", "[@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-transparent [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:shadow-none", inputsLocked && "pointer-events-none opacity-60")} aria-disabled={inputsLocked || undefined}>
+  const controls = st && (
+    <div className={cn("mc-dock rounded-2xl border border-line bg-card/70 p-3 shadow-[0_20px_50px_-30px_rgb(0_0_0/0.9)] sm:p-3.5", "[@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-transparent [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:shadow-none", inputsLocked && "pointer-events-none opacity-60")} aria-disabled={inputsLocked || undefined}>
       {pending?.kind === "BOWLER" && inn ? (
         <BowlerPicker st={st} inn={inn} card={innCard} eligible={pending.eligible} busy={busy} onPick={(id) => { leagueSfx.select(); void simple({ type: "BOWLER", playerId: id }); }} />
       ) : pending?.kind === "BAT" ? (
         <>
-          {dockHead("On strike", <>{striker?.name} <span className="text-xs font-medium text-muted">{striker?.bat}HB</span></>, <>Bowler<br /><b className="text-[12px] text-fg">{initialsName(bowlerP?.name)}</b></>)}
+          {nextIn
+            ? dockHead("Next in", nextIn, <>Bowler<br /><b className="text-[12px] text-fg">{initialsName(bowlerP?.name)}</b></>)
+            : dockHead("On strike", <>{striker?.name} <span className="text-xs font-medium text-muted">{striker?.bat}HB</span></>, <>Bowler<br /><b className="text-[12px] text-fg">{initialsName(bowlerP?.name)}</b></>)}
           {v3
             ? <BatControlsV3 hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()} />
             : <BatControls hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()} />}
         </>
       ) : pending?.kind === "BOWL" && delivery ? (
         <>
-          {dockHead("You're bowling", bowlerP?.name, <>To<br /><b className="text-[12px] text-fg">{initialsName(striker?.name)}</b> <span>{striker?.bat}HB</span></>)}
+          {dockHead("You're bowling", bowlerP?.name, <>To<br /><b className="text-[12px] text-fg">{nextIn ? initialsName(nextIn) : initialsName(striker?.name)}</b> <span>{nextIn ? "" : `${striker?.bat}HB`}</span></>)}
           {plan && pending.lengths
             ? <BowlControlsV3 spin={!!bowlerP && isSpin(bowlerP)} lengths={pending.lengths} paces={pending.paces ?? []} variations={pending.variations ?? ["none"]} pick={plan} hand={striker?.bat ?? "R"} bouncerUsed={pending.bouncerUsed} freeHit={pending.freeHit} metering={metering} sent={bowlSent || busy} onPick={(x) => setBowlPick((b) => ({ ...b, ...x }))} onStart={startBowl} onLock={(a) => void lockBowl(a)}
                 field={v3 && inn && inn.bowlingTeam === userTeam ? { preset: fieldNow(inn, st.config.overs).preset, onSet: setField, disabled: busy || bowlSent || inputsLocked } : undefined} />
             : <BowlControls options={pending.options} delivery={delivery} line={line} hand={striker?.bat ?? "R"} bouncerUsed={pending.bouncerUsed} freeHit={pending.freeHit} metering={metering} sent={bowlSent || busy} onDelivery={setDelivery} onLine={setLine} onStart={startBowl} onLock={(a) => void lockBowl(a)} />}
         </>
       ) : (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted" role="status">
+        <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted [@media(orientation:landscape)_and_(max-height:520px)]:py-4" role="status">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan border-t-transparent" aria-hidden />
-          {busy ? "Waiting for the server…" : simming ? "Simulating…" : animating ? "Ball in play…" : "Getting the next ball ready…"}
+          {presenting ? "Presentation – tap the stage or press S to skip" : busy ? "Waiting for the server…" : simming ? "Simulating…" : animating ? "Ball in play…" : "Getting the next ball ready…"}
         </div>
       )}
     </div>
@@ -992,45 +1343,66 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     </div>
   );
   const footnote = (
-    <p className="flex items-start gap-1.5 px-0.5 text-[11px] leading-4 text-muted [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
+    <p className="mc-hide-imm flex items-start gap-1.5 px-0.5 text-[11px] leading-4 text-muted [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
       <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0 text-success/80" aria-hidden />
       {driver.kind === "season" ? "Every ball is decided by the league server – leave any time and you'll resume from the same ball." : "Exhibition – played in your browser only. Not saved: no XP, no stats."}
     </p>
   );
 
-  const prevCard = interlude && scard ? [...scard.innings, ...scard.superOvers].find((c) => c.index === interlude.from) : undefined;
   const keys = userBatting
     ? [[v3 ? ["1", "–", "7"] : ["1", "–", "3"], "Choose a shot"], [["←", "↑", "→"], "Direction"], [["Space"], "Face the ball, then swing"]] as const
     : v3
-      ? [[["1", "–", "5"], "Length"], [["Q", "W", "E"], "Pace / flight"], [["V"], "Spin variation"], [["←", "→"], "Line"], [["F"], "Cycle the field"], [["Space"], "Run in, then stop the meter"]] as const
+      ? [[["1", "–", "5"], "Length"], [["Q", "W", "E"], "Pace / flight"], [["V"], "Spin variation"], [["←", "→"], "Line"], [["G"], "Cycle the field"], [["Space"], "Run in, then stop the meter"]] as const
       : [[["1", "–", "5"], "Delivery"], [["←", "→"], "Line"], [["Space"], "Run in, then stop the meter"]] as const;
 
   return (
-    <div className="space-y-3 [@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[60] [@media(orientation:landscape)_and_(max-height:520px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:520px)]:bg-black">
+    <div
+      ref={rootRef}
+      className={cn("mc-root space-y-3", !preLayout && "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[60] [@media(orientation:landscape)_and_(max-height:520px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:520px)]:bg-black")}
+      data-imm={imm ? "1" : undefined}
+      data-theatre={theatre && !imm && !preLayout ? "1" : undefined}
+      data-drawer={drawer ? "open" : "closed"}
+      data-testid="match-centre"
+    >
       <BroadcastKeyframes />
-      <div className="[@media(orientation:landscape)_and_(max-height:520px)]:hidden">{headerBar}</div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,360px)] lg:items-start">
-        <div className="min-w-0">{stageEl}</div>
-        <aside className={cn("min-w-0 space-y-2.5 lg:sticky lg:top-20", "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-y-0 [@media(orientation:landscape)_and_(max-height:520px)]:right-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[62] [@media(orientation:landscape)_and_(max-height:520px)]:w-[min(42vw,340px)] [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:overflow-y-auto [@media(orientation:landscape)_and_(max-height:520px)]:border-l [@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-[#070a14]/70 [@media(orientation:landscape)_and_(max-height:520px)]:p-2 [@media(orientation:landscape)_and_(max-height:520px)]:backdrop-blur-md")} aria-label="Match controls">
-          {errorBar}
-          {done && scard ? (
-            <>
-              <ResultCard card={scard} userTeam={userTeam}>
-                <div className="flex flex-wrap gap-2">
-                  {doneActions}
-                  <Button variant="secondary" onClick={openScorecard}><ListOrdered className="h-4 w-4" aria-hidden /> Full scorecard</Button>
-                  {replayable && stageMode === "3d" && <Button variant="ghost" onClick={() => void startReplay()} disabled={replaying}><Repeat2 className="h-4 w-4" aria-hidden /> Last-ball replay</Button>}
-                </div>
-              </ResultCard>
-              <PotmCard card={scard} />
-            </>
-          ) : controls}
-          {actionRow}
-          {!done && footnote}
-        </aside>
+      <MatchLayoutStyles />
+      <div inert={paused || undefined} className={cn("mc-hide-imm", !preLayout && "[@media(orientation:landscape)_and_(max-height:520px)]:hidden")}>{headerBar}</div>
+      {preLayout && errorBar}
+      <div className={cn("mc-grid grid gap-3", !preLayout && "lg:grid-cols-[minmax(0,1fr)_minmax(320px,360px)] lg:items-start")}>
+        <div ref={stageBox} className="mc-stagebox min-w-0">{stageEl}</div>
+        {!preLayout && (
+          <aside ref={asideRef} inert={paused || undefined} className={cn("mc-aside min-w-0 space-y-2.5 lg:sticky lg:top-20", "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-y-0 [@media(orientation:landscape)_and_(max-height:520px)]:right-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[62] [@media(orientation:landscape)_and_(max-height:520px)]:w-[min(42vw,340px)] [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:overflow-y-auto [@media(orientation:landscape)_and_(max-height:520px)]:border-l [@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-[#070a14]/70 [@media(orientation:landscape)_and_(max-height:520px)]:p-2 [@media(orientation:landscape)_and_(max-height:520px)]:backdrop-blur-md")} aria-label="Match controls">
+            {errorBar}
+            {done && scard && celebrating ? (
+              <div className="flex items-center gap-3 rounded-2xl border border-line bg-card/70 p-4" role="status" data-testid="celebrating">
+                <Trophy className="h-5 w-5 shrink-0 text-warning" aria-hidden />
+                <span className="min-w-0 flex-1 text-sm"><b>{scard.result?.type === "tie" ? "Match tied" : `${L.teamName(scard.result?.winner ?? "")} win`}</b><span className="block text-xs text-muted">{scard.result?.text}</span></span>
+                <Button size="sm" variant="secondary" onClick={skipPresentation}>Result</Button>
+              </div>
+            ) : done && scard ? (
+              <>
+                <ResultCard card={scard} userTeam={userTeam}>
+                  <div className="flex flex-wrap gap-2">
+                    {doneActions}
+                    <Button variant="secondary" onClick={openScorecard}><ListOrdered className="h-4 w-4" aria-hidden /> Full scorecard</Button>
+                    {replayable && stageMode === "3d" && <Button variant="ghost" onClick={() => void startReplay()} disabled={replaying}><Repeat2 className="h-4 w-4" aria-hidden /> Last-ball replay</Button>}
+                  </div>
+                </ResultCard>
+                <PotmCard card={scard} />
+              </>
+            ) : controls}
+            {actionRow}
+            {!done && footnote}
+          </aside>
+        )}
       </div>
+      {xiStage && pending?.kind === "XI" && (
+        <section className="rounded-2xl border border-line bg-card/50 p-3 sm:p-5" aria-label="Playing XI">
+          <XIPicker teamId={userTeam} busy={busy} leaders={v3} onSubmit={(players, keeper, captain, viceCaptain) => void simple(v3 && captain && viceCaptain ? { type: "XI", players, keeper, captain, viceCaptain } : { type: "XI", players, keeper })} />
+        </section>
+      )}
 
-      {done && scard && <MatchSummary card={scard} withPotm={false} />}
+      {done && scard && !celebrating && <div className="mc-hide-imm"><MatchSummary card={scard} withPotm={false} /></div>}
       {tabs}
       <p className="sr-only" aria-live="assertive" role="status">{liveText}</p>
 
@@ -1054,10 +1426,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           </ul>
           <h3 className="mb-1 mt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Match</h3>
           <ul className="divide-y divide-line">
-            <KeyRow keys={["S"]}>Skip the outcome / replay</KeyRow>
+            <KeyRow keys={["S"]}>Skip the outcome / replay / presentation</KeyRow>
             <KeyRow keys={["R"]}>Replay the last ball</KeyRow>
             <KeyRow keys={["P"]}>Pause / resume</KeyRow>
             <KeyRow keys={["C"]}>Next camera</KeyRow>
+            <KeyRow keys={["F"]}>Full screen (Esc leaves)</KeyRow>
+            <KeyRow keys={["T"]}>Theatre mode</KeyRow>
           </ul>
         </MatchDialog>
       )}
@@ -1067,33 +1441,25 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           {tabsBody("-sheet")}
         </MatchDialog>
       )}
+    </div>
+  );
+}
 
-      {interlude && prevCard && inn && (
-        <MatchDialog labelId="break-title" persistent wide
-          eyebrow={interlude.kind === "super" ? "Super over" : `End of the ${prevCard.index === 0 ? "1st" : "2nd"} innings`}
-          title={interlude.kind === "super" ? (inn.superOver === 1 && prevCard.superOver === 0 ? "It's a tie! Super Over" : `Super Over ${inn.superOver}`) : "Innings break"}
-          footer={<Button onClick={() => setInterlude(null)} autoFocus>{inn.battingTeam === userTeam ? "Pad up" : "Take the field"}</Button>}>
-          <InningsSummary inn={prevCard} />
-          {inn.target !== null && (
-            <div className="mt-3 flex items-center justify-between gap-4 rounded-xl border border-cyan/30 bg-cyan/10 px-4 py-3">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan">Target</div>
-                <div className="font-gaming text-4xl font-bold leading-none tabular-nums">{inn.target}</div>
-              </div>
-              <div className="text-right text-sm">
-                <div className="flex items-center justify-end gap-2 font-semibold"><Crest teamId={inn.battingTeam} size={20} />{L.teamName(inn.battingTeam)}</div>
-                <div className="text-muted">need <b className="tabular-nums text-fg">{inn.target}</b> from <span className="tabular-nums">{inn.maxOvers * 6}</span> balls{inn.superOver ? ` · ${inn.maxWickets} wickets` : ""}</div>
-                {!inn.superOver && <div className="text-xs tabular-nums text-muted">Required rate {(inn.target / inn.maxOvers).toFixed(2)}</div>}
-              </div>
-            </div>
-          )}
-          <p className="mt-3 text-sm text-muted">
-            {inn.target === null && <>{L.teamName(inn.battingTeam)} bat first in Super Over {inn.superOver}. </>}
-            {inn.battingTeam === userTeam ? "You're batting next." : "You're in the field next."}
-            {inn.superOver > 0 && " The AI picks the three super-over batters; you choose the bowler when you're in the field."}
-          </p>
-        </MatchDialog>
-      )}
+/** The graphics & audio popover: closes on Escape and outside click; scrolls within the viewport. */
+function SettingsPopover({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (box.current?.contains(t) || t.closest?.("[aria-label='Graphics and audio']")) return;
+      onClose();
+    };
+    window.addEventListener("pointerdown", down);
+    return () => window.removeEventListener("pointerdown", down);
+  }, [onClose]);
+  return (
+    <div ref={box} className="pn-rise absolute right-0 top-12 max-h-[calc(100dvh-4.5rem)] w-[min(19rem,84vw)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-bg-2/95 p-3.5 text-sm shadow-2xl backdrop-blur-md scrollbar-thin max-sm:top-14" role="dialog" aria-label="Graphics and audio" data-testid="settings-popover">
+      {children}
     </div>
   );
 }

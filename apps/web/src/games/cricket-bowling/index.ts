@@ -22,6 +22,11 @@ import {
   METER_SWEET, PAD_Z, PTS_DOT, PTS_WICKET, RELEASE, releaseAccuracy, STUMP_H, STUMPS_Z, TOTAL_BALLS, TOTAL_WICKETS,
   TYPE_INFO, TYPES, winBonus, type Cfg, type DType, type Facts, type Outcome, type Path,
 } from "./rules";
+import { gfxOf, with3d } from "../cricket3d/host";
+import { drawBowlHud } from "./hud3d";
+
+/** Coarse pointer (phones / tablets) – only changes the HUD's help wording and control sizes. */
+const coarse = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
 const W = 960;
 const H = 600;
@@ -454,8 +459,21 @@ function selectType(s: S, i: number, api: CanvasApi) {
   api.ctx.sound.play("select");
 }
 
+/** Ground point under a virtual-canvas position: through the 3D camera when the 3D stage is up. */
+function groundUnder(p: Pointer, api: CanvasApi): { x: number; z: number } | null {
+  const gfx = gfxOf<S>(api.ctx);
+  if (gfx?.mode === "3d" && gfx.view?.groundAt) {
+    const c = api.ctx.container.querySelector<HTMLCanvasElement>("canvas[data-gfx]");
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    const g = gfx.view.groundAt(r.left + (p.x / W) * r.width, r.top + (p.y / H) * r.height);
+    return g ? { x: g.x, z: g.y } : null;
+  }
+  return unproject(p.x, p.y);
+}
+
 function setMarkerFromPointer(s: S, p: Pointer, api: CanvasApi) {
-  const w = unproject(p.x, p.y);
+  const w = groundUnder(p, api);
   if (!w) return;
   const L = clamp(STUMPS_Z - w.z, MARKER_L_MIN, MARKER_L_MAX);
   const x = clamp(w.x, -MARKER_X, MARKER_X);
@@ -958,7 +976,7 @@ function drawHud(g: CanvasRenderingContext2D, s: S) {
   const lb = s.lastBall;
   const info = s.phase === "live" || s.phase === "result"
     ? `${TYPE_INFO[s.type].label} · ${s.kmh} km/h · ${s.accLabel}`
-    : lb ? `Last: ${TYPE_INFO[lb.type].label} · ${lb.kmh} km/h · ${lb.label}` : "Wickets 150 · Dot balls 20";
+    : lb ? `Last: ${TYPE_INFO[lb.type].label} · ${lb.kmh} km/h · ${lb.label}` : "Points: Wicket +150 · Dot ball +20";
   g.fillText(info, rx + 16, 114);
 
   // delivery buttons
@@ -1139,7 +1157,30 @@ function updateLive(s: S, dt: number, api: CanvasApi) {
   }
 }
 
-export default canvasGame<S>({
+export type BowlingState = S;
+
+function drawAppeal(g: CanvasRenderingContext2D, s: S) {
+  if (s.appeal >= 0 && s.now - s.appeal < 1.1 && s.phase !== "result") {
+    const t = s.now - s.appeal;
+    g.save();
+    g.globalAlpha = clamp(1.4 - t, 0, 1);
+    g.translate(CX - 120, 380);
+    g.rotate(-0.08);
+    g.scale(0.8 + ease(t / 0.2) * 0.3, 0.8 + ease(t / 0.2) * 0.3);
+    g.font = "900 40px system-ui, sans-serif"; g.textAlign = "center";
+    g.lineWidth = 6; g.strokeStyle = "#1A0E06"; g.strokeText("HOWZAT?!", 0, 0);
+    g.fillStyle = GOLD; g.fillText("HOWZAT?!", 0, 0);
+    g.restore();
+  }
+}
+
+function drawLoading3d(g: CanvasRenderingContext2D) {
+  g.fillStyle = "#070A14"; g.fillRect(0, 0, W, H);
+  g.font = "700 22px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(247,248,252,0.8)"; g.fillText("Setting up the stadium…", W / 2, H / 2);
+}
+
+const game = canvasGame<S>({
   width: W,
   height: H,
   background: "#070A14",
@@ -1153,6 +1194,18 @@ export default canvasGame<S>({
     }
   },
   onPointerDown(s, p, api) {
+    const gfx = gfxOf<S>(api.ctx);
+    if (gfx?.mode === "3d") {
+      // 3D HUD controls first (same actions as the 2D buttons / keys); anywhere else on the pitch sets the mark.
+      const hit = gfx.hit(p, W, H);
+      if (hit === "help") { gfx.ui.helpOff = true; return; }
+      if (s.phase === "plan") {
+        if (hit?.startsWith("type:")) { selectType(s, Number(hit.slice(5)), api); return; }
+        if (hit === "bowl") { startRunup(s, api); return; }
+        if (!hit) { s.dragging = true; setMarkerFromPointer(s, p, api); }
+      } else if (s.phase === "runup") release(s, api, s.needle);
+      return;
+    }
     if (s.phase === "plan") {
       const i = TYPE_BTNS.findIndex((b) => inBtn(b, p));
       if (i >= 0) { selectType(s, i, api); return; }
@@ -1224,7 +1277,16 @@ export default canvasGame<S>({
       if (s.trail.length > 9) s.trail.shift();
     } else if (s.trail.length) s.trail.shift();
   },
-  render(s, g) {
+  render(s, g, api) {
+    const gfx = gfxOf<S>(api.ctx);
+    if (gfx && gfx.mode !== "2d") {
+      // 3D stage underneath; this canvas is a transparent input surface, the HUD has its own layer (hud3d.ts).
+      g.clearRect(0, 0, W, H);
+      if (gfx.mode === "loading" || !gfx.view) { drawLoading3d(g); return; }
+      gfx.view.frame(s, api.time);
+      gfx.drawHud((hg, w, h) => drawBowlHud(s, hg, w, h, gfx.ui, coarse()));
+      return;
+    }
     g.save();
     if (s.shake > 0) g.translate(Math.sin(s.now * 70) * s.shake * 4, Math.cos(s.now * 55) * s.shake * 3);
     drawBackground(g, s);
@@ -1242,22 +1304,12 @@ export default canvasGame<S>({
     items.sort((a, b) => b.z - a.z);
     for (const it of items) it.draw();
     drawBowler(g, s);
-    // appeal shout
-    if (s.appeal >= 0 && s.now - s.appeal < 1.1 && s.phase !== "result") {
-      const t = s.now - s.appeal;
-      g.save();
-      g.globalAlpha = clamp(1.4 - t, 0, 1);
-      g.translate(CX - 120, 380);
-      g.rotate(-0.08);
-      g.scale(0.8 + ease(t / 0.2) * 0.3, 0.8 + ease(t / 0.2) * 0.3);
-      g.font = "900 40px system-ui, sans-serif"; g.textAlign = "center";
-      g.lineWidth = 6; g.strokeStyle = "#1A0E06"; g.strokeText("HOWZAT?!", 0, 0);
-      g.fillStyle = GOLD; g.fillText("HOWZAT?!", 0, 0);
-      g.restore();
-    }
+    drawAppeal(g, s);
     g.restore();
     if (s.flash > 0) { g.fillStyle = `rgba(255,240,200,${s.flash * 0.25})`; g.fillRect(0, 0, W, H); }
     drawHud(g, s);
     drawBanner(g, s);
   },
 });
+
+export default with3d<S>(game, () => import("./view3d").then((m) => m.createBowlingView));

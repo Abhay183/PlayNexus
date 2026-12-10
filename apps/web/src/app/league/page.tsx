@@ -49,6 +49,14 @@ export default function LeagueHubPage() {
           </div>
           <Link href="/cricket-history" className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/5 px-4 py-2 font-semibold text-fg hover:bg-white/10 sm:self-center">Open IPL history <ArrowRight className="h-4 w-4" /></Link>
         </section>
+        <p className="text-xs leading-relaxed text-muted">
+          Team and player data:{" "}
+          <a href="https://cricsheet.org/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">Cricsheet</a> (
+          <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">ODC-By 1.0</a>),{" "}
+          <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">Wikidata</a> (CC0) and{" "}
+          <a href="https://en.wikipedia.org/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">Wikipedia</a> contributors (
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">CC BY-SA 4.0</a>). Player ratings are computed by PlayNexus. Team names are used for identification only; PlayNexus is not affiliated with the IPL, BCCI or any franchise.
+        </p>
       </div>
     </div>
   );

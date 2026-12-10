@@ -17,7 +17,10 @@ import type { BallEvent, Delivery, Direction, Shot } from "@/league/engine";
 import { cn } from "@/lib/format";
 import type { MatchQuality } from "@/lib/preferences";
 import { H, PitchScene, W } from "./pitch-scene";
-import type { CameraChoice, CameraMode, CricketScene, Kit, MatchContext, OverlayKind, OverlayPayload, SceneConditions, SceneCue, SceneStats, SceneTeams } from "./scene3d";
+import type {
+  AutoQualityOptions, CameraChoice, CameraMode, CricketScene, InningsBreakPresentation, MatchContext, MatchWinPresentation, OverlayKind, OverlayPayload, PresentationEvent,
+  PresentResult, SafeArea, SceneCallbacks, SceneConditions, SceneCue, SceneStats, SceneTeams, TossPresentation, TrophyPresentationOptions, WalkoutPresentation,
+} from "./scene3d";
 import { isWebGLAvailable, loadCricketScene, qualityFromDocument } from "./scene3d";
 
 export type StageMode = "loading" | "3d" | "2d";
@@ -42,10 +45,34 @@ export interface StageHandle {
   setCamera(c: CameraChoice): void;
   pause(): void;
   resume(): void;
-  presentTrophy(kit: Kit, playerIds: string[]): boolean;
+  presentTrophy(o: TrophyPresentationOptions): boolean;
   endTrophy(): void;
   stats(): SceneStats | null;
+  /** HUD insets in CSS px (score bug at the bottom, toolbar at the top): the scene frames the action between them. */
+  setSafeArea(insets: { top: number; bottom: number }): void;
+  /**
+   * Broadcast presentations (toss, walk-out, innings break, winning moment). Purely visual: they never decide or
+   * start a ball. Resolve when finished or skipped; resolve at once when the renderer has no such presentation.
+   */
+  present(p: Presentation): Promise<void>;
+  /**
+   * `skip`: a playing presentation jumps to its end state (the scene then holds it). `exit`: leave any presentation
+   * (or its hold) back to the normal tableau.
+   */
+  endPresentation(how: "skip" | "exit"): void;
+  /** Is a presentation running? */
+  presenting(): boolean;
+  /** Replay progress 0..1 (null when no replay is playing). */
+  replayProgress(): number | null;
 }
+
+/** One broadcast moment (scene API v2 – see SCENE_API_V2 / scene3d/types.ts). */
+export type Presentation =
+  | { kind: "preMatch"; o: Parameters<NonNullable<SceneV2["showPreMatch"]>>[0] }
+  | { kind: "toss"; o: TossPresentation }
+  | { kind: "walkout"; o: WalkoutPresentation }
+  | { kind: "inningsBreak"; o: InningsBreakPresentation }
+  | { kind: "matchWin"; o: MatchWinPresentation };
 
 interface Props {
   quality: MatchQuality;
@@ -59,6 +86,8 @@ interface Props {
   onCue?: (c: SceneCue, v: number) => void;
   onOverlay?: (k: OverlayKind, p: OverlayPayload) => void;
   onMode?: (m: StageMode, reason?: string) => void;
+  /** Presentation lifecycle (hide the score bug while `hudHidden`). */
+  onPresentation?: (e: PresentationEvent) => void;
   onTap?: () => void;
   label: string;
   className?: string;
@@ -66,6 +95,29 @@ interface Props {
 }
 
 const sceneQuality = (q: MatchQuality) => (q === "auto" ? undefined : q);
+
+/** HUD insets (CSS px) → the scene's safe band (fractions of the canvas height). */
+function applySafe(s: CricketScene | null, px: { top: number; bottom: number } | null, h: number) {
+  const x = v2(s);
+  if (!s || !x?.setSafeArea || !px || !h) return;
+  x.setSafeArea({ top: Math.min(0.45, px.top / h), bottom: Math.min(0.45, px.bottom / h) });
+}
+
+/** Scene API v2 (additive). Feature-detected at runtime so the stage keeps working with an older scene build. */
+type P = Promise<PresentResult>;
+interface SceneV2 {
+  setSafeArea?(a: SafeArea): void;
+  setAutoQuality?(on: boolean, o?: AutoQualityOptions): void;
+  setConditions?(c: Partial<SceneConditions>): void;
+  showPreMatch?(o?: { context?: Partial<MatchContext>; teams?: Partial<SceneTeams>; conditions?: Partial<SceneConditions> }): P;
+  presentToss?(o: TossPresentation): P;
+  presentWalkout?(o: WalkoutPresentation): P;
+  presentInningsBreak?(o: InningsBreakPresentation): P;
+  presentMatchWin?(o: MatchWinPresentation): P;
+  endPresentation?(): void;
+  presentation?(): { kind: string; hudHidden: boolean; playing: boolean } | null;
+}
+const v2 = (s: CricketScene | null): SceneV2 | null => s as unknown as SceneV2 | null;
 
 export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(props, ref) {
   const { quality, reducedMotion, reducedEffects, camera, onTap, label, className, children } = props;
@@ -75,6 +127,8 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
   const s2 = useRef<PitchScene | null>(null);
   const [mode, setMode] = useState<StageMode>("loading");
   const modeRef = useRef<StageMode>("loading");
+  /** The scene was created in auto mode and no manual quality was picked since (it is still self-tuning). */
+  const autoAtStart = useRef(props.quality === "auto");
   const cb = useRef(props);
   useEffect(() => { cb.current = props; });
   const ctxRef = useRef<{ ctx: MatchContext | null; v2: Parameters<StageHandle["setContext"]>[1] | null }>({ ctx: null, v2: null });
@@ -83,6 +137,10 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
   const pendingDone = useRef<(() => void) | null>(null);
   const timer2d = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy2d = useRef(false);
+  const safeRef = useRef<{ top: number; bottom: number } | null>(null);
+  /** Resolver of the running presentation (so skip / unmount never leaves the caller waiting). */
+  const presentDone = useRef<(() => void) | null>(null);
+  const replayOn = useRef(false);
 
   const switchTo = useCallback((m: StageMode, reason?: string) => {
     modeRef.current = m;
@@ -96,6 +154,8 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
     pendingFace.current = null;
     pendingDone.current?.();
     pendingDone.current = null;
+    presentDone.current?.();
+    presentDone.current = null;
     if (timer2d.current) clearTimeout(timer2d.current);
     timer2d.current = null;
     busy2d.current = false;
@@ -137,6 +197,8 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
         s3.current = s;
         if (ctxRef.current.ctx) s.setMatchContext(ctxRef.current.ctx);
         s.setCamera(p.camera);
+        s.setCallbacks({ onPresentation: (e: PresentationEvent) => cb.current.onPresentation?.(e) } as SceneCallbacks);
+        applySafe(s, safeRef.current, wrap.current?.clientHeight ?? 0);
         if (process.env.NODE_ENV !== "production") (window as unknown as { __pnScene?: CricketScene }).__pnScene = s;
         switchTo("3d");
       } catch {
@@ -172,9 +234,28 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
   useEffect(() => {
     const s = s3.current;
     if (!s) return;
-    s.setQuality(quality === "auto" ? qualityFromDocument() : quality);
+    // "auto": the scene starts on the device tier and keeps self-tuning (setQuality would switch tuning off).
+    if (quality === "auto") {
+      const x = v2(s);
+      if (x?.setAutoQuality) x.setAutoQuality(true, { start: qualityFromDocument() });
+      else if (!autoAtStart.current) s.setQuality(qualityFromDocument());
+    } else {
+      autoAtStart.current = false;
+      s.setQuality(quality);
+    }
   }, [quality, mode]);
   useEffect(() => { s3.current?.setCamera(camera); }, [camera, mode]);
+  // Conditions known / changed after the scene was built (e.g. drawn at the toss): re-grade the stadium once.
+  const condKey = `${props.conditions.pitch}|${props.conditions.weather}|${props.conditions.night}`;
+  const condApplied = useRef<string | null>(null);
+  useEffect(() => {
+    const s = s3.current;
+    if (!s) return;
+    if (condApplied.current === null) { condApplied.current = condKey; return; } // built with these
+    if (condApplied.current === condKey) return;
+    condApplied.current = condKey;
+    v2(s)?.setConditions?.(cb.current.conditions);
+  }, [condKey, mode]);
   useEffect(() => () => settle(), [settle]);
 
   const wait2d = useCallback((end: number) => new Promise<void>((res) => {
@@ -186,7 +267,7 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
   useImperativeHandle(ref, (): StageHandle => ({
     mode: () => modeRef.current,
     setContext(ctx, v2) {
-      ctxRef.current = { ctx, v2 };
+      ctxRef.current = { ctx: ctx ?? ctxRef.current.ctx, v2 };
       if (ctx) s3.current?.setMatchContext(ctx);
       s2.current?.setup(v2.view, v2.hand, v2.colors);
     },
@@ -239,14 +320,59 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
     replay(speed, cam) {
       const s = s3.current;
       if (!s) return Promise.resolve();
-      return s.replay(s.lastSequence(), { speed, camera: cam });
+      replayOn.current = true;
+      return s.replay(s.lastSequence(), { speed, camera: cam }).finally(() => { replayOn.current = false; });
     },
     setCamera(c) { s3.current?.setCamera(c); },
     pause() { s3.current?.pause(); },
     resume() { s3.current?.resume(); },
-    presentTrophy(kit, ids) { const s = s3.current; if (!s) return false; s.presentTrophy({ kit, playerIds: ids }); return true; },
+    presentTrophy(o) { const s = s3.current; if (!s) return false; void s.presentTrophy(o); return true; },
     endTrophy() { s3.current?.endTrophy(); },
     stats: () => s3.current?.getStats() ?? null,
+    setSafeArea(i) {
+      safeRef.current = i;
+      applySafe(s3.current, i, wrap.current?.clientHeight ?? 0);
+    },
+    present(p) {
+      const x = v2(s3.current);
+      const run = (): P | undefined => {
+        if (!x) return undefined;
+        switch (p.kind) {
+          case "preMatch": return x.showPreMatch?.(p.o);
+          case "toss": return x.presentToss?.(p.o);
+          case "walkout": return x.presentWalkout?.(p.o);
+          case "inningsBreak": return x.presentInningsBreak?.(p.o);
+          case "matchWin": return x.presentMatchWin?.(p.o);
+        }
+      };
+      presentDone.current?.();
+      let r: P | undefined;
+      try { r = run(); } catch { r = undefined; }
+      if (!r) return Promise.resolve();
+      return new Promise<void>((res) => {
+        const done = () => { if (presentDone.current === done) presentDone.current = null; res(); };
+        presentDone.current = done;
+        r.then(done, done);
+      });
+    },
+    endPresentation(how) {
+      const s = s3.current;
+      const d = presentDone.current;
+      presentDone.current = null;
+      if (s) {
+        if (how === "skip" && v2(s)?.presentation?.()?.playing) s.skip();
+        else if (v2(s)?.endPresentation) v2(s)!.endPresentation!();
+        else if (how === "skip") s.skip();
+      }
+      d?.();
+    },
+    presenting: () => !!presentDone.current,
+    replayProgress() {
+      const s = s3.current;
+      if (!s || !replayOn.current) return null;
+      const t = s.timelineInfo();
+      return t && t.end > 0 ? Math.max(0, Math.min(1, t.time / t.end)) : null;
+    },
   }), [settle, wait2d]);
 
   return (

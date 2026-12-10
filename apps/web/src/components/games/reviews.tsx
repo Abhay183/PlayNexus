@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -28,8 +28,13 @@ function Stars({ value, onChange, size = 16 }: { value: number; onChange?: (v: n
   );
 }
 
+const noopSubscribe = () => () => {};
+
 export function Reviews({ slug }: { slug: string }) {
-  const { data: me } = useMe();
+  const { data: me, isLoading: meLoading } = useMe();
+  // The page HTML is cached and rendered without a session, so the sign-in dependent form only renders
+  // after hydration – otherwise the server (signed out) and client (signed in) markup differ.
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const { data, isLoading } = useQuery({ queryKey: ["reviews", slug, page], queryFn: () => api<Paginated<Review>>(`/games/${slug}/reviews?page=${page}`) });
@@ -43,7 +48,9 @@ export function Reviews({ slug }: { slug: string }) {
   return (
     <section aria-labelledby="reviews-h">
       <h2 id="reviews-h" className="mb-4 font-display text-xl font-bold">Player reviews</h2>
-      {me ? (
+      {!hydrated || meLoading ? (
+        <div className="mb-6 h-12 rounded-xl border border-line bg-card/50" aria-hidden />
+      ) : me ? (
         <form className="mb-6 space-y-3 rounded-xl border border-line bg-card p-4" onSubmit={(e) => { e.preventDefault(); if (rating) submit.mutate(); }}>
           <p className="text-sm font-medium">Rate this game</p>
           <Stars value={rating} onChange={setRating} size={22} />

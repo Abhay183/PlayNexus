@@ -5,6 +5,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ballsToOvers, resultText } from "./parse";
 import { CRICSHEET } from "./source";
 import { computeTable, type StandingMatch } from "./standings";
+import { tossByVenue, tossForTeam } from "./toss";
 
 /**
  * Read side of the historical data center. Everything is computed from the imported Cricsheet rows;
@@ -366,7 +367,8 @@ export class HistoryService {
     return this.respond(`team:${name}:${vs ?? ""}`, async () => {
       const [row] = await this.teamRows(name);
       if (!row) throw new NotFoundException("Team not found in the imported data");
-      const [h2h, seasons, bats, bowls, highest] = await Promise.all([
+      const tossRows = this.prisma.histMatch.findMany({ where: { OR: [{ team1: name }, { team2: name }] }, select: { venue: true, team1: true, team2: true, tossWinner: true, tossDecision: true, winner: true } });
+      const [h2h, seasons, bats, bowls, highest, tossMatches] = await Promise.all([
         this.prisma.$queryRaw<Row[]>`
           SELECT CASE WHEN team1 = ${name} THEN team2 ELSE team1 END AS opponent, count(*)::int AS played,
             sum(CASE WHEN winner = ${name} OR ("resultType" = 'tie' AND eliminator = ${name}) THEN 1 ELSE 0 END)::int AS won,
@@ -383,6 +385,7 @@ export class HistoryService {
         this.topBatters(Prisma.sql`AND b.team = ${name}`, "runs", 5),
         this.topBowlers(Prisma.sql`AND w.team = ${name}`, 5),
         this.teamTotals(Prisma.sql`AND i.team = ${name}`, "high", 5),
+        tossRows,
       ]);
       let matches: unknown[] = [];
       if (vs) {
@@ -397,6 +400,7 @@ export class HistoryService {
         headToHead: h2h.map((h) => ({ opponent: h.opponent as string, played: n(h.played), won: n(h.won), lost: n(h.lost), tied: n(h.tied), noResult: n(h.noResult) })),
         seasons: seasons.map((s) => ({ season: n(s.season), played: n(s.played), won: n(s.won), lost: n(s.lost), playoffStages: (s.stages as string | null) ?? null, champion: !!s.champion })),
         topRunScorers: bats, topWicketTakers: bowls, highestTotals: highest,
+        toss: tossForTeam(tossMatches, name),
         vs: vs ?? null, vsMatches: matches,
       };
     });
@@ -414,8 +418,9 @@ export class HistoryService {
           sum(CASE WHEN m.winner IS NOT NULL AND m.winner <> i1.team THEN 1 ELSE 0 END)::int AS "chasingWins"
         FROM "HistMatch" m LEFT JOIN "HistInnings" i1 ON i1."matchId" = m.id AND i1.number = 1
         GROUP BY m.venue ORDER BY matches DESC, m.venue`;
+      const toss = tossByVenue(await this.prisma.histMatch.findMany({ select: { venue: true, team1: true, team2: true, tossWinner: true, tossDecision: true, winner: true } }));
       return {
-        venues: rows.map((r) => ({ venue: r.venue as string, city: (r.city as string) ?? null, matches: n(r.matches), firstSeason: n(r.first), lastSeason: n(r.last), averageFirstInnings: r.avgFirst == null ? null : Math.round(n(r.avgFirst)), highestFirstInnings: nOrNull(r.highestFirst), battingFirstWins: n(r.battingFirstWins), chasingWins: n(r.chasingWins) })),
+        venues: rows.map((r) => ({ venue: r.venue as string, city: (r.city as string) ?? null, matches: n(r.matches), firstSeason: n(r.first), lastSeason: n(r.last), averageFirstInnings: r.avgFirst == null ? null : Math.round(n(r.avgFirst)), highestFirstInnings: nOrNull(r.highestFirst), battingFirstWins: n(r.battingFirstWins), chasingWins: n(r.chasingWins), toss: toss.get(r.venue as string) ?? null })),
         note: "Venue names are shown exactly as recorded in the data; the same ground can appear under more than one name.",
       };
     });

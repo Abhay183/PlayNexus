@@ -34,7 +34,7 @@ export function grassTexture(size: number, night: boolean): THREE.CanvasTexture 
   const px = size / (2 * R);
   const X = (x: number) => (x / (2 * R) + 0.5) * size;
   const Y = (y: number) => (0.5 - (y - CENTRE_Y) / (2 * R)) * size;
-  const base = night ? "#2e7a3a" : "#3c8c3a";
+  const base = night ? "#338a3d" : "#3c8c3a";
   const rnd = mulberry(7);
   g.fillStyle = shade(base, -0.22); g.fillRect(0, 0, size, size);
   g.save();
@@ -100,9 +100,25 @@ export function grassTexture(size: number, night: boolean): THREE.CanvasTexture 
   g.beginPath(); g.arc(X(0), Y(CENTRE_Y), (BOUNDARY_R + 2.2) * px, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = "rgba(255,255,255,0.05)"; g.lineWidth = 0.8 * px;
   g.beginPath(); g.arc(X(0), Y(CENTRE_Y), (BOUNDARY_R + 0.6) * px, 0, Math.PI * 2); g.stroke();
+  if (night) {
+    // Floodlit night: the square sits in the brightest light; the outfield falls off towards the rope and the
+    // apron beyond it is in shadow (reads as night even when no sky is in shot).
+    const rg = g.createRadialGradient(X(0), Y(CENTRE_Y), 18 * px, X(0), Y(CENTRE_Y), (BOUNDARY_R + 8) * px);
+    rg.addColorStop(0, "rgba(255,255,235,0.05)"); rg.addColorStop(0.4, "rgba(0,0,0,0)"); rg.addColorStop(0.8, "rgba(2,8,18,0.38)"); rg.addColorStop(1, "rgba(2,6,14,0.7)");
+    g.fillStyle = rg; g.fillRect(0, 0, size, size);
+  }
   const t = tex(c);
   t.anisotropy = 8;
   return t;
+}
+
+/** Sight screen: dark matt slats with a lighter frame line (u across, v up). */
+export function sightScreenTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(256, 128);
+  g.fillStyle = "#141a26"; g.fillRect(0, 0, 256, 128);
+  for (let x = 0; x < 256; x += 8) { g.fillStyle = "rgba(255,255,255,0.035)"; g.fillRect(x, 0, 1, 128); g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(x + 1, 0, 1, 128); }
+  g.fillStyle = "rgba(255,255,255,0.05)"; g.fillRect(0, 62, 256, 2);
+  return tex(c);
 }
 
 const PITCH_BASE: Record<Pitch, string> = { flat: "#d8c49a", green: "#a9b77c", dry: "#d9bf8a", slow: "#c2a982" };
@@ -314,5 +330,90 @@ export function facadeTexture(night: boolean): THREE.CanvasTexture {
   }
   for (let x = 0; x < 512; x += 64) { g.fillStyle = "rgba(255,255,255,0.3)"; g.fillRect(x, 0, 4, 236); g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(x + 4, 0, 2, 236); }
   g.fillStyle = "#7a2e2e"; g.fillRect(0, 238, 512, 18);
+  return tex(c);
+}
+
+/* ---------------------------------------------------------------- v2: presentation props, roofs, concourse */
+
+/** Toss coin face (original art): heads = a crowned "N" monogram, tails = crossed bats and a ball. */
+export function coinFaceTexture(face: "heads" | "tails"): THREE.CanvasTexture {
+  const [c, g] = canvas(256, 256);
+  const grd = g.createRadialGradient(100, 90, 10, 128, 128, 128);
+  grd.addColorStop(0, "#fff1b8"); grd.addColorStop(0.55, "#e2b54a"); grd.addColorStop(1, "#9c7420");
+  g.fillStyle = grd; g.beginPath(); g.arc(128, 128, 128, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "#8a6416"; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; g.fillStyle = "#a88028"; g.fillRect(128 + Math.cos(a) * 119 - 2, 128 + Math.sin(a) * 119 - 2, 4, 4); }
+  g.fillStyle = "#7a5810"; g.strokeStyle = "#7a5810";
+  if (face === "heads") {
+    g.font = "900 128px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", 128, 140);
+    g.beginPath(); g.moveTo(84, 78); g.lineTo(96, 52); g.lineTo(112, 70); g.lineTo(128, 44); g.lineTo(144, 70); g.lineTo(160, 52); g.lineTo(172, 78); g.closePath(); g.fill();
+  } else {
+    g.lineWidth = 16; g.lineCap = "round";
+    g.beginPath(); g.moveTo(78, 186); g.lineTo(176, 70); g.stroke();
+    g.beginPath(); g.moveTo(178, 186); g.lineTo(80, 70); g.stroke();
+    g.beginPath(); g.arc(128, 188, 20, 0, Math.PI * 2); g.fill();
+  }
+  return tex(c);
+}
+
+/** Shirt-number atlas: numbers 0–99 in a 10×10 grid (white on transparent). */
+export function numberAtlasTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(640, 640);
+  g.clearRect(0, 0, 640, 640);
+  g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "800 46px system-ui, -apple-system, Segoe UI, sans-serif";
+  for (let n = 0; n < 100; n++) { const x = (n % 10) * 64 + 32, y = Math.floor(n / 10) * 64 + 34; g.fillText(String(n), x, y, 60); }
+  return tex(c);
+}
+
+/** Champions backdrop for the trophy stage: team-colour gradient, "CHAMPIONS" + team name (u wraps). */
+export function bannerTexture(primary: string, accent: string, team: string, league: string): THREE.CanvasTexture {
+  const [c, g] = canvas(2048, 256);
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, shade(primary, -0.35)); grd.addColorStop(0.6, primary); grd.addColorStop(1, shade(primary, -0.5));
+  g.fillStyle = grd; g.fillRect(0, 0, 2048, 256);
+  g.fillStyle = accent; g.fillRect(0, 0, 2048, 10); g.fillRect(0, 246, 2048, 10);
+  for (let i = 0; i < 4; i++) {
+    const x = i * 512 + 256;
+    g.fillStyle = "rgba(255,255,255,0.95)"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "900 92px system-ui, -apple-system, Segoe UI, sans-serif";
+    g.fillText("CHAMPIONS", x, 104, 480);
+    g.font = "700 40px system-ui, -apple-system, Segoe UI, sans-serif"; g.fillStyle = mix(accent, "#ffffff", 0.45);
+    g.fillText((i % 2 ? league : team || league).toUpperCase(), x, 186, 480);
+  }
+  const t = tex(c);
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Stand roof: metal decking with ribs and translucent panels (u = around, v = across the roof). */
+export function roofTexture(night: boolean): THREE.CanvasTexture {
+  const [c, g] = canvas(256, 64);
+  g.fillStyle = night ? "#3c4352" : "#8a919e"; g.fillRect(0, 0, 256, 64);
+  for (let x = 0; x < 256; x += 8) { g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(x, 0, 2, 64); g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(x + 2, 0, 1, 64); }
+  for (let x = 0; x < 256; x += 64) { g.fillStyle = night ? "rgba(255,240,200,0.18)" : "rgba(150,190,225,0.45)"; g.fillRect(x + 20, 8, 24, 48); }
+  g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(0, 0, 256, 3); g.fillRect(0, 61, 256, 3);
+  const t = tex(c);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Concourse / surroundings outside the stands (seen from the overview camera): paving, roads, trees, roofs. */
+export function concourseTexture(night: boolean): THREE.CanvasTexture {
+  const [c, g] = canvas(1024, 1024);
+  const rnd = mulberry(29);
+  g.fillStyle = night ? "#10141c" : "#6f747c"; g.fillRect(0, 0, 1024, 1024);
+  // Paving noise.
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${night ? "255,255,255" : "0,0,0"},${0.02 + rnd() * 0.04})`; g.fillRect(rnd() * 1024, rnd() * 1024, 2 + rnd() * 6, 2 + rnd() * 6); }
+  // Roads (radial + ring) and tree clumps / low rooftops further out.
+  g.strokeStyle = night ? "#1d2330" : "#4b5058"; g.lineWidth = 26;
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.3; g.beginPath(); g.moveTo(512 + Math.cos(a) * 330, 512 + Math.sin(a) * 330); g.lineTo(512 + Math.cos(a) * 760, 512 + Math.sin(a) * 760); g.stroke(); }
+  g.beginPath(); g.arc(512, 512, 420, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 420; i++) {
+    const a = rnd() * Math.PI * 2, r = 340 + rnd() * 420;
+    const x = 512 + Math.cos(a) * r, y = 512 + Math.sin(a) * r;
+    if (rnd() < 0.55) { g.fillStyle = night ? "#0f1d16" : ["#3f6b3a", "#4d7a42", "#36602f"][Math.floor(rnd() * 3)]; g.beginPath(); g.arc(x, y, 5 + rnd() * 9, 0, Math.PI * 2); g.fill(); }
+    else { g.fillStyle = night ? (rnd() < 0.3 ? "#f2d38a" : "#232a36") : ["#9aa2ad", "#b9a58c", "#8c939c", "#a38f7c"][Math.floor(rnd() * 4)]; g.fillRect(x, y, 10 + rnd() * 22, 8 + rnd() * 16); }
+  }
   return tex(c);
 }

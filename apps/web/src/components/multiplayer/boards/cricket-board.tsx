@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Check, Lock } from "lucide-react";
 import { cn } from "@/lib/format";
 import { nameForSeat, type BoardProps } from "../types";
@@ -19,6 +19,16 @@ export interface CricketView {
   maxBalls: number;
   maxWickets: number;
   shots: number[];
+}
+
+/** 3D broadcast stage (three.js chunk loaded on demand; renders nothing without WebGL). */
+const DuelStage = lazy(() => import("@/games/cricket3d/duel-stage"));
+
+/** A failed 3D chunk download must never take the board down: render nothing and keep the 2D layout. */
+class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? null : this.props.children; }
 }
 
 const SHOT_LABEL: Record<number, string> = { 1: "Single", 2: "Two", 3: "Three", 4: "Four", 6: "Six" };
@@ -46,6 +56,7 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
   const lb = view.lastBall;
   const need = view.target !== null ? view.target - view.runs[bat] : null;
   const ballsLeft = view.maxBalls - view.balls[bat];
+  const [stage3d, setStage3d] = useState(false);
 
   useEffect(() => {
     if (!canMove || iLocked) return;
@@ -81,8 +92,7 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
     </div>
   );
 
-  return (
-    <div className="mx-auto w-full max-w-[640px] space-y-4">
+  const scoreboard = (
       <div className="relative overflow-hidden rounded-3xl border border-success/20 bg-[radial-gradient(120%_80%_at_50%_0%,#16324a_0%,#0b1220_55%,#071510_100%)] p-4 sm:p-5">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-[radial-gradient(60%_100%_at_50%_100%,rgb(34_201_138/.25),transparent)]" />
         <div className="relative grid grid-cols-2 gap-3">{scoreCard(view.firstBat)}{scoreCard(1 - view.firstBat)}</div>
@@ -97,10 +107,9 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
           </p>
         </div>
       </div>
+  );
 
-      {reveal}
-
-      {!finished && mySeat !== null && (
+  const picker = !finished && mySeat !== null && (
         <div className="rounded-3xl border border-line bg-card/80 p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
@@ -131,7 +140,40 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
           </div>
           {iLocked && <p className="mt-3 flex items-center justify-center gap-2 text-sm text-muted"><Lock size={14} /> Locked in – waiting for your rival…</p>}
         </div>
-      )}
+  );
+
+  // Phones on their side: a compact, translucent picker over the lower stage (stage + picker fit on screen).
+  const overlayPicker = !finished && mySeat !== null && (
+    <div className="m-2 rounded-2xl border border-white/10 bg-black/60 p-2 backdrop-blur-sm">
+      <p className="mb-1.5 flex items-center justify-between gap-2 px-1 text-xs font-semibold text-white">
+        <span>{batting ? "Pick your shot" : "Read the batter"}</span>
+        <span className="inline-flex items-center gap-1 text-white/75">{iLocked ? <><Lock size={12} /> Locked – waiting for your rival</> : canMove ? "Your turn" : "Waiting…"}</span>
+      </p>
+      <div className="grid grid-cols-5 gap-1.5">
+        {view.shots.map((n) => (
+          <button key={n} type="button" disabled={!canMove || iLocked} onClick={() => onMove(n)}
+            className={cn("flex h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-bg-2/80 transition-colors", canMove && !iLocked ? "hover:border-success/60 hover:bg-success/20" : "opacity-50")}>
+            <span className={cn("font-gaming text-xl font-bold", n === 6 ? "text-violet-soft" : n === 4 ? "text-cyan" : "text-white")}>{n}</span>
+            <span className="text-xs font-semibold text-white/85">{SHOT_LABEL[n]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-[960px] space-y-4">
+      <StageBoundary>
+        <Suspense fallback={null}>
+          <DuelStage view={view} players={players} mySeat={mySeat} finished={finished} canMove={canMove} onReady={setStage3d} overlay={overlayPicker} />
+        </Suspense>
+      </StageBoundary>
+      <div className="mx-auto w-full max-w-[640px] space-y-4">
+        {/* With the 3D stage the picker sits right under it (no scrolling between watching and picking). */}
+        {stage3d
+          ? <><div className="[@media(max-height:520px)_and_(orientation:landscape)]:hidden">{picker}</div>{reveal}{scoreboard}</>
+          : <>{scoreboard}{reveal}{picker}</>}
+      </div>
     </div>
   );
 }

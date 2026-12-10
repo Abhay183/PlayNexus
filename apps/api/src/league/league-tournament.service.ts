@@ -81,9 +81,9 @@ export class LeagueTournamentService {
   }
 
   async get(userId: string, id: string) {
-    const t = await this.league.ownSeason(userId, id, "TOURNAMENT");
+    // One round trip: the tournament (ownership check) and its fixtures in parallel; the fixtures are discarded on a 404.
+    const [t, matches] = await Promise.all([this.league.ownSeason(userId, id, "TOURNAMENT"), this.prisma.leagueMatch.findMany({ where: { seasonId: id }, select: LIGHT })]);
     const st = t.structure as unknown as CompetitionStructure;
-    const matches = await this.prisma.leagueMatch.findMany({ where: { seasonId: id }, select: LIGHT });
     matches.sort((a, b) => key(a) - key(b) || (a.slot ?? 0) - (b.slot ?? 0) || a.id.localeCompare(b.id));
     const ds = await this.datasets.byId(t.datasetId);
     const rule = LeagueService.pointsRule(t);

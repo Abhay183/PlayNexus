@@ -220,6 +220,8 @@ export const leagueApi = {
   abandonTournament: (id: string) => api<{ ok: true }>(`/league/tournaments/${encodeURIComponent(id)}/abandon`, { method: "POST" }),
   deleteTournament: (id: string) => api<{ ok: true }>(`/league/tournaments/${encodeURIComponent(id)}`, { method: "DELETE" }),
   match: (id: string) => api<MatchView>(`/league/matches/${encodeURIComponent(id)}`),
+  /** The match plus its season's dataset version in one request (the match page's first load). */
+  matchWithDataset: (id: string) => api<MatchView & { dataset?: PublicDataset }>(`/league/matches/${encodeURIComponent(id)}?include=dataset`),
   toss: (id: string, call: "heads" | "tails", m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/toss`, { json: { call, ...m } }),
   decide: (id: string, choice: "bat" | "bowl", m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/decide`, { json: { choice, ...m } }),
   xi: (id: string, players: string[], keeper?: string, captain?: string, viceCaptain?: string, m: ActMeta = {}) =>
