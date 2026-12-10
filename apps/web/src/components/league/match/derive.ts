@@ -1,6 +1,6 @@
 /** Pure helpers that derive display data from a MatchState (no React). */
 import {
-  canBowl, indexRoster, maxOversPerBowler, tuningFor, type BallEvent, type Difficulty, type InningsCard, type InningsState, type MatchState, type Scorecard,
+  canBowl, indexRoster, maxOversPerBowler, overSummary, reviewsLeftIn, tuningFor, type BallEvent, type OverCard, type Difficulty, type InningsCard, type InningsState, type MatchState, type Review, type Scorecard,
 } from "@/league/engine";
 
 export const currentInnings = (st: MatchState): InningsState | null => st.innings[st.innings.length - 1] ?? null;
@@ -85,4 +85,105 @@ export function chaseInfo(inn: InningsState) {
   const need = inn.target - inn.runs;
   const left = inn.maxOvers * 6 - inn.legal;
   return { need, left, rrr: left > 0 ? (need * 6) / left : null };
+}
+
+/* ------------------------------------------------------------------ end of over (engine-independent, pure display) */
+
+/**
+ * The end-of-over card's figures: the engine's pure `overSummary` (ball log only, so it works for every engine
+ * version) plus what the card adds – the chase equation, the striker flag and the bowler's maidens.
+ */
+export interface OverCardData extends Omit<OverCard, "over" | "batters" | "bowler"> {
+  /** 0-based over index that was completed. */
+  over: number;
+  /** Still needed / balls left when chasing (null otherwise). */
+  need: { runs: number; balls: number } | null;
+  batters: { id: string; runs: number; balls: number; striker: boolean }[];
+  bowler: OverCard["bowler"] & { maidens: number | null };
+}
+
+export function overCardOf(inn: InningsState, overIndex: number, card?: InningsCard): OverCardData | null {
+  const o = overSummary(inn, overIndex);
+  if (!o) return null;
+  const last = o.balls[o.balls.length - 1];
+  const legal = inn.balls.slice(0, inn.balls.indexOf(last) + 1).filter((b) => b.legal).length;
+  const needRuns = inn.target !== null ? inn.target - o.score[0] : null;
+  return {
+    ...o,
+    over: o.over - 1,
+    wickets: o.balls.filter((b) => b.wicket && !b.freeHitSaved).length,
+    need: needRuns !== null ? { runs: Math.max(0, needRuns), balls: Math.max(0, inn.maxOvers * 6 - legal) } : null,
+    batters: o.batters.map((b, i) => ({ ...b, striker: i === 0 })),
+    bowler: { ...o.bowler, maidens: card?.bowling.find((x) => x.playerId === o.bowler.id)?.maidens ?? null },
+  };
+}
+
+/* ------------------------------------------------------------------ reviews (engine v5) */
+
+/** The decision that stands after a review. */
+export function reviewOutcome(r: Review): "out" | "not_out" {
+  if (r.kind === "third_umpire") return r.out ? "out" : "not_out";
+  const flipped = r.result === "overturned";
+  return (r.onField === "out") !== flipped ? "out" : "not_out";
+}
+
+export const DECISION_LABEL: Record<"lbw" | "caught", string> = { lbw: "LBW", caught: "Caught" };
+export const TRACK_LABEL = {
+  pitching: { in_line: "In line", outside_off: "Outside off", outside_leg: "Outside leg" },
+  impact: { in_line: "In line", outside: "Outside", umpires_call: "Umpire's call" },
+  wickets: { hitting: "Hitting", missing: "Missing", umpires_call: "Umpire's call" },
+} as const;
+
+/** Headline + detail of a finished review (HUD banner, aria-live, scorecard). */
+export function reviewText(r: Review, name: (id: string) => string): { title: string; detail: string; tone: "out" | "not_out" | "stands" } {
+  const out = reviewOutcome(r) === "out";
+  if (r.kind === "third_umpire") {
+    const cm = Math.abs(Math.round(r.margin));
+    const what = r.for === "run_out" ? "Run out" : "Stumping";
+    return { title: `Third umpire: ${out ? "OUT" : "NOT OUT"}`, detail: `${what} – ${name(r.batter)} ${out ? `short of the crease${cm ? ` by ${cm} cm` : ""}` : `made it${cm ? ` by ${cm} cm` : ""}`}`, tone: out ? "out" : "not_out" };
+  }
+  const how = r.result === "overturned" ? "Decision overturned" : r.result === "umpires_call" ? "Umpire's call – review retained" : "Decision upheld – review lost";
+  const ev = r.decision === "lbw" && r.tracking
+    ? ` · ${TRACK_LABEL.pitching[r.tracking.pitching]}, impact ${TRACK_LABEL.impact[r.tracking.impact].toLowerCase()}, ${TRACK_LABEL.wickets[r.tracking.wickets].toLowerCase()}`
+    : r.decision === "caught" && r.edge !== null ? ` · ${r.edge ? "Edge detected" : "No edge"}` : "";
+  return { title: `DRS: ${out ? "OUT" : "NOT OUT"}`, detail: `${how}${ev}`, tone: r.result === "umpires_call" ? "stands" : out ? "out" : "not_out" };
+}
+
+export interface ReviewEntry { label: string; kind: "drs" | "third_umpire"; text: string; tone: "out" | "not_out" | "stands" }
+export interface InningsReviews {
+  /** DRS per team in this innings (only teams that could review: both sides). */
+  drs: { team: string; used: number; lost: number; left: number | null }[];
+  entries: ReviewEntry[];
+}
+
+/** Review log for the scorecard, keyed by innings index (empty for engines < 5). */
+export function reviewsByInnings(st: MatchState | null | undefined, name: (id: string) => string): Record<number, InningsReviews> {
+  const out: Record<number, InningsReviews> = {};
+  if (!st || st.v < 5) return out;
+  for (const inn of st.innings) {
+    const entries: ReviewEntry[] = [];
+    const per = { batting: { used: 0, lost: 0 }, fielding: { used: 0, lost: 0 } };
+    for (const b of inn.balls) {
+      const r = b.review;
+      if (!r) continue;
+      const t = reviewText(r, name);
+      if (r.kind === "drs") {
+        per[r.by].used++;
+        if (r.result === "upheld") per[r.by].lost++;
+        const team = r.by === "batting" ? inn.battingTeam : inn.bowlingTeam;
+        entries.push({ label: b.label, kind: "drs", text: `${DECISION_LABEL[r.decision]} review (${name(team)}) – ${name(r.batter)}: ${t.title.replace("DRS: ", "")} · ${t.detail}`, tone: t.tone });
+      } else {
+        entries.push({ label: b.label, kind: "third_umpire", text: `${t.title} · ${t.detail}`, tone: t.tone });
+      }
+    }
+    const left = (side: "batting" | "fielding") => reviewsLeftIn(inn.balls, side, inn.superOver > 0);
+    out[inn.index] = {
+      drs: [
+        { team: inn.battingTeam, ...per.batting, left: left("batting") },
+        { team: inn.bowlingTeam, ...per.fielding, left: left("fielding") },
+      ],
+      entries,
+    };
+  }
+  return out;
 }

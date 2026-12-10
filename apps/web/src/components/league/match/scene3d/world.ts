@@ -45,7 +45,20 @@ export function ringPoint(phi: number, r: number): [number, number] {
   return [CENTRE_X + Math.sin(phi) * r, CENTRE_Y + Math.cos(phi) * r];
 }
 
-export function pavilionGate(): [number, number] { return ringPoint(PAVILION_ANGLE, BOUNDARY_R + 2); }
+/**
+ * Change of ends: the scene always looks along the pitch from behind the bowler (the striker's stumps at y = 0), so
+ * when the bowler bowls from the other end (odd overs, `end` = 1) the stadium dressing turns 180° about the centre of
+ * the ground. Ground angle of a stadium feature (authored for end 0) as seen from end `end`.
+ */
+export const endAngle = (phi: number, end: 0 | 1 | undefined) => (end === 1 ? phi + Math.PI : phi);
+/** A world point of the end-0 stadium as seen from end `end` (180° about the centre of the ground). */
+export function endPoint(x: number, y: number, end: 0 | 1 | undefined): [number, number] { return end === 1 ? [-x, 2 * CENTRE_Y - y] : [x, y]; }
+
+export function pavilionGate(end?: 0 | 1): [number, number] { return ringPoint(endAngle(PAVILION_ANGLE, end), BOUNDARY_R + 2); }
+
+/** Big screen (above the stand behind the striker's end at end 0): ground angle, radius and height of its centre. */
+export const SCREEN = { angle: Math.PI * 0.86, r: 106, z: 38 } as const;
+export function screenPoint(end?: 0 | 1): [number, number, number] { const [x, y] = ringPoint(endAngle(SCREEN.angle, end), SCREEN.r); return [x, y, SCREEN.z]; }
 
 /** Unit direction for a shot region (from the striker), already mirrored for the hand. */
 export function regionDir(region: string | null, off: number): [number, number] {

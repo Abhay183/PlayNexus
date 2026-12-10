@@ -48,8 +48,20 @@ const key = () => randomBytes(12).toString("hex");
 /** JSON form of a response (what the client receives). */
 const wire = (r: unknown) => JSON.parse(JSON.stringify(r));
 const row = () => prisma!.leagueMatch.findUniqueOrThrow({ where: { id: matchId } });
-/** Lets the next ball through the 1.2 s anti-abuse rule without sleeping (tests that want the rule don't call it). */
-const unthrottle = () => prisma!.leagueMatch.update({ where: { id: matchId }, data: { lastBallAt: null } });
+/**
+ * Lets the next ball through the 1.2 s anti-abuse rule without sleeping (tests that want the rule don't call it), and
+ * answers a v5 REVIEW left pending by the previous ball (accept the on-field decision) so a ball is due again.
+ */
+async function unthrottle() {
+  await prisma!.leagueMatch.update({ where: { id: matchId }, data: { lastBallAt: null } });
+  await settleReview();
+}
+
+/** Engine v5: accepts the on-field decision when a REVIEW is pending (REVIEW is exempt from the per-ball interval). */
+async function settleReview() {
+  const v = await svc.getMatch(userId, matchId);
+  if (v.state?.pending?.kind === "REVIEW") await svc.act(userId, matchId, () => [{ type: "REVIEW", take: false }], { seq: v.seq, key: key() });
+}
 
 /** The ball action for whatever the match is waiting for (bowling: a deliberately wayward plan to provoke extras). */
 function ballBuild(i: number) {
@@ -80,6 +92,7 @@ async function toBall() {
     else if (p.kind === "DECIDE") await svc.act(userId, matchId, () => [{ type: "DECIDE", choice: "bat" }], m);
     else if (p.kind === "XI") await svc.act(userId, matchId, () => [{ type: "XI", players: suggestXI(roster, teamId).players }], m);
     else if (p.kind === "BOWLER") await svc.act(userId, matchId, () => [{ type: "BOWLER", playerId: p.eligible[0] }], m);
+    else if (p.kind === "REVIEW") await svc.act(userId, matchId, () => [{ type: "REVIEW", take: false }], m);
     else throw new Error(`unexpected pending ${p.kind}`);
   }
   throw new Error("no ball pending");
@@ -301,6 +314,7 @@ describe("ball rules (engine, many seeds)", () => {
         const p = st.pending!;
         const a: MatchAction = p.kind === "TOSS" ? { type: "TOSS", call: "heads" } : p.kind === "DECIDE" ? { type: "DECIDE", choice: s % 2 ? "bat" : "bowl" }
           : p.kind === "XI" ? { type: "XI", players: suggestXI(DEFAULT_ROSTER, TEAM_IDS[0]).players } : p.kind === "BOWLER" ? { type: "BOWLER", playerId: p.eligible[0] }
+          : p.kind === "REVIEW" ? { type: "REVIEW", take: i % 2 === 0 }
           : (ballBuild(i)(st) as MatchAction[])[0];
         const inn = st.innings[st.innings.length - 1];
         const lb = inn?.legal ?? 0, runs = inn?.runs ?? 0;

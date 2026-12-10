@@ -4,7 +4,7 @@ import { CurrentUser, RequireAuth } from "../common/decorators";
 import { parseId } from "../common/ids";
 import type { AuthUser } from "../common/types";
 import { parseBatInput, parseBowlInput, type MatchAction } from "./engine";
-import { ActMetaDto, BallDto, BowlerDto, CreateSeasonDto, CreateTournamentDto, DecideDto, FieldDto, OverDto, TossDto, XiDto } from "./league.dto";
+import { ActMetaDto, BallDto, BowlerDto, CreateSeasonDto, CreateTournamentDto, DecideDto, FieldDto, OverDto, ReviewDto, TossDto, XiDto } from "./league.dto";
 import { LeagueDatasetService } from "./league-dataset.service";
 import { LeagueService } from "./league.service";
 import { LeagueTournamentService } from "./league-tournament.service";
@@ -155,8 +155,20 @@ export class LeagueController {
       const p = st.pending;
       if (p?.kind === "BAT") { const i = parseBatInput(dto.input); return i ? [{ type: "BAT", input: i }] : { error: "Invalid batting input" }; }
       if (p?.kind === "BOWL") { const i = parseBowlInput(dto.input); return i ? [{ type: "BOWL", input: i }] : { error: "Invalid bowling input" }; }
+      if (p?.kind === "REVIEW") return { error: "Answer the review first (take it or accept the decision)" };
       return { error: "Not expecting a ball now" };
     }, meta(dto));
+  }
+
+  /**
+   * Engine v5: take (true) or decline (false) the review offered after a decision against the user's side. Not a
+   * ball – exempt from the per-ball interval; idempotent through seq / key like every action.
+   */
+  @Post("matches/:id/review")
+  @RequireAuth()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  review(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() dto: ReviewDto) {
+    return this.league.act(u.id, parseId(id), (st) => (st.pending?.kind === "REVIEW" ? [{ type: "REVIEW", take: dto.take }] : { error: "There is no decision to review" }), meta(dto));
   }
 
   /** Up to the rest of the current over in one request (extra inputs past the over's end are ignored). */

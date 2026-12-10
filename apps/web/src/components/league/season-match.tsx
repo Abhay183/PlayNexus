@@ -12,10 +12,11 @@ import { Commentary, feedOf } from "./match/hud";
 import { MatchCentre } from "./match/match-centre";
 import { MatchSummary, ResultCard } from "./match/result-panel";
 import { MatchHeaderBar, type HeaderInfo } from "./match/match-header";
+import { reviewsByInnings } from "./match/derive";
 import { RunChart } from "./run-chart";
 import { ScorecardView } from "./scorecard";
 import { MatchSkeleton } from "./skeletons";
-import { datasetKey, LeagueDataProvider } from "./league-data";
+import { datasetKey, LeagueDataProvider, useLeague } from "./league-data";
 import { useMeReady } from "./use-me-ready";
 
 /** Where "back" goes: the season dashboard, or the tournament dashboard for custom-tournament matches. */
@@ -34,6 +35,8 @@ function headerInfo(m: MatchView): HeaderInfo {
 /** A completed match (or an AI fixture): header, result, top performers, scorecard, charts, commentary. */
 function MatchReport({ m }: { m: MatchView }) {
   const card = useMemo(() => m.scorecard ?? (m.state ? buildScorecard(m.state) : null), [m]);
+  const L = useLeague();
+  const reviews = useMemo(() => reviewsByInnings(m.state, (id) => L.player(id)?.name ?? L.teamName(id)), [m.state, L]);
   const [tab, setTab] = useState<"scorecard" | "chart" | "commentary">("scorecard");
   const tour = m.competition?.kind === "TOURNAMENT";
   const back = <LinkButton href={competitionHref(m)} variant="secondary">{tour ? "Back to tournament" : "Back to season"}</LinkButton>;
@@ -59,7 +62,7 @@ function MatchReport({ m }: { m: MatchView }) {
           })}
         </div>
         <div role="tabpanel" className="mt-3">
-          {tab === "scorecard" && <ScorecardView card={card} highlightTeam={m.userTeamId} />}
+          {tab === "scorecard" && <ScorecardView card={card} highlightTeam={m.userTeamId} reviews={reviews} />}
           {tab === "chart" && <RunChart innings={card.innings} maxOvers={m.overs} />}
           {tab === "commentary" && (m.state ? <div className="max-h-[560px] overflow-y-auto pr-1 scrollbar-thin"><Commentary items={feedOf(m.state.innings)} max={400} /></div> : <p className="text-sm text-muted">Ball-by-ball commentary isn&apos;t available for this match.</p>)}
         </div>

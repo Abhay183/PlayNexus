@@ -13,7 +13,7 @@
  */
 import * as THREE from "three";
 import type { CameraMode } from "./types";
-import { CENTRE_Y, PITCH_LEN, PAVILION_ANGLE, BOUNDARY_R } from "./world";
+import { BOUNDARY_R, CENTRE_Y, PITCH_LEN, pavilionGate } from "./world";
 
 export interface Focus {
   ball: THREE.Vector3;
@@ -23,6 +23,8 @@ export interface Focus {
   actorYaw: (id: string) => number;
   stumps: (end: 0 | 1) => THREE.Vector3;
   off: number;
+  /** Bowling end of the ball on screen (change of ends: the pavilion is behind the other end on odd overs). */
+  bowlEnd?: 0 | 1;
 }
 
 const BASE_ASPECT = 16 / 9;
@@ -256,7 +258,7 @@ export class CameraDirector {
       }
       case "pavilion": {
         const a = actor(this.focusId) ?? actor("striker") ?? new THREE.Vector3(0, 0, 0);
-        const gx = Math.sin(PAVILION_ANGLE) * (BOUNDARY_R + 2), gy = CENTRE_Y + Math.cos(PAVILION_ANGLE) * (BOUNDARY_R + 2);
+        const [gx, gy] = pavilionGate(f.bowlEnd);
         const dx = gx - a.x, dy = gy - a.y, n = Math.hypot(dx, dy) || 1;
         const towards = this.focusId === "incoming" ? -1 : 1;
         E.set(a.x + (dx / n) * 7.5 * towards + (-dy / n) * 2.2, a.y + (dy / n) * 7.5 * towards + (dx / n) * 2.2, 1.85);

@@ -41,6 +41,7 @@ function playUserMatch(cfg: MatchConfig, roundTrip = false): MatchState {
     else if (p.kind === "BOWLER") step({ type: "BOWLER", playerId: p.eligible[i % p.eligible.length] });
     else if (p.kind === "BAT") step({ type: "BAT", input: batBot(p.delivery, i) as never });
     else if (p.kind === "BOWL") step({ type: "BOWL", input: { delivery: p.options[i % p.options.length], line: (["off", "middle", "leg", "wide-off"] as const)[i % 4], accuracy: (i % 10) / 10 } });
+    else if (p.kind === "REVIEW") step({ type: "REVIEW", take: i % 2 === 0 });
   }
   return st;
 }

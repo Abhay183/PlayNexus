@@ -30,11 +30,13 @@ export const SHOTS_V3: { id: Shot; hint: string; key: string }[] = [
   { id: "pull", hint: "Short, at the body", key: "6" },
   { id: "sweep", hint: "Full spin on the stumps", key: "7" },
 ];
-export function BatControlsV3({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, modeToggle }: {
+export function BatControlsV3({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, modeToggle, extra, barExtra, summaryExtra }: {
   hand: Hand; shot: Shot; dir: Direction; phase: BatPhase; wide: boolean;
   onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void; modeToggle?: ReactNode;
+  /** v5: footwork + running call (dock / phone bar copies) and their text for the played-shot summary. */
+  extra?: ReactNode; barExtra?: ReactNode; summaryExtra?: string;
 }) {
-  return <BatDock hand={hand} shot={shot} dir={dir} phase={phase} wide={wide} onShot={onShot} onDir={onDir} onFace={onFace} onSwing={onSwing} shots={SHOTS_V3} fixedDirection={FIXED_DIRECTION[shot]} longLabel={SHOT_LABELS[shot]} modeToggle={modeToggle} />;
+  return <BatDock hand={hand} shot={shot} dir={dir} phase={phase} wide={wide} onShot={onShot} onDir={onDir} onFace={onFace} onSwing={onSwing} shots={SHOTS_V3} fixedDirection={FIXED_DIRECTION[shot]} longLabel={SHOT_LABELS[shot]} modeToggle={modeToggle} extra={extra} barExtra={barExtra} summaryExtra={summaryExtra} />;
 }
 
 /** Auto shot on / off (remembered by the match centre). */
@@ -64,9 +66,11 @@ export const INTENT_KEY: Record<BatIntent, string> = { defend: "1", rotate: "2",
  * the intent; while the ball is coming each one is a swing button (tap = swing now with that intent), and the stroke
  * that best fits the actual delivery is played. Big, thumb-reachable targets on phones.
  */
-export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIntentSwing, onDir, onFace, onSwing, modeToggle }: {
+export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIntentSwing, onDir, onFace, onSwing, modeToggle, extra, barExtra, summaryExtra }: {
   hand: Hand; intent: BatIntent; dir: Direction; phase: BatPhase; wide: boolean;
   onIntent: (i: BatIntent) => void; onIntentSwing: (i: BatIntent) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void; modeToggle: ReactNode;
+  /** v5: footwork + running call (dock / phone bar copies) and their text for the played-shot summary. */
+  extra?: ReactNode; barExtra?: ReactNode; summaryExtra?: string;
 }) {
   const incoming = phase === "incoming";
   const sent = phase === "sent";
@@ -101,10 +105,10 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5" data-testid="bat-dock-auto">
       <div className={collapseOnPhone(sent)}>{modeToggle}</div>
-      <PickSummary show={sent}>{INTENT_LABELS[intent]} · {DIR_SHORT[dir]}</PickSummary>
+      <PickSummary show={sent}>{INTENT_LABELS[intent]} · {DIR_SHORT[dir]}{summaryExtra ? ` · ${summaryExtra}` : ""}</PickSummary>
       <div className={collapseOnPhone(sent)}>
         <GroupLabel keys={incoming ? "1–4 swing now" : "1–4"} phoneHidden>{incoming ? "Tap to swing" : "What do you want to do?"}</GroupLabel>
-        {incoming && <PhoneBar>{intentGrid(true)}</PhoneBar>}
+        {incoming && <PhoneBar>{barExtra}{intentGrid(true)}</PhoneBar>}
         <div className={incoming ? PHONE_BAR_HIDES : undefined}>{intentGrid(false)}</div>
         <p className={cn("mt-1.5 min-h-[1.25rem] truncate px-0.5 text-[12px] leading-5 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden")} aria-live="polite">
           <b className="font-semibold text-fg">{INTENT_LABELS[intent]}</b> · {INTENT_NOTES[intent]}
@@ -115,6 +119,7 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
         <Segmented label="Preferred direction" value={dir} onChange={onDir} size="sm"
           options={directionOrder(hand).map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ["←", "↑", "→"][i] }))} />
       </div>
+      {extra && <div className={cn(collapseOnPhone(sent), incoming && PHONE_BAR_HIDES)}>{extra}</div>}
       {phase === "ready" ? (
         <DockAction onClick={onFace} kbd="Space">Face the ball</DockAction>
       ) : (

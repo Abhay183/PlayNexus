@@ -17,7 +17,7 @@ import { useLeague } from "../league-data";
 import { ballChip, chaseInfo, type TimingFeedback } from "./derive";
 import { initialsName } from "./match-ui";
 
-export type BannerTone = "four" | "six" | "wicket" | "extra" | "milestone" | "result" | "info" | "replay";
+export type BannerTone = "four" | "six" | "wicket" | "extra" | "milestone" | "result" | "info" | "replay" | "review" | "notout";
 export interface Banner { id: number; tone: BannerTone; title: string; detail?: string; ms: number; team?: string }
 
 export interface PlayerCard { kind: "NEW_BATTER" | "POTM"; playerId: string; team: string; detail?: string; id: number }
@@ -32,6 +32,9 @@ const TONE: Record<BannerTone, { bar: string; title: string; label?: string }> =
   result: { bar: "bg-gradient-to-b from-violet to-cyan", title: "text-white", label: "Result" },
   info: { bar: "bg-cyan", title: "text-white" },
   replay: { bar: "bg-danger", title: "text-white" },
+  /** v5 decisions: third umpire / DRS – "review" while it is being decided or for an OUT, "notout" for NOT OUT. */
+  review: { bar: "bg-cyan", title: "text-white", label: "Decision" },
+  notout: { bar: "bg-success", title: "text-success", label: "Decision" },
 };
 
 /** Centre-top sting: team colour slab + dark glass panel, wipes in left → right. Never over the pitch centre. */
@@ -232,9 +235,9 @@ export function ScoreBar({ inn, card, compact = false, result }: { inn: InningsS
   return (
     <div className="pointer-events-none text-white" data-testid="score-bar">
       {(situation || inn.freeHit) && (
-        <div className={cn("mb-1 flex justify-start gap-1.5", !inn.freeHit && "xl:hidden")}>
+        <div className={cn("mb-1 flex justify-start gap-1.5", !inn.freeHit && "@[72rem]:hidden")}>
           {inn.freeHit && <span className="rounded bg-warning px-1.5 py-0.5 text-[10px] font-extrabold tracking-widest text-[#241400]">FREE HIT</span>}
-          {situation && <span className="rounded bg-[#070a14]/85 px-2 py-0.5 text-[11px] backdrop-blur-md xl:hidden">{situation}</span>}
+          {situation && <span className="rounded bg-[#070a14]/85 px-2 py-0.5 text-[11px] backdrop-blur-md @[72rem]:hidden">{situation}</span>}
         </div>
       )}
       <div className="flex items-stretch overflow-hidden rounded-lg border border-white/10 bg-[#070a14]/90 text-xs shadow-[0_14px_40px_-10px_rgb(0_0_0/0.9)] backdrop-blur-md sm:text-[13px]">
@@ -248,7 +251,7 @@ export function ScoreBar({ inn, card, compact = false, result }: { inn: InningsS
           <OverChips inn={inn} />
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-end">
-          {situation && <div className="hidden whitespace-nowrap px-3 text-right text-xs leading-tight xl:block">{situation}</div>}
+          {situation && <div className="hidden whitespace-nowrap px-3 text-right text-xs leading-tight @[72rem]:block">{situation}</div>}
           {rates}
         </div>
       </div>

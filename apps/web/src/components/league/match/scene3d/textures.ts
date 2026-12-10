@@ -258,7 +258,7 @@ export function crowdImpostorTexture(colors: string[], seed = 3): THREE.CanvasTe
 }
 
 /** Big screen: league branding and (only if provided) the real score line. */
-export function drawScoreboard(g: CanvasRenderingContext2D, w: number, h: number, league: string, line: string | null, accent: string) {
+export function drawScoreboard(g: CanvasRenderingContext2D, w: number, h: number, league: string, line: string | null, accent: string, lineColor?: string) {
   const grd = g.createLinearGradient(0, 0, 0, h);
   grd.addColorStop(0, "#0b1022"); grd.addColorStop(1, "#151c36");
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
@@ -266,16 +266,21 @@ export function drawScoreboard(g: CanvasRenderingContext2D, w: number, h: number
   g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
   g.font = "800 74px system-ui, -apple-system, Segoe UI, sans-serif";
   g.fillText(league.toUpperCase(), w / 2, line ? h * 0.3 : h * 0.42, w - 60);
-  if (line) { g.font = "700 92px system-ui, -apple-system, Segoe UI, sans-serif"; g.fillStyle = mix(accent, "#ffffff", 0.6); g.fillText(line, w / 2, h * 0.62, w - 60); }
+  if (line) {
+    g.font = "700 92px system-ui, -apple-system, Segoe UI, sans-serif";
+    if (lineColor) { g.fillStyle = lineColor; g.fillRect(30, h * 0.62 - 66, w - 60, 132); g.fillStyle = "#ffffff"; }
+    else g.fillStyle = mix(accent, "#ffffff", 0.6);
+    g.fillText(line, w / 2, h * 0.62, w - 90);
+  }
   g.font = "700 38px system-ui, -apple-system, Segoe UI, sans-serif"; g.fillStyle = "rgba(255,255,255,0.65)";
   g.fillText("PLAYNEXUS", w / 2, h * 0.86);
 }
 
-export function scoreboardTexture(league: string, line: string | null, accent: string): { texture: THREE.CanvasTexture; redraw: (line: string | null) => void } {
+export function scoreboardTexture(league: string, line: string | null, accent: string): { texture: THREE.CanvasTexture; redraw: (line: string | null, color?: string) => void } {
   const [c, g] = canvas(1024, 512);
   drawScoreboard(g, 1024, 512, league, line, accent);
   const t = tex(c);
-  return { texture: t, redraw: (l) => { drawScoreboard(g, 1024, 512, league, l, accent); t.needsUpdate = true; } };
+  return { texture: t, redraw: (l, col) => { drawScoreboard(g, 1024, 512, league, l, accent, col); t.needsUpdate = true; } };
 }
 
 /** White ball with a dark stitched seam. */

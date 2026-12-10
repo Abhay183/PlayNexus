@@ -20,10 +20,11 @@
  * skips it (never a new ball). Replays are purely visual: they never call the driver.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, BarChart3, Keyboard, ListOrdered, Maximize2, MessageSquareText, Minimize2, PanelBottomOpen, PanelRightClose, PanelRightOpen, Pause, Play, RectangleHorizontal, RefreshCw, Repeat2, Settings2, ShieldCheck, SkipForward, Target, Trophy, Video, WifiOff, X, FastForward } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, BarChart3, Keyboard, ListOrdered, Maximize2, MessageSquareText, Minimize2, PanelBottomOpen, PanelRightClose, PanelRightOpen, Pause, Play, RectangleHorizontal, RefreshCw, Repeat2, Settings2, ShieldCheck, SkipForward, Target, Trophy, Video, WifiOff, X, FastForward } from "lucide-react";
 import {
   autoShot, BAT_INTENTS, buildScorecard, FIELD_PRESETS, oversString, FIXED_DIRECTION, isSpin, LEGACY_SHOTS, playerOf, shotChoiceNote, shotFit, TIMING_CLAMP_MS, type BallEvent, type BatIntent, type Conditions, type DeliveryKind, type Difficulty, type Direction,
-  type Delivery, type FieldPreset, type InningsState, type InputLine, type MatchAction, type MatchState, type Shot,
+  type Delivery, type FieldPreset, type Footwork, type InningsState, type InputLine, type MatchAction, type MatchState, type Review, type RunCall, type Shot,
+  footworkDelivery,
 } from "@/league/engine";
 import { useEffectivePreferences, usePreferences } from "@/lib/preferences-hooks";
 import { MATCH_CAMERAS, preferences, type MatchCamera, type MatchQuality } from "@/lib/preferences";
@@ -38,7 +39,11 @@ import { BatControls, BowlControls, directionOrder, lineOrder, SHOTS, type BatPh
 import {
   AutoShotToggle, BatAutoControls, BatControlsV3, BowlControlsV3, ConditionsChip, FieldPanel, fieldNow, LengthCue, SHOTS_V3, ShotNoteChip, TimingGuide, type BowlPick, type ShotNote,
 } from "./controls-v3";
-import { ballHeadline, cardFor, currentInnings, timingFeedback, type TimingFeedback } from "./derive";
+import { ballHeadline, cardFor, currentInnings, DECISION_LABEL, overCardOf, reviewsByInnings, reviewText, timingFeedback, type TimingFeedback } from "./derive";
+import { FOOT_KEYS, FootRunControls, footLabel, RUN_KEYS, runLabel } from "./controls-v5";
+import { OverCard, type OverCardState } from "./over-card";
+import { DecisionCard, ReviewPrompt } from "./review-panel";
+import { useCountdown } from "./use-countdown";
 import { DriverError, type ActResult, type MatchDriver } from "./driver";
 import { debugDeliveryStart, debugLog } from "./state/debug";
 import { batPhaseOf, DeliveryMachine, INITIAL_DELIVERY, TimerBag, type DeliveryState } from "./state/delivery-machine";
@@ -66,6 +71,10 @@ const IMM_OFFER_KEY = "pn:match-fullscreen-offered";
 const BAT_MODE_KEY = "pn:match-bat-mode";
 /** The length cue on the stage is shown on these difficulties. */
 const LENGTH_CUE: readonly Difficulty[] = ["BEGINNER", "EASY", "NORMAL"];
+/** v5 DRS: seconds to decide before the on-field decision is accepted automatically (client-side). */
+const DRS_MS = 15000;
+/** End-of-over card: auto-continue after this long (unless the user has to pick the next bowler). */
+const OVER_CARD_MS = 6000;
 const DISMISS: Record<string, string> = { bowled: "Bowled", caught: "Caught", lbw: "LBW", run_out: "Run out", stumped: "Stumped", hit_wicket: "Hit wicket" };
 /** Landscape phones (classes written out in full so Tailwind sees them): `[@media(orientation:landscape)_and_(max-height:520px)]:` – the stage fills the screen, controls float over it. */
 
@@ -112,6 +121,16 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const [dir, setDir] = useState<Direction>("straight");
   const [autoMode, setAutoMode] = useState(true);
   const [intent, setIntent] = useState<BatIntent>("attack");
+  // Engine v5: footwork + running call (sticky until changed).
+  const [foot, setFoot] = useState<Footwork>("stay");
+  const [runCall, setRunCall] = useState<RunCall>("normal");
+  /** End-of-over card (every engine version). */
+  const [overCard, setOverCard] = useState<OverCardState | null>(null);
+  const overCardRef = useRef<OverCardState | null>(null);
+  /** HUD decision card (third umpire / DRS) when the 3D scene has no such moment. */
+  const [decision, setDecision] = useState<{ review: Review; event: BallEvent; phase: "pending" | "result"; id: number; team?: string } | null>(null);
+  /** Resolves the running HUD decision card wait early (skip). */
+  const momentSkip = useRef<(() => void) | null>(null);
   const [shotNote, setShotNote] = useState<(ShotNote & { id: number }) | null>(null);
   const [deliveryPick, setDelivery] = useState<DeliveryKind | null>(null);
   const [line, setLine] = useState<InputLine>("off");
@@ -198,12 +217,16 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const difficulty = st?.config.difficulty ?? meta.difficulty;
   /** Engine v3+: new shots, bowling plans, field settings, conditions, captains. */
   const v3 = (st?.v ?? meta.engineVersion ?? 2) >= 3;
+  /** Engine v5: footwork, running calls, DRS / third umpire. Older matches never show these. */
+  const v5 = (st?.v ?? meta.engineVersion ?? 2) >= 5;
   const conditions = st?.config.conditions ?? meta.conditions ?? null;
   const pending = st?.pending ?? (st ? null : ({ kind: "TOSS" } as const));
   const inn = st ? currentInnings(st) : null;
   const scard = useMemo(() => (st && st.innings.length ? buildScorecard(st) : null), [st]);
   const innCard = scard && inn ? cardFor(scard, inn) : undefined;
   const feed = useMemo(() => (st ? feedOf(st.innings) : []), [st]);
+  /** v5: DRS used / left and third-umpire decisions per innings (scorecard). */
+  const reviewLog = useMemo(() => reviewsByInnings(st, (id) => L.player(id)?.name ?? L.teamName(id) ?? id), [st, L]);
   const ballOptions = pending?.kind === "BOWL" ? pending.options : null;
   const delivery: DeliveryKind | null = ballOptions ? (deliveryPick && ballOptions.includes(deliveryPick) ? deliveryPick : ballOptions[0]) : null;
   // v3 plan, kept valid for the current bowler (a spinner can't bowl a bouncer, finger spinners have no wrong'un).
@@ -321,6 +344,22 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (prev && next.phase !== "DONE" && next.innings.length > prev.innings.length && prev.innings.length > 0) {
       const sup = next.innings[next.innings.length - 1].superOver > 0;
       setInterlude({ kind: sup ? "super" : "break", from: prev.innings.length - 1 });
+    }
+    // End of an over (6th legal ball, the same innings continues): the over card (+ the 3D change of ends, below).
+    // A card waiting for the bowler pick closes once the pick is made; a new innings / result closes any card.
+    const pi = prev ? currentInnings(prev) : null, ni = currentInnings(next);
+    const oc0 = overCardRef.current;
+    if (oc0 && ((oc0.needPick && next.pending?.kind !== "BOWLER") || next.phase !== "PLAY" || ni?.index !== pi?.index)) { overCardRef.current = null; setOverCard(null); }
+    if (pi && ni && pi.index === ni.index && next.phase === "PLAY" && next.pending?.kind !== "REVIEW" && !ni.done
+      && ni.legal > 0 && ni.legal % 6 === 0 && Math.floor(ni.legal / 6) === Math.floor(pi.legal / 6) + 1) {
+      const data = overCardOf(ni, ni.legal / 6 - 1, cardFor(buildScorecard(next), ni));
+      if (data) {
+        const needPick = next.pending?.kind === "BOWLER";
+        const oc: OverCardState = { key: `${ni.index}:${ni.legal}`, team: ni.battingTeam, maxOvers: ni.maxOvers, superOver: ni.superOver, data, needPick, nextBowler: needPick ? null : ni.bowler };
+        overCardRef.current = oc;
+        setOverCard(oc);
+        setLiveText(`End of over ${data.over + 1}: ${data.runs} run${data.runs === 1 ? "" : "s"}${data.wickets ? `, ${data.wickets} wicket${data.wickets === 1 ? "" : "s"}` : ""}. ${L.teamShort(ni.battingTeam)} ${data.score[0]} for ${data.score[1]}.${needPick ? " Pick the bowler for the next over." : ""}`);
+      }
     }
     if (prev) showMilestones(milestonesBetween(prev, next, { player: (id) => L.player(id)?.name ?? id, team: (id) => L.teamName(id) }, events));
     if (next.phase === "DONE" && prev?.phase !== "DONE" && next.result) {
@@ -445,30 +484,161 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     pushContext(st, idleContext(st, inn));
   }, [st, inn, pushContext, stageMode]);
 
+  /** Closes the end-of-over card (Continue, auto-continue, facing the next ball) and leaves the 3D change of ends. */
+  const closeOverCard = useCallback(() => {
+    if (!overCardRef.current) return;
+    overCardRef.current = null;
+    setOverCard(null);
+    if (stage.current?.presenting() && !presentingRef.current) stage.current.endPresentation("exit");
+  }, []);
+
+  // End of over: the 3D change of ends (fielders cross, batters meet, the camera cuts to the other end) under the
+  // over card. Purely visual and feature-detected; Continue / the next ball leaves it.
+  const overKey = overCard?.key ?? null;
+  useEffect(() => {
+    const oc = overCardRef.current;
+    const sg = stage.current;
+    if (!overKey || !oc || oc.key !== overKey || !sg || sg.mode() !== "3d" || !sg.hasMoment("overChange") || presentingRef.current) return;
+    const p = oc.nextBowler ? L.player(oc.nextBowler) : undefined;
+    const s = truth.current;
+    const i = s ? currentInnings(s) : null;
+    const ctx = s && i ? idleContext(s, i) : null;
+    const d = oc.data;
+    void sg.moment({ kind: "overChange", o: {
+      over: d.over + 1,
+      ...(p ? { nextBowler: { id: p.id, name: p.name, short: p.short, hand: p.bat, role: p.role, bowl: p.bowl, arm: p.arm } } : {}),
+      ...(ctx ? { context: ctx } : {}),
+      summary: `END OF OVER ${d.over + 1} · ${L.teamShort(oc.team)} ${d.score[0]}/${d.score[1]} · ${d.runs} OFF THE OVER`,
+    } });
+  }, [overKey, L]);
+  // Auto-continue: a Space / Enter the user meant for the card as it closes must not face / bowl the next ball.
+  const overLeft = useCountdown(overCard && !overCard.needPick ? overCard.key : null, OVER_CARD_MS, !paused && !interlude, () => { skipGuard.current = performance.now() + 650; closeOverCard(); });
+
+  /** A wait that skip() can cut short (the HUD decision card). */
+  const skippableWait = useCallback((ms: number) => new Promise<void>((res) => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const fin = () => { if (momentSkip.current === fin) momentSkip.current = null; timers.clear(t); res(); };
+    momentSkip.current = fin;
+    t = timers.set(fin, ms);
+  }), [timers]);
+
+  /**
+   * Engine v5: a decision that went upstairs on this ball (third umpire / DRS) – the 3D moment when the scene has it,
+   * otherwise the HUD decision card (pending → verdict) – then the decision banner (aria-live via pushBanner).
+   * Resolves false when the delivery is no longer active.
+   */
+  const reviewMoment = useCallback(async (e: BallEvent, after: MatchState, id: string): Promise<boolean> => {
+    const rv = e.review;
+    if (!rv) return machine.isActive(id);
+    const cur = truth.current ? currentInnings(truth.current) : null;
+    const team = rv.kind === "drs" ? (rv.by === "batting" ? cur?.battingTeam : cur?.bowlingTeam) : undefined;
+    const t = reviewText(rv, playerName);
+    const sg = stage.current;
+    const kind = rv.kind === "drs" ? "drsReview" : "thirdUmpire";
+    if (sg && sg.mode() === "3d" && sg.hasMoment(kind)) {
+      // The scene shows the big-screen graphics; the HUD names the referral (the HUD card below carries its own header).
+      pushBanner("review", rv.kind === "third_umpire" ? "Third umpire" : "DRS review", rv.kind === "third_umpire"
+        ? `${rv.for === "run_out" ? "Run out" : "Stumping"} referral – ${playerName(rv.batter)}`
+        : `${DECISION_LABEL[rv.decision]} – ${team ? L.teamShort(team) : ""} review${rv.byUser ? " (yours)" : ""}`, 1400, team);
+      const o = { next: nextCtx(after, e) };
+      await (rv.kind === "drs" ? sg.moment({ kind: "drsReview", review: rv, event: e, o }) : sg.moment({ kind: "thirdUmpire", review: rv, event: e, o }));
+    } else {
+      setLiveText(rv.kind === "third_umpire" ? `Third umpire: ${rv.for === "run_out" ? "run out" : "stumping"} referral, ${playerName(rv.batter)}. Decision pending.` : `DRS review, ${DECISION_LABEL[rv.decision]}. Decision pending.`);
+      const did = ++bannerSeq;
+      setDecision({ review: rv, event: e, phase: "pending", id: did, team: team ? L.teamShort(team) : undefined });
+      await skippableWait(fx.reducedMotion ? 700 : 1800);
+      if (machine.isActive(id)) {
+        setDecision((d) => (d && d.id === did ? { ...d, phase: "result" } : d));
+        await skippableWait(fx.reducedMotion ? 1400 : 2400);
+      }
+      setDecision((d) => (d && d.id === did ? null : d));
+    }
+    if (!machine.isActive(id)) return false;
+    pushBanner(t.tone === "not_out" ? "notout" : "review", t.title, t.detail, 2800, rv.kind === "drs" ? team : undefined);
+    audio.say(`${t.title}. ${t.detail}`, { interrupt: false });
+    return machine.isActive(id);
+  }, [machine, playerName, pushBanner, L, skippableWait, fx.reducedMotion, audio, nextCtx]);
+
   /** After the server answered: play the user's ball through to its decided outcome, AI balls, commit, READY. */
   const finishDelivery = useCallback(async (r: ActResult, id: string, how: "resolve" | "play", timing: (e: BallEvent) => TimingFeedback | undefined) => {
     if (!machine.send({ type: "SUBMIT_OK", id })) return;
-    const ball = r.events[0];
+    // v5: a decision the user may review – the ball is not final yet; its provisional event is played (appeal /
+    // given out), then the DRS panel takes over once the state is committed.
+    const rp = r.state.pending?.kind === "REVIEW" ? r.state.pending : null;
+    const ball = r.events[0] ?? rp?.event;
     if (ball) {
       const tf = timing(ball);
       if (tf) setTimingChip({ ...tf, id: ++bannerSeq });
       const hints = sceneHints(r.state, ball);
-      const opts = { next: nextCtx(r.state, ball), ...hints };
+      const opts = { next: nextCtx(r.state, ball), ...hints, ...(rp ? { provisional: true } : {}) };
       const two = stage.current?.mode() !== "3d";
       ballDel.current = ball.delivery;
       if (two) timers.set(() => audio.ball(ball), how === "play" ? 900 : 250);
       if (two && how === "play") timers.set(showGun, 700);
       await (how === "resolve" ? stage.current?.resolve(ball, opts) : stage.current?.play(ball, opts));
       if (!machine.isActive(id)) return;
-      if (two) bannersFor2D(ball, r.state);
+      // A provisional decision: the DRS panel announces it (no wicket sting / new batter before it's final).
+      if (two && !rp) bannersFor2D(ball, r.state);
       audio.say(ball.commentary);
+      if (!rp && ball.review && !(await reviewMoment(ball, r.state, id))) return;
     }
     if (r.events.length > 1 && !(await fastForward(r.events.slice(1), r.state, id))) return;
     if (!machine.send({ type: "ANIM_DONE", id })) return;
     commit(r.state, r.events);
     if (ball) setReplayable(stage.current?.mode() === "3d" && !!stage.current?.canReplay() && notable(ball, r.state));
     machine.send({ type: "COMMITTED", id });
-  }, [machine, timers, audio, nextCtx, bannersFor2D, fastForward, commit, showGun]);
+  }, [machine, timers, audio, nextCtx, bannersFor2D, fastForward, commit, showGun, reviewMoment]);
+
+  /**
+   * v5: answer a pending REVIEW. take=true → the 3D DRS moment (or the HUD card) with the decision; false → the
+   * on-field decision stands. Then any following balls, commit.
+   */
+  const answerReview = useCallback(async (take: boolean) => {
+    const s = truth.current;
+    const p = s?.pending;
+    if (!s || p?.kind !== "REVIEW" || pausedRef.current) return;
+    const id = machine.newId("rev");
+    if (!machine.send({ type: "BEGIN", id })) return;
+    debugDeliveryStart(id, "review");
+    leagueSfx.select();
+    const r = await run({ type: "REVIEW", take }, id);
+    if (!r || !machine.send({ type: "SUBMIT_OK", id })) return;
+    const ball = r.events[0];
+    if (ball) {
+      const out = !!ball.wicket && !ball.freeHitSaved;
+      const sg = stage.current;
+      // A v5 scene holds the provisional sequence: it finishes it (drsReview, or resolving the final event) and
+      // emits the WICKET / NEW_BATTER overlays itself. Otherwise the HUD does it.
+      const scene5 = !!sg && sg.mode() === "3d" && sg.hasMoment("drsReview");
+      if (ball.review?.kind === "drs") {
+        if (!(await reviewMoment(ball, r.state, id))) return;
+      } else {
+        pushBanner(out ? "review" : "notout", out ? "Decision stands: OUT" : "Decision stands: NOT OUT", `${playerName(p.batter)} – ${DECISION_LABEL[p.decision]}${p.onField === "out" ? "" : " appeal"}`, 1800);
+        // Accepted: the scene already showed the on-field call on the provisional ball. Never resolve() it again –
+        // that would bowl the whole delivery a second time; the HUD finishes it (banner above + next batter below).
+      }
+      // A new wicket (an appeal turned into OUT, or an accepted OUT): the next batter. Only a taken DRS review on a
+      // v5 scene emits WICKET / NEW_BATTER itself (drsReview()).
+      if (out && !(scene5 && ball.review?.kind === "drs")) {
+        if (p.onField !== "out") pushBanner("wicket", DISMISS[ball.wicket!.kind] ?? "Out", playerName(ball.wicket!.batter), 2000, currentInnings(s)?.bowlingTeam);
+        const ai = currentInnings(r.state);
+        const inId = ai && r.state.phase === "PLAY" ? [ai.striker, ai.nonStriker].find((x) => x && x !== ball.striker && x !== ball.nonStriker) : undefined;
+        if (ai && inId) { setCard({ kind: "NEW_BATTER", playerId: inId, team: ai.battingTeam, id: ++bannerSeq }); setNextIn(playerName(inId)); }
+      }
+      audio.say(ball.commentary, { interrupt: false });
+    }
+    if (r.events.length > 1 && !(await fastForward(r.events.slice(1), r.state, id))) return;
+    if (!machine.send({ type: "ANIM_DONE", id })) return;
+    commit(r.state, r.events);
+    machine.send({ type: "COMMITTED", id });
+  }, [machine, run, reviewMoment, pushBanner, playerName, audio, fastForward, commit]);
+  const reviewPending = st?.pending?.kind === "REVIEW" ? st.pending : null;
+  const reviewKey = reviewPending ? `${reviewPending.innings}:${reviewPending.event.n}:${reviewPending.event.label}` : null;
+  // 15 s to decide (client-side): the on-field decision is accepted when it runs out. Holds while paused.
+  // Held while a presentation (e.g. the walk-out after a reload) covers the stage or the scene is still loading – the
+  // prompt is hidden then, so the user always gets the full 15 s with the prompt on screen.
+  const drsOpen = !!reviewKey && dl.phase === "READY" && !paused && !presenting && stageMode !== "loading";
+  const drsLeft = useCountdown(reviewKey, DRS_MS, drsOpen, () => { void answerReview(false); });
 
   /** Phones: a delivery starts with the stage on screen (the dock may have been scrolled). */
   const revealStage = useCallback(() => {
@@ -515,6 +685,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (!sg || sg.mode() === "loading") return;
     const id = machine.newId("bat");
     if (!machine.send({ type: "FACE", id })) return; // a delivery is already active: ignore
+    closeOverCard(); // "Face the ball" also continues past the end-of-over card
     debugDeliveryStart(id, "bat");
     revealStage();
     setError(null);
@@ -536,7 +707,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       // Never pressed: swing automatically at the latest allowed moment (same path as a manual swing; first one wins).
       lateTimer.current = timers.set(() => swingRef.current({ id, late: true }), t.arriveAt - now + TIMING_CLAMP_MS);
     }, () => cancelUnsent());
-  }, [machine, timers, audio, cancelUnsent, showGun, revealStage]);
+  }, [machine, timers, audio, cancelUnsent, showGun, revealStage, closeOverCard]);
 
   const swing = useCallback(async (o: { id?: string; late?: boolean; intent?: BatIntent } = {}) => {
     const s = truth.current;
@@ -558,26 +729,29 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     let shotUse = shotOk;
     let direction = FIXED_DIRECTION[shotOk] ?? dir;
     if (s.v >= 3 && autoMode) {
-      const pick = autoShot(o.intent ?? intent, dir, s.pending.delivery, spin);
+      // v5: footwork changes the length/line the batter meets, so pick the stroke for that ball.
+      const pick = autoShot(o.intent ?? intent, dir, s.v >= 5 ? footworkDelivery(s.pending.delivery, foot) : s.pending.delivery, spin);
       shotUse = pick.shot;
       direction = FIXED_DIRECTION[pick.shot] ?? pick.direction;
     }
     setGuide(null);
     stage.current?.swing(shotUse, direction);
     if (!machine.send({ type: "SUBMIT", id })) return;
-    const r = await run({ type: "BAT", input: { shot: shotUse, direction, timing } }, id);
+    // v5: footwork + running call ride along with the stroke (engines < 5 reject the keys, so never sent there).
+    const r = await run({ type: "BAT", input: { shot: shotUse, direction, timing, ...(s.v >= 5 ? { foot, run: runCall } : {}) } }, id);
     if (!r) { if (machine.state.phase === "READY") stage.current?.stop(); return; }
     const v = truth.current?.v ?? 2;
     await finishDelivery(r, id, "resolve", (e) => {
       if (e.delivery.extra === "wd") return undefined;
       // Shot-choice feedback (v3+ strokes): the engine's own fit of the stroke for the ball that was bowled.
       if (v >= 3) {
-        const fit = shotFit(shotUse, direction, e.delivery, spin).fit;
-        setShotNote({ text: shotChoiceNote(shotUse, fit, e.delivery), good: fit >= 0.6, id: ++bannerSeq });
+        const met = v >= 5 ? footworkDelivery(e.delivery, foot) : e.delivery;
+        const fit = shotFit(shotUse, direction, met, spin).fit;
+        setShotNote({ text: shotChoiceNote(shotUse, fit, met), good: fit >= 0.6, id: ++bannerSeq });
       }
       return timingFeedback(timing, difficulty, v);
     });
-  }, [machine, timers, shotOk, dir, run, finishDelivery, difficulty, autoMode, intent]);
+  }, [machine, timers, shotOk, dir, run, finishDelivery, difficulty, autoMode, intent, foot, runCall]);
   useEffect(() => { swingRef.current = (o) => { void swing(o); }; }, [swing]);
 
   /* ------------------------------------------------------------ bowling */
@@ -587,13 +761,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     const id = machine.newId("bowl");
     if (!machine.send({ type: "START_BOWL", id })) return;
     debugDeliveryStart(id, "bowl");
+    closeOverCard();
     revealStage();
     setError(null);
     setReplayable(false);
     setCard(null);
     setQueue([]);
     audio.wake();
-  }, [machine, audio, revealStage]);
+  }, [machine, audio, revealStage, closeOverCard]);
 
   const lockBowl = useCallback(async (accuracy: number) => {
     const s = truth.current;
@@ -626,13 +801,16 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const skip = useCallback(() => {
     skipGuard.current = performance.now() + 650;
     if (presentingRef.current) { stage.current?.endPresentation("skip"); return; }
+    // v5 decision moments: the HUD card wait, or the scene's third-umpire / DRS moment.
+    if (momentSkip.current) { momentSkip.current(); return; }
+    if (machine.state.phase !== "READY" && stage.current?.presenting()) { stage.current.endPresentation("skip"); return; }
     if (simming) skipAll.current = true;
     stage.current?.skip();
-  }, [simming]);
+  }, [simming, machine]);
 
   const startReplay = useCallback(async (speed = replaySpeed, cam = replayCam) => {
     const sg = stage.current;
-    if (!sg || !replayable || machine.state.phase !== "READY" || replayingRef.current || pausedRef.current || presentingRef.current) return;
+    if (!sg || !replayable || machine.state.phase !== "READY" || replayingRef.current || pausedRef.current || presentingRef.current || overCardRef.current) return;
     replayingRef.current = true;
     setReplaying(true);
     setLiveText(`Replay, ${speed === 1 ? "full" : speed === 0.5 ? "half" : "quarter"} speed`);
@@ -783,6 +961,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       }
       if (k === "c") { const i = MATCH_CAMERAS.indexOf(prefs.matchCamera); setCamera(MATCH_CAMERAS[(i + 1) % MATCH_CAMERAS.length]); return; }
       const phase = machine.state.phase;
+      // End-of-over card: Space / Enter / Escape continue (never the next ball – that needs a fresh press). While the
+      // user picks the next bowler the card just points at the picker (Escape hides it).
+      const oc = overCardRef.current;
+      if (oc && phase === "READY" && (action || e.key === "Escape")) {
+        e.preventDefault();
+        if (!oc.needPick || e.key === "Escape") { skipGuard.current = performance.now() + 650; closeOverCard(); }
+        return;
+      }
       // Any input during an outcome sequence / replay / highlights only skips it – never a new ball.
       if (replayingRef.current || simming || phase === "OUTCOME_ANIMATION" || phase === "DELIVERY_COMPLETE") {
         if (action || k === "s" || e.key === "Escape") { e.preventDefault(); if (replayingRef.current) backToLive(); else skip(); }
@@ -791,6 +977,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       if (k === "s" && stage.current?.busy()) { skip(); return; }
       // Full-screen layer without the Fullscreen API (iOS): Escape leaves it (the browser handles the real one).
       if (e.key === "Escape" && imm && !document.fullscreenElement) { exitImm(); return; }
+      // v5 DRS: R = review, A / Enter = accept the on-field decision.
+      if (p?.kind === "REVIEW") {
+        if (phase !== "READY") return;
+        if (k === "r") { e.preventDefault(); void answerReview(true); }
+        else if (k === "a" || e.key === "Enter") { e.preventDefault(); void answerReview(false); }
+        else if (action) e.preventDefault();
+        return;
+      }
       if (k === "r" && phase === "READY") { void startReplay(); return; }
       if (!s || !p) return;
       if (action && performance.now() < skipGuard.current) { e.preventDefault(); return; }
@@ -803,6 +997,11 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           return;
         }
         if (s.v >= 3 && k === "m" && phase !== "SUBMITTING") { changeBatMode(!autoMode); return; }
+        // v5: footwork (Q W E D) and running call (Z X V) – sticky, changeable until the shot is played.
+        if (s.v >= 5 && (phase === "READY" || batPhaseOf(machine.state) === "incoming")) {
+          if (FOOT_KEYS[k]) { setFoot(FOOT_KEYS[k]); return; }
+          if (RUN_KEYS[k]) { setRunCall(RUN_KEYS[k]); return; }
+        }
         if (s.v >= 3 && autoMode) {
           // Auto shot: 1–4 = Defend / Rotate / Attack / Loft; while the ball is coming the key swings at once.
           const ii = ["1", "2", "3", "4"].indexOf(e.key);
@@ -849,7 +1048,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [machine, face, swing, startBowl, line, interlude, confirmSim, keysOpen, sheetOpen, L, setField, userTeam, togglePause, skip, backToLive, startReplay, simming, prefs.matchCamera, setCamera, settingsOpen, closeInterlude, toggleImm, toggleTheatre, exitImm, imm, skipPresentation, autoMode, changeBatMode]);
+  }, [machine, face, swing, startBowl, line, interlude, confirmSim, keysOpen, sheetOpen, L, setField, userTeam, togglePause, skip, backToLive, startReplay, simming, prefs.matchCamera, setCamera, settingsOpen, closeInterlude, toggleImm, toggleTheatre, exitImm, imm, skipPresentation, autoMode, changeBatMode, closeOverCard, answerReview]);
 
   const onStageTap = () => {
     if (pausedRef.current) return;
@@ -858,6 +1057,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (replayingRef.current) { skipGuard.current = performance.now() + 650; backToLive(); return; }
     if (simming || ph === "OUTCOME_ANIMATION" || ph === "DELIVERY_COMPLETE") { skip(); return; }
     if (performance.now() < skipGuard.current) return;
+    const oc = overCardRef.current;
+    if (oc && !oc.needPick && ph === "READY") { skipGuard.current = performance.now() + 650; closeOverCard(); return; }
     const p = truth.current?.pending;
     if (p?.kind !== "BAT") return;
     if (ph === "READY") face();
@@ -1043,7 +1244,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const inputsLocked = paused || replaying || stageMode === "loading" || !!presenting || !!interlude;
   const canSim = !done && !!pending && ["BOWLER", "BAT", "BOWL"].includes(pending.kind);
   const simDisabled = busy || batPhase !== "ready" || metering || bowlSent || inputsLocked;
-  const showBar = !!inn && !preLayout && !interlude && !trophyOn && !hudHidden;
+  const showBar = !!inn && !preLayout && !interlude && !trophyOn && !hudHidden && !overCard;
 
   const TABS = { commentary: { label: "Commentary", Icon: MessageSquareText }, scorecard: { label: "Scorecard", Icon: ListOrdered }, chart: { label: "Worm & Manhattan", Icon: BarChart3 }, field: { label: "Field", Icon: Target } } as const;
   const tabIds = ["commentary", "scorecard", "chart", ...(v3 && inn && !done ? ["field" as const] : [])] as const;
@@ -1062,7 +1263,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       </div>
       <div id={`match-tabpanel${sfx}`} role="tabpanel" aria-labelledby={`tab-${tab}${sfx}`} className={cn("mt-3", tab === "commentary" && "max-h-[440px] overflow-y-auto pr-1 scrollbar-thin")}>
         {tab === "commentary" && <Commentary items={feed} />}
-        {tab === "scorecard" && scard && <ScorecardView key={scard.innings.length + scard.superOvers.length} card={scard} highlightTeam={userTeam} />}
+        {tab === "scorecard" && scard && <ScorecardView key={scard.innings.length + scard.superOvers.length} card={scard} highlightTeam={userTeam} reviews={reviewLog} />}
         {tab === "chart" && scard && st && <RunChart innings={scard.innings} maxOvers={st.config.overs} />}
         {tab === "field" && v3 && inn && st && !done && (
           <FieldPanel
@@ -1164,7 +1365,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       <span className="bg-[#070a14]/90 px-2.5 py-1 text-[11px] font-semibold text-white/85 backdrop-blur-md">{speedText(replaySpeed)} · {REPLAY_CAMS.find((c) => c.id === replayCam)?.label ?? "Director"}</span>
     </div>
   );
-  const replayBar = stageMode === "3d" && !paused && !presenting && (replaying || (replayable && dl.phase === "READY" && !simming)) && (
+  const replayBar = stageMode === "3d" && !paused && !presenting && !reviewPending && !overCard && (replaying || (replayable && dl.phase === "READY" && !simming)) && (
     <div className="pn-rise pointer-events-auto relative flex items-center gap-0.5 overflow-visible rounded-xl border border-white/10 bg-[#070a14]/85 p-1 text-white shadow-lg backdrop-blur-md" data-testid={replaying ? "replay-controls" : "replay-bar"}>
       {replaying ? (
         <button type="button" onClick={backToLive} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-danger px-3 text-xs font-bold hover:brightness-110 max-sm:h-11" data-testid="back-to-live">
@@ -1208,13 +1409,13 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
         <div className="flex min-w-0 flex-1 items-end"><PlayerCardView c={card} /></div>
         <div className="flex shrink-0 flex-col items-center gap-1"><ShotNoteChip n={shotNote} /><TimingChip t={timingChip} /></div>
         <div className="flex min-w-0 flex-1 flex-col items-end gap-2">
-          <SpeedGun d={gun} />
+          <SpeedGun d={overCard ? null : gun} />
           {skipBtn}
           {replayBar}
         </div>
       </div>
       {inn && showBar && (
-        <div ref={barRef}>
+        <div ref={barRef} className="@container">
           <div className="hidden [@media(min-width:640px)_and_(min-height:521px)]:block [@media(min-width:640px)_and_(orientation:portrait)]:block"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} result={done ? scard?.result?.text : null} /></div>
           {/* Compact bug on phones, including phone landscape where the stage is only ~500px wide. */}
           <div className="[@media(min-width:640px)_and_(min-height:521px)]:hidden [@media(min-width:640px)_and_(orientation:portrait)]:hidden"><ScoreBar inn={inn} card={innCard} userTeam={userTeam} compact result={done ? scard?.result?.text : null} /></div>
@@ -1256,6 +1457,11 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           <span className="flex shrink-0 items-center gap-1.5 font-gaming text-xl font-bold tabular-nums"><Crest teamId={prevCard.battingTeam} size={22} />{prevCard.runs}/{prevCard.wickets} <span className="text-xs font-medium text-white/60">({prevCard.overs})</span></span>
         </div>
         <div className="space-y-2 px-3.5 py-2.5 text-[13px] sm:text-sm">
+          <div className="flex items-center gap-2 text-[12px] text-white/80" data-testid="break-swap" aria-label={`Change of innings: ${L.teamName(inn.battingTeam)} bat, ${L.teamName(inn.bowlingTeam)} take the field`}>
+            <span className="flex min-w-0 items-center gap-1.5"><Crest teamId={inn.battingTeam} size={18} /><b className="text-white">{L.teamShort(inn.battingTeam)}</b> to bat</span>
+            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-cyan" aria-hidden />
+            <span className="flex min-w-0 items-center gap-1.5"><Crest teamId={inn.bowlingTeam} size={18} /><b className="text-white">{L.teamShort(inn.bowlingTeam)}</b> in the field</span>
+          </div>
           {inn.target !== null ? (
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 text-white/80"><b className="text-white">{L.teamShort(inn.battingTeam)}</b> need <b className="tabular-nums text-white">{inn.target}</b> from <span className="tabular-nums">{inn.maxOvers * 6}</span> balls{inn.superOver ? ` · ${inn.maxWickets} wkts` : ""}{!inn.superOver && <span className="whitespace-nowrap text-white/60"> · RRR {(inn.target / inn.maxOvers).toFixed(2)}</span>}</div>
@@ -1318,6 +1524,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       {tossOverlay}
       {xiCaption}
       {breakCard}
+      {overCard && !interlude && <OverCard c={overCard} left={overLeft} total={OVER_CARD_MS / 1000} onContinue={closeOverCard} />}
+      {reviewPending && drsOpen && (
+        <ReviewPrompt of={inn?.superOver ? 1 : 2} p={reviewPending} batter={playerName(reviewPending.batter)} seconds={drsLeft ?? DRS_MS / 1000} total={DRS_MS / 1000} busy={busy}
+          onReview={() => void answerReview(true)} onAccept={() => void answerReview(false)} />
+      )}
+      {decision && <DecisionCard review={decision.review} event={decision.event} phase={decision.phase} batter={playerName(decision.review.batter)} team={decision.team} />}
       {immOfferCard}
       {simming !== null && (
         <div className={cn("absolute z-30", simming.highlight ? "inset-x-0 top-16 flex justify-center px-3" : "inset-0 grid place-items-center bg-[#05070d]/70 backdrop-blur-[2px]")} role="status">
@@ -1354,6 +1566,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       {right && <div className="shrink-0 text-right text-[11px] leading-tight text-muted">{right}</div>}
     </div>
   );
+  // v5 batting extras (footwork + running call): the dock copy, the phone-bar copy and the played-shot summary.
+  const footRun = v5 && st && st.v >= 5 ? {
+    extra: <FootRunControls foot={foot} run={runCall} onFoot={setFoot} onRun={setRunCall} disabled={batPhase === "sent"} />,
+    barExtra: <FootRunControls bar foot={foot} run={runCall} onFoot={setFoot} onRun={setRunCall} disabled={batPhase === "sent"} />,
+    summaryExtra: [foot !== "stay" ? footLabel(foot) : "", runCall !== "normal" ? runLabel(runCall) : ""].filter(Boolean).join(" · "),
+  } : {};
   const controls = st && (
     <div className={cn("mc-dock rounded-2xl border border-line bg-card/70 p-3 shadow-[0_20px_50px_-30px_rgb(0_0_0/0.9)] sm:p-3.5", "[@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-transparent [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:shadow-none", inputsLocked && "pointer-events-none opacity-60")} aria-disabled={inputsLocked || undefined}>
       {pending?.kind === "BOWLER" && inn ? (
@@ -1365,10 +1583,10 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
             : dockHead("On strike", <>{striker?.name} <span className="text-xs font-medium text-muted">{striker?.bat}HB</span></>, <>Bowler<br /><b className="text-[12px] text-fg">{initialsName(bowlerP?.name)}</b></>)}
           {v3 && autoMode
             ? <BatAutoControls hand={striker?.bat ?? "R"} intent={intent} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onIntent={setIntent} onIntentSwing={(it) => { setIntent(it); void swing({ intent: it }); }} onDir={setDir} onFace={face} onSwing={() => void swing()}
-                modeToggle={<AutoShotToggle on onChange={changeBatMode} disabled={batPhase === "sent"} />} />
+                modeToggle={<AutoShotToggle on onChange={changeBatMode} disabled={batPhase === "sent"} />} {...footRun} />
             : v3
             ? <BatControlsV3 hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()}
-                modeToggle={<AutoShotToggle on={false} onChange={changeBatMode} disabled={batPhase === "sent"} />} />
+                modeToggle={<AutoShotToggle on={false} onChange={changeBatMode} disabled={batPhase === "sent"} />} {...footRun} />
             : <BatControls hand={striker?.bat ?? "R"} shot={shotOk} dir={dir} phase={batPhase} wide={batPhase !== "ready" && pending.delivery.extra === "wd"} onShot={setShot} onDir={setDir} onFace={face} onSwing={() => void swing()} />}
         </>
       ) : pending?.kind === "BOWL" && delivery ? (
@@ -1379,10 +1597,13 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
                 field={v3 && inn && inn.bowlingTeam === userTeam ? { preset: fieldNow(inn, st.config.overs).preset, onSet: setField, disabled: busy || bowlSent || inputsLocked } : undefined} />
             : <BowlControls options={pending.options} delivery={delivery} line={line} hand={striker?.bat ?? "R"} bouncerUsed={pending.bouncerUsed} freeHit={pending.freeHit} metering={metering} sent={bowlSent || busy} onDelivery={setDelivery} onLine={setLine} onStart={startBowl} onLock={(a) => void lockBowl(a)} />}
         </>
+      ) : reviewPending && dl.phase === "READY" ? (
+        <ReviewPrompt where="dock" p={reviewPending} batter={playerName(reviewPending.batter)} seconds={drsLeft ?? DRS_MS / 1000} total={DRS_MS / 1000} busy={busy}
+          onReview={() => void answerReview(true)} onAccept={() => void answerReview(false)} />
       ) : (
         <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted [@media(orientation:landscape)_and_(max-height:520px)]:py-4" role="status">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan border-t-transparent" aria-hidden />
-          {presenting ? "Presentation – tap the stage or press S to skip" : busy ? "Waiting for the server…" : simming ? "Simulating…" : animating ? "Ball in play…" : "Getting the next ball ready…"}
+          {presenting ? "Presentation – tap the stage or press S to skip" : decision ? "Decision pending – tap the stage or press S to skip" : busy ? "Waiting for the server…" : simming ? "Simulating…" : animating ? "Ball in play…" : "Getting the next ball ready…"}
         </div>
       )}
     </div>
@@ -1402,10 +1623,11 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     </p>
   );
 
+  const v5Keys = v5 ? [[["Q", "W", "E", "D"], "Footwork: stay / down the track / back / across"], [["Z", "X", "V"], "Running: no run / run / push for an extra"]] as const : [];
   const keys = userBatting
     ? v3 && autoMode
-      ? [[["1", "–", "4"], "Defend / Rotate / Attack / Loft (while the ball is coming: swing now)"], [["←", "↑", "→"], "Preferred direction"], [["Space"], "Face the ball, then swing"], [["M"], "Auto shot off (choose the exact stroke)"]] as const
-      : [[v3 ? ["1", "–", "7"] : ["1", "–", "3"], "Choose a shot (also while the ball is coming)"], [["←", "↑", "→"], "Direction"], [["Space"], "Face the ball, then swing"], ...(v3 ? [[["M"], "Auto shot on (pick an intent instead)"] as const] : [])] as const
+      ? [[["1", "–", "4"], "Defend / Rotate / Attack / Loft (while the ball is coming: swing now)"], [["←", "↑", "→"], "Preferred direction"], ...v5Keys, [["Space"], "Face the ball, then swing"], [["M"], "Auto shot off (choose the exact stroke)"]] as const
+      : [[v3 ? ["1", "–", "7"] : ["1", "–", "3"], "Choose a shot (also while the ball is coming)"], [["←", "↑", "→"], "Direction"], ...v5Keys, [["Space"], "Face the ball, then swing"], ...(v3 ? [[["M"], "Auto shot on (pick an intent instead)"] as const] : [])] as const
     : v3
       ? [[["1", "–", "5"], "Length"], [["Q", "W", "E"], "Pace / flight"], [["V"], "Spin variation"], [["←", "→"], "Line"], [["G"], "Cycle the field"], [["Space"], "Run in, then stop the meter"]] as const
       : [[["1", "–", "5"], "Delivery"], [["←", "→"], "Line"], [["Space"], "Run in, then stop the meter"]] as const;
@@ -1487,6 +1709,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
             <KeyRow keys={["C"]}>Next camera</KeyRow>
             <KeyRow keys={["F"]}>Full screen (Esc leaves)</KeyRow>
             <KeyRow keys={["T"]}>Theatre mode</KeyRow>
+            <KeyRow keys={["Enter"]}>Continue after the end-of-over card</KeyRow>
+            {v5 && <KeyRow keys={["R", "A"]}>Decision review: review (R) / accept (A or Enter)</KeyRow>}
           </ul>
         </MatchDialog>
       )}

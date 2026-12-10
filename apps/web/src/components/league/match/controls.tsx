@@ -66,12 +66,14 @@ function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Sho
  * changeable while the ball is coming (on every device) so the stroke can be picked after reading the delivery; they
  * only collapse on phones once the shot has been played.
  */
-export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, shots, fixedDirection, longLabel, modeToggle }: {
+export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing, wide, shots, fixedDirection, longLabel, modeToggle, extra, barExtra, summaryExtra }: {
   hand: Hand; shot: Shot; dir: Direction; phase: BatPhase; wide: boolean;
   onShot: (s: Shot) => void; onDir: (d: Direction) => void; onFace: () => void; onSwing: () => void;
   shots: { id: Shot; key: string; hint: string }[]; fixedDirection?: Direction; longLabel: string;
   /** Auto-shot switch (engine v3+ matches). */
   modeToggle?: ReactNode;
+  /** v5: footwork + running call (dock / phone bar copies) and their text for the played-shot summary. */
+  extra?: ReactNode; barExtra?: ReactNode; summaryExtra?: string;
 }) {
   const dirs = directionOrder(hand);
   const hint = shots.find((s) => s.id === shot)?.hint;
@@ -79,7 +81,7 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5" data-testid="bat-dock-manual">
       {modeToggle && <div className={collapseOnPhone(sent)}>{modeToggle}</div>}
-      <PickSummary show={sent}>{longLabel} · {DIR_SHORT[fixedDirection ?? dir]}</PickSummary>
+      <PickSummary show={sent}>{longLabel} · {DIR_SHORT[fixedDirection ?? dir]}{summaryExtra ? ` · ${summaryExtra}` : ""}</PickSummary>
       <div className={collapseOnPhone(sent)}>
         <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"} phoneHidden>Shot</GroupLabel>
         {/* Phones (portrait): while the ball is coming the grid + SWING live in the fixed PhoneBar below. */}
@@ -97,8 +99,10 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
           options={dirs.map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ARROWS[i], disabled: !!fixedDirection && fixedDirection !== d }))}
         />
       </div>
+      {extra && <div className={cn(collapseOnPhone(sent), phase === "incoming" && PHONE_BAR_HIDES)}>{extra}</div>}
       {phase === "incoming" && (
         <PhoneBar>
+          {barExtra}
           <ShotGrid shot={shot} onShot={onShot} ids={shots} />
           <button type="button" onPointerDown={(e) => { e.preventDefault(); onSwing(); }} className="flex h-12 w-full select-none items-center justify-center rounded-xl bg-warning font-display text-lg font-extrabold uppercase tracking-wide text-[#2A1A00] touch-manipulation active:scale-[0.98]">
             SWING! · {SHOT_SHORT[shot]}

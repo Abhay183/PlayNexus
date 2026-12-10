@@ -200,6 +200,15 @@ export const CLIPS: Record<string, ClipDef> = {
   sigNoBall: { dur: 1.7, keys: [[0, UMP], [0.35, { shAR: 1.55, elbR: 0, shFR: 0, shFL: 0.2 }], [1.4, { shAR: 1.55, elbR: 0, shFR: 0, shFL: 0.2 }], [1.7, UMP]] },
   sigBye: { dur: 1.7, keys: [[0, UMP], [0.35, { shFR: 3.0, elbR: 0, shAR: 0.1 }], [1.4, { shFR: 3.0, elbR: 0 }], [1.7, UMP]] },
   sigLegBye: { dur: 1.7, keys: [[0, UMP], [0.35, { hipFL: 1.2, kneeL: 1.4, shFR: 0.8, elbR: 0.6, lean: 0.2 }], [1.4, { hipFL: 1.2, kneeL: 1.4, shFR: 0.8, elbR: 0.6, lean: 0.2 }], [1.7, UMP]] },
+  // ---------------- v5: decisions, referrals, running calls
+  /** Appeal turned down: a slow shake of the head, hands still clasped. */
+  umpNotOut: { dur: 1.8, keys: [[0, UMP], [0.3, { ...UMP, headY: 0.42, headP: 0.05 }], [0.6, { ...UMP, headY: -0.42, headP: 0.05 }], [0.9, { ...UMP, headY: 0.38, headP: 0.05 }], [1.2, { ...UMP, headY: -0.3 }], [1.5, { ...UMP, headY: 0 }], [1.8, UMP]] },
+  /** Referral to the third umpire: both hands draw the TV screen. */
+  sigTV: { dur: 2.0, keys: [[0, UMP], [0.3, { shFL: 1.75, shFR: 1.75, shAL: -0.12, shAR: -0.12, elbL: 0.1, elbR: 0.1 }], [0.7, { shFL: 1.75, shFR: 1.75, shAL: 0.5, shAR: 0.5, elbL: 0.1, elbR: 0.1 }], [1.1, { shFL: 1.05, shFR: 1.05, shAL: 0.5, shAR: 0.5, elbL: 0.1, elbR: 0.1 }], [1.5, { shFL: 1.05, shFR: 1.05, shAL: -0.12, shAR: -0.12, elbL: 0.1, elbR: 0.1 }], [2.0, UMP]] },
+  /** Player's review signal: the "T". */
+  reviewT: { dur: 1.6, keys: [[0, {}], [0.3, { shFR: 1.5, elbR: 1.6, shAR: 0.05, shFL: 1.5, shAL: -0.75, elbL: 0.05, headP: -0.1 }], [1.2, { shFR: 1.5, elbR: 1.6, shAR: 0.05, shFL: 1.5, shAL: -0.75, elbL: 0.05, headP: -0.1 }], [1.6, {}]] },
+  /** Batter's "no run": the free hand up, palm out, sending his partner back. */
+  noRun: { dur: 1.5, keys: [[0, { ik: 1, hx: 0.22, hy: 0.2, hz: -0.1, batPitch: -0.9 }], [0.25, { ik: 0, shFL: 2.75, shAL: 0.3, elbL: 0.12, shFR: 0.3, elbR: 0.5, headP: -0.15, headY: 0.3 }], [1.1, { ik: 0, shFL: 2.7, shAL: 0.35, elbL: 0.18, shFR: 0.3, elbR: 0.5, headP: -0.15, headY: 0.25 }], [1.5, { ik: 1, hx: 0.22, hy: 0.2, hz: -0.1, batPitch: -0.9 }]] },
   // ---------------- presentation moments (toss, walk-out, results, trophy)
   clap: { dur: 0.5, loop: true, keys: [[0, { shFL: 1.25, shFR: 1.25, shAL: -0.15, shAR: -0.15, elbL: 1.05, elbR: 1.05, headP: -0.1 }], [0.25, { shFL: 1.3, shFR: 1.3, shAL: -0.42, shAR: -0.42, elbL: 0.95, elbR: 0.95, headP: -0.1 }], [0.5, { shFL: 1.25, shFR: 1.25, shAL: -0.15, shAR: -0.15, elbL: 1.05, elbR: 1.05, headP: -0.1 }]] },
   armsUp: { dur: 2.2, loop: true, keys: [[0, { shFL: 2.85, shFR: 2.85, shAL: 0.38, shAR: 0.38, elbL: 0.15, elbR: 0.15, headP: -0.35, lean: -0.08 }], [1.1, { shFL: 2.95, shFR: 2.75, shAL: 0.3, shAR: 0.45, elbL: 0.25, elbR: 0.1, headP: -0.4, lean: -0.1 }], [2.2, { shFL: 2.85, shFR: 2.85, shAL: 0.38, shAR: 0.38, elbL: 0.15, elbR: 0.15, headP: -0.35, lean: -0.08 }]] },

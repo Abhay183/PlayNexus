@@ -105,6 +105,7 @@ export class RemoteDriver implements MatchDriver {
       case "FIELD": return leagueApi.field(id, action.preset, m);
       case "BOWLER": return leagueApi.bowler(id, action.playerId, m);
       case "BAT": case "BOWL": return leagueApi.ball(id, action.input, m);
+      case "REVIEW": return leagueApi.review(id, action.take, m);
       case "SIM_INNINGS": return leagueApi.simulateInnings(id, m);
       case "SIM_MATCH": return leagueApi.simulateMatch(id, m);
     }

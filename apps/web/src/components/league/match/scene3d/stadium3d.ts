@@ -69,7 +69,7 @@ export class Stadium {
   private glows: THREE.Sprite[] = [];
   private lamps: THREE.MeshStandardMaterial | null = null;
   private boardTex: THREE.Texture | null = null;
-  private screen: { redraw: (l: string | null) => void } | null = null;
+  private screen: { redraw: (l: string | null, color?: string) => void } | null = null;
   private disposables: { dispose(): void }[] = [];
   private tod: TimeOfDay;
   quality: SceneQuality;
@@ -514,7 +514,19 @@ export class Stadium {
     this.skyMat.uniforms.uDetail.value = q === "low" ? 0 : 1;
   }
 
-  setScoreText(line: string | null) { this.screen?.redraw(line); }
+  /** Big-screen line (optionally on a coloured band, e.g. a review decision). */
+  setScoreText(line: string | null, color?: string) { this.screen?.redraw(line, color); }
+
+  /**
+   * Change of ends: the scene looks from behind the bowler, so for end 1 the whole dressing (stands, pavilion, big
+   * screen, sight screens, floodlights, sky and sun – shadows included) turns 180° about the centre of the ground.
+   * The ground and the pitch are symmetric and stay put.
+   */
+  setEnd(end: 0 | 1) {
+    this.group.rotation.z = end === 1 ? Math.PI : 0;
+    this.group.position.set(0, end === 1 ? 2 * CENTRE_Y : 0, 0);
+    this.group.updateMatrixWorld(true);
+  }
 
   /** Per-frame: crowd excitement + the wave, clouds drift, glow flicker. */
   update(timeS: number, crowd: CrowdState, animate: boolean) {

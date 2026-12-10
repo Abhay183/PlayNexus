@@ -68,6 +68,14 @@ export interface MatchContext {
   teams?: SceneTeams;
   /** Optional text for the stadium big screen, e.g. "SNC 54/2 · 6.3 ov" (real state only). */
   scoreText?: string;
+  /**
+   * v5 change of ends: the end the bowler bowls from this over (over % 2; default 0). The camera always sits behind
+   * the bowler, so on end 1 the stadium dressing (pavilion, big screen, sight screens, crowd, lights / shadows) is
+   * turned 180° and the umpires have swapped roles.
+   */
+  end?: 0 | 1;
+  /** 0-based over of the ball (informational; `end` decides the orientation). */
+  over?: number;
 }
 
 export type CameraMode =
@@ -131,7 +139,7 @@ export interface AutoQualityOptions {
 
 /* ---------------------------------------------------------------- presentation moments (v2) */
 
-export type PresentationKind = "prematch" | "toss" | "walkout" | "inningsBreak" | "matchWin" | "trophy";
+export type PresentationKind = "prematch" | "toss" | "walkout" | "inningsBreak" | "matchWin" | "trophy" | "overChange" | "thirdUmpire" | "drsReview";
 
 export interface PresentationEvent {
   kind: PresentationKind;
@@ -195,6 +203,26 @@ export interface MatchWinPresentation {
   resultText?: string;
 }
 
+/** v5 end of an over (see CricketScene.overChange). */
+export interface OverChangePresentation {
+  /** Overs completed (the big screen reads "END OF OVER {over}"). The next over is bowled from end `over % 2` unless `context.end` is set. */
+  over: number;
+  /** The next over's bowler (player or player id; default: the context's bowler). */
+  nextBowler?: ScenePlayer | string;
+  /** Context of the next ball (default: the current context). */
+  context?: MatchContext;
+  /** Big-screen line (real values only), default "END OF OVER {over}". */
+  summary?: string;
+}
+
+/** v5 options of the thirdUmpire / drsReview moments. */
+export interface ReviewPresentationOptions {
+  /** Context of the reviewed ball (default: the context of the last resolved ball, else the current one). */
+  context?: MatchContext;
+  /** Context after the ball: an OUT decision ends with the incoming batter's walk-in (NEW_BATTER overlay). */
+  next?: MatchContext;
+}
+
 export interface TrophyPresentationOptions {
   kit: Kit;
   playerIds: string[];
@@ -240,6 +268,12 @@ export interface ResolveOptions {
   lastWicket?: boolean;
   /** An AI ball shown after a simulate (dev counters keep it apart from user deliveries). */
   ai?: boolean;
+  /**
+   * v5: the decision on this ball is still open to a DRS review (pending REVIEW – pass the provisional event): the
+   * appeal and the on-field decision play, the sequence stops before the celebration / walk-off and no WICKET /
+   * WALK_OFF / NEW_BATTER overlays are emitted. Follow it with drsReview() (review taken) or resolve the final event.
+   */
+  provisional?: boolean;
 }
 
 /** Everything needed to rebuild a sequence exactly (replays). */
@@ -249,7 +283,7 @@ export interface RecordedSequence {
   /** User swing relative to ball arrival (ms; negative = early). */
   swing?: { at: number; shot: Shot; direction: Direction } | null;
   next?: MatchContext;
-  hints?: { hatTrick?: boolean; lastWicket?: boolean };
+  hints?: { hatTrick?: boolean; lastWicket?: boolean; provisional?: boolean };
 }
 
 export interface ReplayOptions {

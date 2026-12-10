@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { conditionsLabel, type InningsCard, type Scorecard } from "@/league/engine";
+import type { InningsReviews } from "./match/derive";
 import { cn } from "@/lib/format";
 import { Crest, teamInk } from "./team";
 import { useLeague } from "./league-data";
@@ -13,7 +14,9 @@ function inningsLabel(teamShort: (id: string) => string, inn: InningsCard, i: nu
 }
 
 /** Full scorecard with an innings switcher (main innings + any super overs). */
-export function ScorecardView({ card, highlightTeam, compact }: { card: Scorecard; highlightTeam?: string; compact?: boolean }) {
+export function ScorecardView({ card, highlightTeam, compact, reviews }: { card: Scorecard; highlightTeam?: string; compact?: boolean;
+  /** Engine v5: DRS used / left and third-umpire decisions per innings index (see match/derive reviewsByInnings). */
+  reviews?: Record<number, InningsReviews> }) {
   const L = useLeague();
   const { teamName, teamShort } = L;
   const all = [...card.innings, ...card.superOvers];
@@ -42,6 +45,8 @@ export function ScorecardView({ card, highlightTeam, compact }: { card: Scorecar
         ))}
       </div>
       <InningsTable inn={inn} highlight={inn.battingTeam === highlightTeam} compact={compact} leaders={card.captains?.[inn.battingTeam]} keeper={card.keepers?.[inn.battingTeam]} />
+      <FieldingNotes inn={inn} />
+      {(inn.reviews || reviews?.[inn.index]) && <ReviewNotes inn={inn} log={reviews?.[inn.index]} />}
       {card.captains && <p className="text-[11px] text-muted">(c) captain · (vc) vice-captain · † wicket-keeper – &ldquo;c †&rdquo; means caught behind by the keeper.</p>}
     </div>
   );
@@ -120,6 +125,50 @@ export function InningsTable({ inn, highlight, compact, leaders, keeper }: {
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** v4+: dropped catches, missed run outs and boundary saves in this innings (only when there were any). */
+function FieldingNotes({ inn }: { inn: InningsCard }) {
+  const L = useLeague();
+  let drops = 0, missed = 0, saves = 0;
+  for (const f of Object.values(inn.fielding ?? {})) { drops += f.drops ?? 0; missed += f.missedRunOuts ?? 0; saves += f.saves ?? 0; }
+  if (!drops && !missed && !saves) return null;
+  const parts = [drops && `${drops} dropped catch${drops === 1 ? "" : "es"}`, missed && `${missed} missed run out${missed === 1 ? "" : "s"}`, saves && `${saves} run-saving stop${saves === 1 ? "" : "s"}`].filter(Boolean);
+  return <p className="text-xs text-muted" data-testid="fielding-notes"><span className="font-semibold text-fg/80">In the field ({L.teamShort(inn.bowlingTeam)}):</span> {parts.join(" · ")}</p>;
+}
+
+/**
+ * v5: reviews used / left per team (the engine's InningsCard.reviews counts when present, else the ball log) and every
+ * decision that went upstairs (from the ball log, when the match state is available).
+ */
+function ReviewNotes({ inn, log }: { inn: InningsCard; log?: InningsReviews }) {
+  const L = useLeague();
+  const c = inn.reviews;
+  const drs = c
+    ? [{ team: inn.battingTeam, used: c.batting.taken, lost: c.batting.lost, left: c.batting.left as number | null }, { team: inn.bowlingTeam, used: c.fielding.taken, lost: c.fielding.lost, left: c.fielding.left as number | null }]
+    : log?.drs ?? [];
+  const entries = log?.entries ?? [];
+  return (
+    <div className="space-y-1.5" data-testid="review-notes">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">Reviews</h4>
+      <p className="text-xs text-muted">
+        {drs.map((d, i) => (
+          <span key={d.team}>{i > 0 && " · "}<b className="font-semibold text-fg/80">{L.teamShort(d.team)}</b> DRS {d.used} used{d.lost ? ` (${d.lost} unsuccessful)` : ""}{d.left !== null ? `, ${d.left} left` : ""}</span>
+        ))}
+        {c && (c.thirdUmpire.out + c.thirdUmpire.notOut > 0) && <span> · Third umpire: {c.thirdUmpire.out} out, {c.thirdUmpire.notOut} not out</span>}
+      </p>
+      {entries.length > 0 ? (
+        <ul className="space-y-1">
+          {entries.map((e, i) => (
+            <li key={i} className="flex gap-2 rounded-lg bg-white/[0.03] px-3 py-1.5 text-xs">
+              <span className="shrink-0 tabular-nums text-muted">{e.label}</span>
+              <span className={cn("min-w-0", e.tone === "out" ? "text-danger" : e.tone === "not_out" ? "text-success" : "text-warning")}>{e.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : log ? <p className="text-xs text-muted">No decisions went upstairs.</p> : null}
     </div>
   );
 }

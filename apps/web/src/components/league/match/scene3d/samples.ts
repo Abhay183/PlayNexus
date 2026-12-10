@@ -70,3 +70,44 @@ export function findSamples(maxMatches = 60, roster: Roster = DEFAULT_ROSTER, wi
   }
   return keys.map((s) => found.get(s.key)).filter((x): x is SampleBall => !!x);
 }
+
+/** Engine v5 moments – real engine events (AI v AI matches, fixed seeds). */
+export const V5_KEYS: { key: string; label: string }[] = [
+  { key: "v5-tu-runout-out", label: "Third umpire – run out, OUT" }, { key: "v5-tu-runout-notout", label: "Third umpire – run out, NOT OUT" },
+  { key: "v5-tu-stumped-out", label: "Third umpire – stumping, OUT" }, { key: "v5-tu-stumped-notout", label: "Third umpire – stumping, NOT OUT" },
+  { key: "v5-drs-lbw-overturned", label: "DRS – LBW overturned" }, { key: "v5-drs-lbw-upheld", label: "DRS – LBW upheld" },
+  { key: "v5-drs-lbw-umpires_call", label: "DRS – LBW umpire's call" }, { key: "v5-drs-caught-overturned", label: "DRS – caught overturned" },
+  { key: "v5-drs-caught-upheld", label: "DRS – caught upheld" }, { key: "v5-appeal-lbw", label: "LBW appeal turned down" },
+  { key: "v5-appeal-caught", label: "Caught-behind appeal turned down" }, { key: "v5-over-end", label: "Last ball of an over (→ change of ends)" },
+];
+
+/** Sample key of a v5 event (review / appeal / last ball of an over), null when none. */
+function v5Key(ev: BallEvent, next: BallEvent | undefined): string | null {
+  const r = ev.review;
+  if (r?.kind === "third_umpire") return `v5-tu-${r.for === "stumped" ? "stumped" : "runout"}-${r.out ? "out" : "notout"}`;
+  if (r?.kind === "drs") return `v5-drs-${r.decision}-${r.result}`;
+  if (ev.appeal && !ev.wicket) return `v5-appeal-${ev.appeal}`;
+  if (next && next.over === ev.over + 1 && !ev.wicket && !ev.extras) return "v5-over-end";
+  return null;
+}
+
+/** One real engine v5 ball per V5_KEYS entry (as many as the seeds produce). */
+export function findV5Samples(maxMatches = 40, roster: Roster = DEFAULT_ROSTER): SampleBall[] {
+  const found = new Map<string, SampleBall>();
+  const teams = roster.teams.map((t) => t.id);
+  for (let i = 0; i < maxMatches && found.size < V5_KEYS.length; i++) {
+    const seed = `pn-v5-${i}`;
+    const st = simulateMatch({ matchId: `v5-${i}`, seed, overs: 20, difficulty: "NORMAL", home: teams[i % teams.length], away: teams[(i + 2) % teams.length], roster, engine: ENGINE_VERSION });
+    for (const inn of st.innings) {
+      for (let k = 0; k < inn.balls.length; k++) {
+        const ev = inn.balls[k], nx = inn.balls[k + 1];
+        const key = v5Key(ev, nx);
+        if (!key || found.has(key) || !V5_KEYS.some((s) => s.key === key)) continue;
+        const ctx = sceneContextFor(st, inn, ev);
+        if (!ctx) continue;
+        found.set(key, { key, label: V5_KEYS.find((s) => s.key === key)!.label, event: ev, ctx, next: nx ? sceneContextFor(st, inn, nx) : null, seed });
+      }
+    }
+  }
+  return V5_KEYS.map((s) => found.get(s.key)).filter((x): x is SampleBall => !!x);
+}

@@ -160,6 +160,116 @@ export function planDelivery(d: Delivery, o: DeliveryOpts): DeliveryPlan {
 
 /* ------------------------------------------------------------------ stumps */
 
+/**
+ * Collision volume of a set of stumps for the (slightly enlarged, r = 0.054 m) rendered ball: the centre of the
+ * ball inside it means the ball visibly overlaps the wood. Half width across the three stumps, half depth along
+ * the pitch and height (bails included).
+ */
+export const STUMPS_VOL = { halfX: 0.114 + 0.018 + 0.054, halfY: 0.018 + 0.054, top: 0.711 + 0.02 + 0.054 } as const;
+/** How far outside the volume a re-routed ball passes (m). */
+const CLEAR = 0.07;
+
+/** Is the ball centre at (x, y, z) inside the stumps volume of end `end` (0 = striker's, 1 = bowler's)? */
+export function inStumps(x: number, y: number, z: number, end: 0 | 1, pitchLen: number): boolean {
+  const Y = end === 1 ? pitchLen : 0;
+  return Math.abs(y - Y) < STUMPS_VOL.halfY && Math.abs(x) < STUMPS_VOL.halfX && z < STUMPS_VOL.top;
+}
+
+/**
+ * Re-routes a ball path so that it never passes through a set of stumps unless `allowed(end, t)` says it hits them
+ * (bowled, a direct hit). Every fly / roll segment that crosses the plane of a set of stumps inside the volume is split
+ * at the crossing into two segments meeting at a waypoint just outside it – over the top when it is already near bail
+ * height, otherwise past the nearer edge (`off` side when dead straight) – keeping the segment's timing and its end
+ * points, so everything planned around the path (fielders, throws, cameras) is unchanged. A resting ball inside the
+ * volume is nudged out. Pure; returns a new array.
+ */
+export function routeAroundStumps(segs: readonly BallSeg[], pitchLen: number, off: number, allowed: (end: 0 | 1, t: number) => boolean): BallSeg[] {
+  const out: BallSeg[] = [];
+  const tmp: V3 = [0, 0, 0];
+  const res: BallSample = { visible: false, held: null, seg: -1 };
+  const queue = [...segs];
+  let guard = 0;
+  while (queue.length) {
+    const s = queue.shift()!;
+    if (++guard > 400) { out.push(s); continue; }
+    if (s.k === "rest") {
+      for (const end of [0, 1] as const) {
+        if (inStumps(s.p[0], s.p[1], s.p[2], end, pitchLen) && !allowed(end, s.t0)) {
+          const sx = Math.abs(s.p[0]) > 0.02 ? Math.sign(s.p[0]) : off;
+          out.push({ ...s, p: [sx * (STUMPS_VOL.halfX + CLEAR), s.p[1], s.p[2]] });
+          break;
+        }
+        if (end === 1) out.push(s);
+      }
+      continue;
+    }
+    if (s.k !== "fly" && s.k !== "roll") { out.push(s); continue; }
+    const split = crossing(s, pitchLen, allowed, tmp, res);
+    if (!split) { out.push(s); continue; }
+    const { t, end, x, z, slope } = split;
+    const Y = end === 1 ? pitchLen : 0;
+    // Over the top when within ~0.22 m of the bails (rising / bouncing balls) or when it travels along the line of
+    // the stumps (a side-on throw), else past the nearer edge. A roll along the line passes in front / behind.
+    const along = slope > 1.5;
+    const over = s.k === "fly" && (z > STUMPS_VOL.top - 0.22 || along);
+    const side = Math.abs(x) > 0.03 ? Math.sign(x) : off;
+    const W: V3 = over ? [x, Y, STUMPS_VOL.top + CLEAR]
+      : along ? [x, Y + (s.p0[1] >= Y ? 1 : -1) * (STUMPS_VOL.halfY + CLEAR), 0.036]
+        : [side * (STUMPS_VOL.halfX + CLEAR + Math.min(0.5, slope * STUMPS_VOL.halfY)), Y, s.k === "roll" ? 0.036 : z];
+    let a: BallSeg, b: BallSeg;
+    if (s.k === "fly") {
+      sampleBall([s], s.t1, tmp, res);
+      const p1: V3 = [tmp[0], tmp[1], tmp[2]];
+      a = flyTo(s.t0, s.p0, W, t - s.t0, s.drag, 0, s.g);
+      b = flyTo(t, W, p1, s.t1 - t, s.drag, 0, s.g);
+    } else {
+      // Roll: same deceleration profile on both halves (speed at the split = 1 − (1 − e)·u of the start speed).
+      const u = (t - s.t0) / Math.max(1e-6, s.t1 - s.t0);
+      const e1 = Math.max(1e-3, 1 - (1 - s.e) * u);
+      a = { k: "roll", t0: s.t0, t1: t, p0: [s.p0[0], s.p0[1], 0.036], p1: [W[0], W[1], 0.036], e: e1 };
+      b = { k: "roll", t0: t, t1: s.t1, p0: [W[0], W[1], 0.036], p1: [s.p1[0], s.p1[1], 0.036], e: clamp(s.e / e1, 0, 1) };
+    }
+    out.push(a);
+    // The second half may cross the other set of stumps (or graze the same one again): check it too.
+    queue.unshift(b);
+  }
+  return out;
+}
+
+/** First crossing of a fly / roll segment through a stumps volume that is not allowed (null = none). */
+function crossing(s: BallSeg & { k: "fly" | "roll" }, pitchLen: number, allowed: (end: 0 | 1, t: number) => boolean, tmp: V3, res: BallSample): { t: number; end: 0 | 1; x: number; z: number; slope: number } | null {
+  const T = s.t1 - s.t0;
+  if (T <= 0) return null;
+  const n = Math.max(8, Math.ceil(T / 2));
+  let py = NaN;
+  for (let i = 0; i <= n; i++) {
+    const t = s.t0 + (T * i) / n;
+    sampleBall([s], t, tmp, res);
+    const y = tmp[1];
+    if (i > 0) {
+      for (const end of [0, 1] as const) {
+        const Y = end === 1 ? pitchLen : 0;
+        if ((py - Y) * (y - Y) > 0 && Math.abs(y - Y) > STUMPS_VOL.halfY) continue;
+        // Bisect the plane crossing between the two samples (or take the sample itself when it sits in the band).
+        let lo = s.t0 + (T * (i - 1)) / n, hi = t;
+        if ((py - Y) * (y - Y) <= 0) {
+          for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; sampleBall([s], m, tmp, res); if ((tmp[1] - Y) * (py - Y) > 0) lo = m; else hi = m; }
+        } else lo = hi;
+        const tc = (lo + hi) / 2;
+        sampleBall([s], tc + 1, tmp, res);
+        const x1 = tmp[0], y1 = tmp[1];
+        sampleBall([s], tc, tmp, res);
+        // Lateral drift across the depth of the stumps (an angled path can clip a corner of the volume).
+        const slope = Math.abs(y1 - tmp[1]) > 1e-6 ? Math.abs((x1 - tmp[0]) / (y1 - tmp[1])) : 0;
+        const reach = STUMPS_VOL.halfX + Math.min(0.5, slope * STUMPS_VOL.halfY);
+        if (Math.abs(tmp[0]) < reach && tmp[2] < STUMPS_VOL.top && !allowed(end, tc) && tc > s.t0 + 1 && tc < s.t1 - 1) return { t: tc, end, x: tmp[0], z: tmp[2], slope };
+      }
+    }
+    py = y;
+  }
+  return null;
+}
+
 export interface BailState { x: number; y: number; z: number; rot: number }
 
 /**

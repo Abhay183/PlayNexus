@@ -64,7 +64,7 @@ function checkBall(st: MatchState, innIdx: number, e: BallEvent) {
 }
 
 describe("engine v4", () => {
-  it("is the current engine version", () => assert.equal(ENGINE_VERSION, 4));
+  it("is still supported (current engine: v5 or later)", () => assert.ok(ENGINE_VERSION >= 4));
 
   it("difficulty risk / contact / timing windows are monotonic (Beginner → Legend); v2/v3 table unchanged", () => {
     const t = DIFFICULTIES.map((d) => DIFFICULTY_TUNING_V4[d]);
@@ -147,7 +147,7 @@ describe("engine v4", () => {
 
   it("user v4 matches replay exactly from the action log", () => {
     const home = TEAM_IDS[2], away = TEAM_IDS[5];
-    let st = createMatch({ roster: R, matchId: "v4-user", seed: "v4-u", overs: 5, difficulty: "NORMAL", home, away, userTeam: home });
+    let st = createMatch({ roster: R, matchId: "v4-user", seed: "v4-u", overs: 5, difficulty: "NORMAL", home, away, userTeam: home, engine: 4 });
     assert.equal(st.v, 4);
     const r = rngFromKey("v4-user-inputs");
     for (let g = 0; st.pending && g < 2000; g++) {
@@ -167,7 +167,8 @@ describe("engine v4", () => {
       st = res.state;
     }
     assert.equal(st.phase, "DONE");
-    const again = replayMatch(st.config, st.actions);
+    // MatchState.config doesn't store the engine version (st.v does) – replay with it, as the server does.
+    const again = replayMatch({ ...st.config, engine: st.v }, st.actions);
     assert.deepEqual(again, st);
   });
 });

@@ -6,16 +6,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLIPS, clipMark, newPose, P, sampleClip } from "./anim";
-import { buildIdle, buildTimeline, fielderHomes, nearestFielder, sameDelivery, type Timeline } from "./choreographer";
+import { buildIdle, buildTimeline, fielderHomes, nearestFielder, onFieldEvent, REFERRAL_WAIT, sameDelivery, umpireIds, type Timeline } from "./choreographer";
+import { drsReviewScript, mapClock, overChangeScript, reviewOutcome, thirdUmpireScript, trackingPath } from "./moments";
+import { idleState } from "./presentations";
+import type { BallEvent, Review } from "../../../../league/engine/types";
+import type { MatchContext } from "./types";
 import { evalTrack } from "./evaluate";
 import { mulberry, type V3 } from "./math";
-import { planDelivery, sampleBall } from "./physics";
+import { flyTo, inStumps, planDelivery, routeAroundStumps, sampleBall } from "./physics";
 import { DIVE_FWD, DIVE_SIDE, diveSpan, eventFielding, type FieldingPlay, isFieldingPlay, planBeatenDive, planDivingStop, runEase, SPRINT, sprintDist, sprintMs, withFielding } from "./fielding";
 import { FIELDING_KEYS, findSamples, type SampleBall } from "./samples";
 import { sceneContextFor } from "./context";
 import { DEFAULT_ROSTER } from "../../../../league/engine/data";
 import { simulateMatch } from "../../../../league/engine/match";
-import { BOUNDARY_R, CONTACT_Y, PITCH_LEN, flightMs, fromCentre } from "./world";
+import { BOUNDARY_R, CENTRE_Y, CONTACT_Y, PITCH_LEN, flightMs, fromCentre, offSign, pavilionGate } from "./world";
 
 const allSamples: SampleBall[] = findSamples(100, undefined, true);
 /** One real engine ball per sequence kind (the classic set). */
@@ -23,7 +27,12 @@ const samples: SampleBall[] = allSamples.filter((s) => !s.key.startsWith("fp-"))
 /** One real engine v4 ball per fielding play (BallEvent.fielding). */
 const fpSamples: SampleBall[] = allSamples.filter((s) => s.key.startsWith("fp-"));
 const byKey = (k: string) => { const s = samples.find((x) => x.key === k); assert.ok(s, `sample ${k} found`); return s!; };
-const full = (s: SampleBall, extra: Partial<Parameters<typeof buildTimeline>[0]> = {}) => buildTimeline({ delivery: s.event.delivery, ctx: s.ctx, event: s.event, next: s.next ?? undefined, ...extra });
+/**
+ * The full ball as the viewer finally sees it. A third-umpire referral is decided in its own moment (thirdUmpire),
+ * so the generic checks below build the referred ball with the decision in (`referralDecided`); the per-ball
+ * "referred, waiting for the TV umpire" timeline has its own test.
+ */
+const full = (s: SampleBall, extra: Partial<Parameters<typeof buildTimeline>[0]> = {}) => buildTimeline({ delivery: s.event.delivery, ctx: s.ctx, event: s.event, next: s.next ?? undefined, referralDecided: s.event.review?.kind === "third_umpire", ...extra });
 
 test("real engine samples cover every sequence kind", () => {
   for (const k of ["dot-defend", "dot-beaten", "runs-1", "runs-2", "runs-3", "four", "six", "wide", "noball", "byes", "leg-byes", "bowled", "caught-deep", "caught-dive", "caught", "caught-keeper", "lbw", "stumped", "run-out", "hit-wicket"]) byKey(k);
@@ -87,7 +96,9 @@ test("timeline ordering: release < contact ≤ outcome ≤ umpire signal ≤ end
     assert.ok(tl.release > 0 && tl.release < tl.arrive, `${s.key} release before arrival`);
     if (tl.contact !== null) assert.ok(tl.contact >= tl.arrive - 1, `${s.key} contact at arrival`);
     assert.ok(tl.outcome !== null && tl.outcome >= tl.arrive - 1, `${s.key} outcome after contact`);
-    if (tl.signal !== null && s.key !== "noball") assert.ok(tl.signal >= tl.outcome! - 60, `${s.key} signal after outcome (${tl.signal} vs ${tl.outcome})`);
+    // A referred ball: the umpire's TV sign comes first, the decision follows from the replay.
+    if (tl.referral) assert.ok(tl.signal !== null && tl.signal >= tl.referral.t - 60 && tl.signal <= tl.outcome!, `${s.key} TV sign before the decision`);
+    else if (tl.signal !== null && s.key !== "noball") assert.ok(tl.signal >= tl.outcome! - 60, `${s.key} signal after outcome (${tl.signal} vs ${tl.outcome})`);
     assert.ok(tl.end >= (tl.signal ?? 0), `${s.key} ends after the signal`);
     const releaseCue = tl.cues.find((c) => c.cue === "release");
     assert.equal(releaseCue?.t, tl.release);
@@ -99,9 +110,10 @@ test("sequence lengths stay within limits (wickets with celebration ≤ 9 s from
   for (const s of [...samples, ...fpSamples]) {
     const tl = full(s);
     const after = tl.end - tl.arrive;
-    const limit = tl.kind === "run-out" ? 9500 : s.event.wicket ? 9000 : 8800;
+    // A referred ball adds the wait for the TV umpire (REFERRAL_WAIT) before the decision.
+    const limit = (tl.kind === "run-out" ? 9500 : s.event.wicket ? 9000 : 8800) + (tl.referral ? REFERRAL_WAIT : 0);
     assert.ok(after <= limit, `${s.key}: ${Math.round(after)} ms after contact`);
-    assert.ok(tl.end - tl.release <= 12000, `${s.key} total`);
+    assert.ok(tl.end - tl.release <= 12000 + (tl.referral ? REFERRAL_WAIT : 0), `${s.key} total`);
   }
 });
 
@@ -502,11 +514,13 @@ test("every fielding play (engine v4 and derived v1–v3) resolves without error
         assert.ok(Math.hypot(out[0] - prev[0], out[1] - prev[1], out[2] - prev[2]) < 0.3, `${tag}: ball continuity at ${i}`);
       }
       const ov = tl.overlays.map((o) => o.kind);
-      const ev = s.event;
+      // A DRS-reviewed ball plays out as given on the field, provisionally (the review moment shows the final call).
+      const ev = onFieldEvent(s.event, s.ctx);
+      const final = !tl.provisional;
       if (ov.includes("FOUR")) assert.equal(ev.boundary, 4, `${tag}: FOUR only on a four`);
       if (ev.boundary === 4 && (!ev.extras || ev.extras.kind === "nb")) assert.ok(ov.includes("FOUR"), `${tag}: a four shows FOUR`);
       assert.equal(ov.includes("SIX"), ev.boundary === 6, `${tag}: SIX iff a six`);
-      assert.equal(ov.includes("WICKET"), !!ev.wicket, `${tag}: WICKET iff out`);
+      assert.equal(ov.includes("WICKET"), !!ev.wicket && final, `${tag}: WICKET iff out (and not awaiting a review)`);
       const runsOv = tl.overlays.find((o) => o.kind === "RUNS");
       if (runsOv) assert.equal(runsOv.payload.runs, ev.runs, `${tag}: runs shown = runs scored`);
       if (!ev.wicket && !ev.boundary && !ev.extras && ev.runs > 0) assert.ok(runsOv, `${tag}: runs banner`);
@@ -514,7 +528,7 @@ test("every fielding play (engine v4 and derived v1–v3) resolves without error
         const held = tl.ball.find((b) => b.k === "held" && b.t0 <= tl.outcome! + 1 && b.t1 > tl.outcome! + 1);
         assert.ok(held && held.k === "held" && tl.tracks.find((x) => x.id === held.actor)!.player === ev.wicket.fielder, `${tag}: completed by ${ev.wicket.fielder}`);
       }
-      if (ev.wicket) assert.ok(tl.celebration, `${tag}: celebration`);
+      if (ev.wicket && final) assert.ok(tl.celebration, `${tag}: celebration`);
       if (tl.fielding && ev.wicket?.fielder && (tl.fielding.kind === "catch" || tl.fielding.kind === "run_out_chance")) assert.equal(tl.fielding.fielder, ev.wicket.fielder, `${tag}: credited fielder`);
       if (!ev.boundary) {
         for (let t = tl.arrive; t <= tl.end; t += 25) { const p = ballPos(tl, t); if (!ev.extras) assert.ok(fromCentre(p[0], p[1]) < BOUNDARY_R + 0.5 || tl.ball.some((b) => b.k === "hidden"), `${tag}: ball inside the rope @${t}`); }
@@ -549,7 +563,9 @@ test("eventFielding reconciles the engine play with the result (the result alway
 
 test("wicket celebrations vary by dismissal and context; reduced motion keeps them short and still", () => {
   const variants = new Set<string>();
-  for (const s of [...samples, ...fpSamples].filter((x) => x.event.wicket)) {
+  // Celebrations of decided wickets (a DRS-reviewed one celebrates in the review moment: review stripped here).
+  for (const s0 of [...samples, ...fpSamples].filter((x) => x.event.wicket)) {
+    const s: SampleBall = s0.event.review?.kind === "drs" ? { ...s0, event: { ...s0.event, review: null } } : s0;
     const tl = full(s);
     variants.add(tl.celebration!);
     const rm = full(s, { reducedMotion: true });
@@ -575,10 +591,12 @@ test("wicket celebrations vary by dismissal and context; reduced motion keeps th
   for (const v of ["run-away", "catch-toss", "keeper-whoop", "run-out-stumps"]) assert.ok(variants.has(v), `variant ${v}`);
   const hat = full(byKey("bowled"), { hints: { hatTrick: true } });
   assert.equal(hat.celebration, "hat-trick");
-  const lastW = full(byKey("caught"), { hints: { lastWicket: true } });
+  const caught = byKey("caught");
+  const decided: SampleBall = { ...caught, event: { ...caught.event, review: null } };
+  const lastW = full(decided, { hints: { lastWicket: true } });
   assert.equal(lastW.celebration, "last-wicket");
   const movers = (tl: Timeline) => tl.tracks.filter((t) => t.side === "bowling" && t.actions.some((a) => a.t > tl.outcome! && a.gait)).length;
-  assert.ok(movers(lastW) > movers(full(byKey("caught"))), "the whole side joins in on the last wicket");
+  assert.ok(movers(lastW) > movers(full(decided)), "the whole side joins in on the last wicket");
 });
 
 test("fielding cams (chase / closeup / rope) keep their subject inside the HUD-safe band at desktop and phone sizes", async () => {
@@ -601,6 +619,288 @@ test("fielding cams (chase / closeup / rope) keep their subject inside the HUD-s
         assert.ok(Math.abs(q.x) < 0.97 && q.y > lo - 0.02 && q.y < hi + 0.02 && q.z < 1, `${tag}: ${name} in the safe band (${q.x.toFixed(2)}, ${q.y.toFixed(2)})`);
       }
       assert.ok(d.camera.position.z > 0.3 && Number.isFinite(d.camera.fov));
+    }
+  }
+});
+
+/* ------------------------------------------------------------------ v5: stumps, ends, appeals, footwork, reviews */
+
+/** Ball-centre incursions into a set of stumps (sampled every 2 ms, interpolated) not explained by a stumps break. */
+function stumpIncursions(tl: Timeline): { t: number; end: 0 | 1; p: V3 }[] {
+  const out: { t: number; end: 0 | 1; p: V3 }[] = [];
+  const p: V3 = [0, 0, 0], q: V3 = [0, 0, 0];
+  const r = { visible: false, held: null as string | null, seg: -1 }, r2 = { visible: false, held: null as string | null, seg: -1 };
+  const t1 = Math.min(tl.end, tl.release + 15000);
+  for (let t = tl.release; t < t1 && !out.length; t += 2) {
+    sampleBall(tl.ball, t, p, r);
+    if (!r.visible || r.held) continue;
+    const k = tl.ball[r.seg].k;
+    if (k !== "fly" && k !== "roll" && k !== "rest") continue;
+    sampleBall(tl.ball, t + 2, q, r2);
+    for (const end of [0, 1] as const) {
+      for (let i = 0; i <= 8; i++) {
+        const x = p[0] + ((q[0] - p[0]) * i) / 8, y = p[1] + ((q[1] - p[1]) * i) / 8, z = p[2] + ((q[2] - p[2]) * i) / 8;
+        if (inStumps(x, y, z, end, PITCH_LEN) && !tl.stumps.some((s) => s.end === end && t >= s.t - 40)) { out.push({ t, end, p: [x, y, z] }); break; }
+      }
+    }
+  }
+  return out;
+}
+
+test("the ball never passes through the stumps (either end) unless it breaks them – real events and stump-to-stump variants", () => {
+  const teams = DEFAULT_ROSTER.teams.map((t) => t.id);
+  let checked = 0, straight = 0;
+  const bad: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const st = simulateMatch({ matchId: `stumps-${i}`, seed: `pn-stumps-${i}`, overs: 20, difficulty: "NORMAL", home: teams[i % teams.length], away: teams[(i + 2) % teams.length], roster: DEFAULT_ROSTER });
+    for (const inn of st.innings) for (const ev of inn.balls) {
+      const ctx = sceneContextFor(st, inn, ev);
+      if (!ctx) continue;
+      // The user's complaint: deliveries bowled stump to stump (middle line, yorker / full / good length) that are not
+      // bowled – beaten, left, keeper takes, byes, stumpings – must miss the stumps (or hit the pad).
+      const variants = [ev];
+      if (ev.wicket?.kind !== "bowled" && !ev.extras) for (const length of ["yorker", "full", "good"] as const) variants.push({ ...ev, delivery: { ...ev.delivery, line: "middle", length } });
+      for (const e of variants) {
+        const tl = buildTimeline({ delivery: e.delivery, ctx, event: e });
+        checked++;
+        if (e !== ev) straight++;
+        const inc = stumpIncursions(tl);
+        if (inc.length && bad.length < 8) bad.push(`${tl.kind}/${tl.play} ${e.delivery.line}/${e.delivery.length} end ${inc[0].end} @${Math.round(inc[0].t - tl.arrive)}ms (${inc[0].p.map((v) => v.toFixed(2)).join(", ")})`);
+      }
+    }
+  }
+  assert.ok(checked > 8000 && straight > 5000, `enough balls checked (${checked}, ${straight} stump-to-stump)`);
+  assert.deepEqual(bad, []);
+  // Bowled balls do hit them.
+  const bowled = full(byKey("bowled"));
+  const hit = bowled.stumps.find((s) => s.end === 0)!;
+  const at: V3 = [0, 0, 0];
+  sampleBall(bowled.ball, hit.t, at, { visible: false, held: null, seg: -1 });
+  assert.ok(inStumps(at[0], at[1], at[2], 0, PITCH_LEN), "bowled: the ball is at the stumps when they break");
+});
+
+test("routeAroundStumps keeps timing and end points, and passes outside the stumps volume", () => {
+  const seg = flyTo(1000, [0.02, 1.45, 0.3], [0.05, -10.5, 0.7], 380);
+  const routed = routeAroundStumps([seg], PITCH_LEN, 1, () => false);
+  assert.equal(routed.length, 2);
+  assert.equal(routed[0].t0, 1000);
+  assert.equal(routed[routed.length - 1].t1, 1380);
+  const a: V3 = [0, 0, 0], r = { visible: false, held: null as string | null, seg: -1 };
+  sampleBall(routed, 1380, a, r);
+  assert.ok(Math.hypot(a[0] - 0.05, a[1] + 10.5, a[2] - 0.7) < 1e-6, "same end point");
+  for (let t = 1000; t <= 1380; t += 0.5) { sampleBall(routed, t, a, r); assert.ok(!inStumps(a[0], a[1], a[2], 0, PITCH_LEN), `outside @${t}`); }
+  // Allowed (bowled / direct hit): untouched.
+  assert.equal(routeAroundStumps([seg], PITCH_LEN, 1, () => true).length, 1);
+});
+
+/* ------------------------------------------------------------------ engine v5: ends, strike, appeals, reviews */
+
+interface V5Ball { ev: BallEvent; ctx: MatchContext; next: MatchContext | null; nextEv: BallEvent | null; inn: number; match: number }
+/** Real engine v5 balls (AI v AI) with their contexts and the next ball's. */
+const v5Corpus: V5Ball[] = (() => {
+  const teams = DEFAULT_ROSTER.teams.map((t) => t.id);
+  const out: V5Ball[] = [];
+  for (let i = 0; i < 12; i++) {
+    const st = simulateMatch({ matchId: `v5-${i}`, seed: `pn-v5-${i}`, overs: 20, difficulty: "NORMAL", home: teams[i % teams.length], away: teams[(i + 2) % teams.length], roster: DEFAULT_ROSTER });
+    for (const inn of st.innings) {
+      const balls = inn.balls;
+      for (let k = 0; k < balls.length; k++) {
+        const ctx = sceneContextFor(st, inn, balls[k]);
+        if (!ctx) continue;
+        const nextEv = balls[k + 1] ?? null;
+        out.push({ ev: balls[k], ctx, next: nextEv ? sceneContextFor(st, inn, nextEv) : null, nextEv, inn: inn.index, match: i });
+      }
+    }
+  }
+  return out;
+})();
+const clipsOf = (tl: Timeline, id: string) => tl.tracks.find((t) => t.id === id)?.actions.map((a) => a.clip) ?? [];
+
+test("change of ends: the bowler's end alternates each over, umpires keep their ends, the field stays with the batter", () => {
+  for (const b of v5Corpus.slice(0, 400)) {
+    assert.equal(b.ctx.end, b.ev.over % 2, "context end = over % 2");
+    const tl = buildTimeline({ delivery: b.ev.delivery, ctx: b.ctx });
+    assert.equal(tl.bowlEnd, b.ev.over % 2);
+    const [bowlUmp, legUmp] = umpireIds(tl.bowlEnd);
+    assert.equal(tl.tracks.find((t) => t.id === "umpBowl")!.player, bowlUmp);
+    assert.equal(tl.tracks.find((t) => t.id === "umpLeg")!.player, legUmp);
+  }
+  // The umpire standing at the far end in one over is at square leg in the next.
+  assert.deepEqual(umpireIds(0), [umpireIds(1)[1], umpireIds(1)[0]]);
+  // The fielders' places (relative to the batter) do not depend on the end; the stadium turns instead.
+  const c = v5Corpus[0].ctx;
+  assert.deepEqual(fielderHomes({ ...c, end: 0 }), fielderHomes({ ...c, end: 1 }));
+  const g0 = pavilionGate(0), g1 = pavilionGate(1);
+  assert.ok(Math.abs(g0[0] + g1[0]) < 1e-9 && Math.abs(g0[1] + g1[1] - 2 * CENTRE_Y) < 1e-9, "pavilion rotated 180° about the centre");
+});
+
+test("strike: batters end each ball where the next ball needs them (odd runs cross, over end swaps ends)", () => {
+  const atEnd = (tl: Timeline, player: string) => {
+    const tr = tl.tracks.find((t) => t.player === player && t.kind === "batter");
+    return tr ? rootAt(tl, tr.id, tl.end).root : null;
+  };
+  let checked = 0, overEnds = 0;
+  for (const b of v5Corpus) {
+    if (!b.next || !b.nextEv || b.ev.wicket || b.ev.review || b.nextEv.over !== b.ev.over + 0 && b.nextEv.over !== b.ev.over + 1) continue;
+    const tl = buildTimeline({ delivery: b.ev.delivery, ctx: b.ctx, event: b.ev, next: b.next });
+    const nextStriker = atEnd(tl, b.nextEv.striker);
+    if (!nextStriker) continue;
+    const sameOver = b.nextEv.over === b.ev.over;
+    // Same over: the next striker ends this ball at the striker's end (y≈0). Over end: he is at the far end – the
+    // bowler changes ends, so after the 180° turn that is the striker's end of the new frame.
+    if (sameOver) assert.ok(nextStriker.y < CENTRE_Y, `${b.ev.label} ${b.ev.runs}: next striker at the striker's end (y ${nextStriker.y.toFixed(1)})`);
+    else { assert.ok(nextStriker.y > CENTRE_Y, `${b.ev.label}: over end, next striker at the far end`); overEnds++; }
+    checked++;
+  }
+  assert.ok(checked > 2000 && overEnds > 100, `${checked} balls, ${overEnds} over ends checked`);
+});
+
+test("innings break: the side that fielded bats in the second innings (kits and roles swap)", () => {
+  for (let m = 0; m < 3; m++) inningsSwap(v5Corpus.filter((b) => b.match === m));
+});
+function inningsSwap(match: V5Ball[]) {
+  const first = match.find((b) => b.inn === 0)!, second = match.find((b) => b.inn === 1)!;
+  assert.deepEqual(second.ctx.teams!.batting, first.ctx.teams!.bowling);
+  assert.deepEqual(second.ctx.teams!.bowling, first.ctx.teams!.batting);
+  const firstBatters = new Set(match.filter((b) => b.inn === 0).flatMap((b) => [b.ev.striker, b.ev.nonStriker]));
+  assert.ok(firstBatters.has(second.ctx.bowler.id) || [second.ctx.keeper, ...second.ctx.fielders].some((p) => firstBatters.has(p.id)), "first-innings batters now field");
+  assert.ok(!firstBatters.has(second.ctx.striker.id) && !firstBatters.has(second.ctx.nonStriker.id), "second-innings batters come from the other side");
+  const tl = buildTimeline({ delivery: second.ev.delivery, ctx: second.ctx, event: second.ev });
+  assert.equal(tl.tracks.find((t) => t.id === "striker")!.side, "batting");
+  assert.equal(tl.tracks.find((t) => t.id === "keeper")!.player, second.ctx.keeper.id);
+}
+
+test("appeals: turned-down shouts shake the head, provisional outs raise the finger without the WICKET overlay", () => {
+  const notOut = v5Corpus.filter((b) => b.ev.appeal && !b.ev.wicket && !b.ev.review);
+  assert.ok(notOut.length >= 5, `${notOut.length} turned-down appeals`);
+  for (const b of notOut) {
+    const tl = buildTimeline({ delivery: b.ev.delivery, ctx: b.ctx, event: b.ev, next: b.next ?? undefined });
+    assert.ok(tl.appeal && tl.appeal.kind === b.ev.appeal && tl.appeal.decision === "not_out", `${b.ev.label}: appeal recorded`);
+    assert.ok(clipsOf(tl, "bowler").includes("appeal") || clipsOf(tl, "keeper").includes("appeal"), `${b.ev.label}: the fielding side appeals`);
+    assert.ok(clipsOf(tl, "umpBowl").includes("umpNotOut") || clipsOf(tl, "umpLeg").includes("umpNotOut"), `${b.ev.label}: head shake`);
+    assert.ok(!tl.overlays.some((o) => o.kind === "WICKET"));
+    assert.deepEqual(stumpIncursions(tl), [], `${b.ev.label}: the ball misses the stumps`);
+  }
+  const lbw = byKey("lbw");
+  const prov = full(lbw, { event: { ...lbw.event, review: null }, provisional: true });
+  assert.ok(prov.provisional && prov.appeal?.decision === "out");
+  assert.ok(clipsOf(prov, "umpBowl").includes("sigOut"), "finger up");
+  assert.ok(!prov.overlays.some((o) => o.kind === "WICKET" || o.kind === "WALK_OFF"), "no WICKET until the review is settled");
+  // A DRS-reviewed ball plays out as the umpire gave it on the field.
+  for (const b of v5Corpus.filter((x) => x.ev.review?.kind === "drs")) {
+    const rv = b.ev.review as Extract<Review, { kind: "drs" }>;
+    const tl = buildTimeline({ delivery: b.ev.delivery, ctx: b.ctx, event: b.ev, next: b.next ?? undefined });
+    assert.ok(tl.provisional, `${b.ev.label}: provisional`);
+    assert.equal(tl.appeal?.decision, rv.onField, `${b.ev.label}: on-field call shown`);
+    assert.ok(!tl.overlays.some((o) => o.kind === "WICKET"));
+  }
+});
+
+test("footwork and running calls: down the track / back / across move the striker; no-run and pushed-run visuals", () => {
+  const dot = byKey("dot-defend");
+  const base = full(dot, { event: { ...dot.event, foot: "stay" } });
+  const at = (tl: Timeline) => rootAt(tl, "striker", tl.arrive - 10).root;
+  const s0 = at(base);
+  const off = offSign(dot.ctx.handedness);
+  assert.ok(at(full(dot, { event: { ...dot.event, foot: "advance" } })).y > s0.y + 0.6, "advance: down the pitch");
+  assert.ok(at(full(dot, { event: { ...dot.event, foot: "back" } })).y < s0.y - 0.2, "back: deeper in the crease");
+  assert.ok((at(full(dot, { event: { ...dot.event, foot: "across" } })).x - s0.x) * off > 0.2, "across: to the off side");
+  // The delivery part is the same whatever the footwork (it is known before the result).
+  assert.equal(full(dot, { event: { ...dot.event, foot: "advance" } }).release, base.release);
+  // No run: the striker's hand goes up, the partner is sent back.
+  const nr = full(dot, { event: { ...dot.event, run: "none" } });
+  assert.equal(nr.runCall, "no-run");
+  assert.ok(clipsOf(nr, "striker").includes("noRun"));
+  // Pushed for an extra run: a dive to make the ground.
+  const two = byKey("runs-2");
+  const push = full(two, { event: { ...two.event, run: "push" } });
+  assert.equal(push.runCall, "push-dive");
+  assert.ok(push.tracks.some((t) => t.kind === "batter" && t.actions.some((a) => a.clip === "diveCrease")), "a batter dives");
+  assert.deepEqual(push.overlays.find((o) => o.kind === "RUNS")?.payload.runs, two.event.runs, "runs unchanged");
+});
+
+test("third umpire: the referred ball stops at the TV sign; the moment shows the replay, the freeze and the decision", () => {
+  const refs = v5Corpus.filter((b) => b.ev.review?.kind === "third_umpire");
+  const st = byKey("stumped");
+  const all = [...refs.map((b) => ({ ev: b.ev, ctx: b.ctx, next: b.next ?? undefined })), ...(st.event.review?.kind === "third_umpire" ? [{ ev: st.event, ctx: st.ctx, next: st.next ?? undefined }] : [])];
+  assert.ok(all.some((x) => (x.ev.review as { out: boolean }).out) && all.some((x) => !(x.ev.review as { out: boolean }).out), "out and not-out referrals");
+  for (const { ev, ctx, next } of all) {
+    const rv = ev.review as Extract<Review, { kind: "third_umpire" }>;
+    const per = buildTimeline({ delivery: ev.delivery, ctx, event: ev, next });
+    assert.ok(per.referral, `${ev.label}: referral staged`);
+    assert.equal(per.referral!.out, rv.out);
+    assert.ok(!per.overlays.some((o) => o.kind === "WICKET"), `${ev.label}: no WICKET before the decision`);
+    assert.ok(clipsOf(per, "umpLeg").includes("sigTV") || clipsOf(per, "umpBowl").includes("sigTV"), `${ev.label}: TV sign`);
+    for (const rm of [false, true]) {
+      const sc = thirdUmpireScript(rv, ev, ctx, next, rm);
+      assert.equal(sc.kind, "thirdUmpire");
+      assert.ok(sc.duration > 3000 && sc.duration <= (rm ? 8000 : 12000), `${ev.label}: duration ${sc.duration}`);
+      assert.equal(sc.overlays!.some((o) => o.kind === "WICKET"), rv.out, `${ev.label}: WICKET iff out`);
+      assert.equal(sc.review!.decision.text, rv.out ? "OUT" : "NOT OUT");
+      assert.deepEqual(sc.screens!.map((x) => x.text), ["DECISION PENDING", rv.out ? "OUT" : "NOT OUT"]);
+      const k = sc.clock!;
+      for (let i = 1; i < k.length; i++) assert.ok(k[i][0] > k[i - 1][0], "clock knots in script order");
+      assert.ok(Number.isFinite(mapClock(k, sc.duration)));
+      for (const o of sc.overlays!) assert.ok(o.t >= sc.review!.decision.at && o.t <= sc.duration + 1, "overlays after the decision");
+    }
+    if (!rmShorter(rv, ev, ctx, next)) assert.fail(`${ev.label}: reduced motion is shorter`);
+  }
+});
+function rmShorter(rv: Extract<Review, { kind: "third_umpire" }>, ev: BallEvent, ctx: MatchContext, next?: MatchContext) {
+  return thirdUmpireScript(rv, ev, ctx, next, true).duration < thirdUmpireScript(rv, ev, ctx, next, false).duration;
+}
+
+test("DRS: decision follows the review result; the tracking path agrees with PITCHING / IMPACT / WICKETS", () => {
+  const drs = v5Corpus.filter((b) => b.ev.review?.kind === "drs");
+  assert.ok(drs.length >= 6 && drs.some((b) => (b.ev.review as { decision: string }).decision === "caught"), `${drs.length} reviews`);
+  for (const b of drs) {
+    const rv = b.ev.review as Extract<Review, { kind: "drs" }>;
+    const res = reviewOutcome(rv);
+    assert.equal(res.out, !!b.ev.wicket, `${b.ev.label}: decision = final event`);
+    for (const rm of [false, true]) {
+      const sc = drsReviewScript(rv, b.ev, b.ctx, b.next ?? undefined, rm);
+      assert.equal(sc.kind, "drsReview");
+      assert.ok(sc.duration > 3000 && sc.duration <= (rm ? 9000 : 20000), `${b.ev.label}: duration ${sc.duration}`);
+      assert.equal(sc.overlays!.some((o) => o.kind === "WICKET"), res.out);
+      assert.equal(sc.review!.decision.text, res.text);
+      if (rv.decision === "lbw" && rv.tracking) assert.equal(sc.review!.tracking!.panels.length, 3);
+      else assert.ok(sc.review!.edge, "caught: UltraEdge panel");
+      if (sc.review!.edge) assert.equal(sc.review!.edge.spikeAt !== null, !!rv.edge, "spike iff edge");
+      const k = sc.clock!;
+      for (let i = 1; i < k.length; i++) assert.ok(k[i][0] > k[i - 1][0]);
+    }
+    if (rv.tracking) {
+      const p = trackingPath(rv.tracking, b.ev, b.ctx);
+      const off = offSign(b.ctx.handedness);
+      if (p.bounce) {
+        if (rv.tracking.pitching === "outside_leg") assert.ok(p.bounce[0] * off < -0.15, "pitched outside leg");
+        if (rv.tracking.pitching === "outside_off") assert.ok(p.bounce[0] * off > 0.15, "pitched outside off");
+        if (rv.tracking.pitching === "in_line") assert.ok(Math.abs(p.bounce[0]) < 0.12, "pitched in line");
+      }
+      const hw = 0.114 + 0.036;
+      if (rv.tracking.wickets === "hitting") assert.ok(Math.abs(p.stumps[0]) < hw - 0.05 && p.stumps[2] < 0.71, "hitting");
+      if (rv.tracking.wickets === "missing") assert.ok(Math.abs(p.stumps[0]) > hw + 0.02 || p.stumps[2] > 0.75, "missing");
+      if (rv.tracking.wickets === "umpires_call") assert.ok(Math.abs(Math.abs(p.stumps[0]) - 0.114) < 0.03, "clipping");
+      if (rv.tracking.impact === "in_line") assert.ok(Math.abs(p.impact[0]) < 0.114, "impact in line");
+      if (rv.tracking.impact === "outside") assert.ok(Math.abs(p.impact[0]) > 0.18, "impact outside");
+    }
+  }
+});
+
+test("over change: ~6 s (reduced motion shorter), cut to the new end, everyone in the next ball's tableau at the end", () => {
+  const b = v5Corpus.find((x) => x.nextEv && x.nextEv.over === x.ev.over + 1 && !x.ev.wicket)!;
+  for (const rm of [false, true]) {
+    const sc = overChangeScript({ over: b.ev.over + 1, nextBowler: b.next!.bowler }, rm, b.next!, b.ctx);
+    assert.equal(sc.kind, "overChange");
+    assert.ok(rm ? sc.duration <= 3000 : sc.duration >= 4000 && sc.duration <= 6500, `duration ${sc.duration}`);
+    if (!rm) assert.deepEqual(sc.endSwitch!.to, b.next!.end, "the stadium turns to the new end");
+    const idle = idleState(b.next!);
+    for (const tr of sc.timeline.tracks) {
+      const want = idle.get(tr.id)?.at;
+      if (!want) continue;
+      const got = rootAt(sc.timeline, tr.id, sc.duration).root;
+      assert.ok(Math.hypot(got.x - want[0], got.y - want[1]) < 0.5, `${tr.id} home at the end (${rm})`);
+      for (let t = 0; t <= sc.duration; t += 97) { const r = rootAt(sc.timeline, tr.id, t).root; assert.ok(Number.isFinite(r.x) && Number.isFinite(r.y)); }
     }
   }
 });

@@ -229,6 +229,8 @@ export const leagueApi = {
   field: (id: string, preset: FieldPreset, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/field`, { json: { preset, ...m } }),
   bowler: (id: string, playerId: string, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/bowler`, { json: { playerId, ...m } }),
   ball: (id: string, input: BatInput | BowlInput, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/ball`, { json: { input, ...m } }),
+  /** Engine v5: answer a pending REVIEW – take the review (DRS) or accept the on-field decision. */
+  review: (id: string, take: boolean, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/review`, { json: { take, ...m } }),
   simulateInnings: (id: string, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/simulate-innings`, { json: m }),
   simulateMatch: (id: string, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/simulate-match`, { json: m }),
 };

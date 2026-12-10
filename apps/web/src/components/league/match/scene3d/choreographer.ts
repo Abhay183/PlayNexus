@@ -7,11 +7,11 @@
  * free choices are cosmetic (which side a catch is dived to, exact landing spot in the crowd…), drawn
  * from a seeded RNG keyed by the event, so a replay rebuilds the identical sequence.
  */
-import type { BallEvent, Delivery, Direction, Shot } from "../../../../league/engine/types";
+import type { BallEvent, Delivery, Direction, Footwork, Shot } from "../../../../league/engine/types";
 import { fieldPositions } from "../../../../league/engine/field";
 import { CLIPS, clipMark, type Gait, GAIT_SPEED } from "./anim";
 import { clamp, dist2, hash32, mulberry, type V2, type V3, yawTo } from "./math";
-import { arcMs, type BallSample, type BallSeg, flyTimeAtDistance, flyTo, planDelivery, rollTimeFraction, rollTo, sampleBall, type DeliveryPlan } from "./physics";
+import { arcMs, type BallSample, type BallSeg, flyTimeAtDistance, flyTo, planDelivery, rollTimeFraction, rollTo, routeAroundStumps, sampleBall, type DeliveryPlan } from "./physics";
 import {
   type BallAt, type CatchStyle, chaseShortfall, DIVE_FWD, DIVE_SIDE, diveSpan, type DivePlan, EFFORT, eventFielding, type FieldingPlay, isV4Fielding, LEAP, planBeatenDive, planDivingStop, SPRINT, sprintAccelFrac, sprintDist, sprintMs,
 } from "./fielding";
@@ -111,6 +111,18 @@ export interface Timeline {
   effort: { actor: ActorId; t: number; hands: V3; ball: V3; margin: number } | null;
   /** Wicket celebration variant ("run-away", "catch-toss", "run-out-stumps", "keeper-whoop", "hat-trick", "last-wicket"), null if none. */
   celebration: string | null;
+  /** v5: bowling end of this ball (change of ends – the renderer turns the stadium dressing 180° for end 1). */
+  bowlEnd: 0 | 1;
+  /** v5: the striker's footwork on this ball. */
+  foot: Footwork;
+  /** v5: appeal shown on this ball and the on-field answer ("out" = finger, "not_out" = head shake, "tv" = referred). */
+  appeal: { t: number; kind: "lbw" | "caught" | "run_out" | "stumped"; decision: "out" | "not_out" | "tv" } | null;
+  /** v5: third-umpire referral staged on this ball: the stumps break at `t` at end `end`; the bat is `margin` cm short (+) / in (−). */
+  referral: { t: number; end: 0 | 1; margin: number; batter: ActorId; out: boolean } | null;
+  /** v5: running-call visual ("no-run" = hand up, partner sent back; "push-dive" = dive to make the extra run). */
+  runCall: "no-run" | "push-dive" | null;
+  /** v5: built as a provisional (reviewable) decision. */
+  provisional: boolean;
 }
 
 export interface BuildInput {
@@ -124,7 +136,27 @@ export interface BuildInput {
   reducedMotion?: boolean;
   /** Swing helps with clouds / humidity (cosmetic). */
   swingFactor?: number;
+  /** v5: footwork already chosen for the ball in flight (the event's `foot` wins once it is known). */
+  foot?: Footwork;
+  /**
+   * v5: the decision on this ball may still be reviewed (pending REVIEW): show the appeal and the on-field decision but
+   * stop before the celebration / walk-off (no WICKET / WALK_OFF / NEW_BATTER overlays).
+   */
+  provisional?: boolean;
+  /**
+   * v5: a third-umpire referral whose decision is being shown (thirdUmpire moment): the referral is staged as usual
+   * and the celebration / walk-off follow REFERRAL_WAIT ms after the break.
+   */
+  referralDecided?: boolean;
 }
+
+/** Time from the stumps breaking to the third umpire's decision in a decided referral timeline (ms). */
+export const REFERRAL_WAIT = 2600;
+
+/** Horizontal reach (m) from a diving batter's root to the end of his bat at full stretch (diveCrease end pose). */
+export const DIVE_REACH = 0.88;
+/** Popping crease distance from the stumps (m). */
+const CREASE = 1.22;
 
 /** True when two deliveries describe the same ball (value equality – survives JSON round-trips). */
 export function sameDelivery(a: Delivery, b: Delivery): boolean {
@@ -257,9 +289,28 @@ export function nearestFielder(fs: FielderHome[], x: number, y: number, exclude:
 const at = (x: number, y: number): Face => ({ k: "at", x, y });
 const yawFace = (v: number): Face => ({ k: "yaw", v });
 
+/** Rig ids of the [bowler's-end, square-leg] umpires for a bowling end (the two umpires swap roles every over). */
+export function umpireIds(end: 0 | 1 | undefined): [string, string] { return end === 1 ? ["ump-b", "ump-a"] : ["ump-a", "ump-b"]; }
+
 /* ------------------------------------------------------------------ main */
 
+/**
+ * The ball as the on-field umpire gave it, for an event that went to DRS: the per-ball sequence shows the appeal and
+ * the on-field call (out: finger, no WICKET overlay yet; not out: head shake); the drsReview moment then shows the
+ * review and the final decision. Other events are returned unchanged.
+ */
+export function onFieldEvent(ev: BallEvent, ctx: MatchContext): BallEvent {
+  const rv = ev.review;
+  if (rv?.kind !== "drs") return ev;
+  if (rv.onField === "not_out") return { ...ev, wicket: null, appeal: ev.appeal ?? rv.decision };
+  if (ev.wicket) return ev;
+  const keeperCatch = rv.decision === "caught";
+  return { ...ev, runs: 0, wicket: { kind: rv.decision, batter: rv.batter, bowler: ev.bowler, fielder: keeperCatch ? ctx.keeper.id : null } };
+}
+
 export function buildTimeline(inp: BuildInput): Timeline {
+  // A DRS-reviewed ball plays out as given on the field (provisional); the review moment shows the final decision.
+  if (inp.event?.review?.kind === "drs" && !inp.provisional) return buildTimeline({ ...inp, event: onFieldEvent(inp.event, inp.ctx), provisional: true });
   const { delivery: d, ctx } = inp;
   const ev = inp.event ?? null;
   const off = offSign(ctx.handedness);
@@ -289,8 +340,11 @@ export function buildTimeline(inp: BuildInput): Timeline {
   b.add("nonStriker", "batter", ctx.nonStriker.id, "batting", nsHand === "L", H.nonStriker, "nsIdle", yawFace(Math.PI));
   b.add("bowler", "bowler", ctx.bowler.id, "bowling", arm === "L", H.bowlerMark, spin ? "idle" : "idle", yawFace(Math.PI));
   b.add("keeper", "keeper", ctx.keeper.id, "bowling", false, H.keeper, "keep", yawFace(0));
-  b.add("umpBowl", "umpire", "", "umpire", false, H.umpireBowl, "umpIdle", yawFace(Math.PI));
-  b.add("umpLeg", "umpire", "", "umpire", false, H.umpireLeg, "umpIdle", at(0, 1));
+  // The two umpires stay at their ends: at the change of ends the bowler's-end umpire becomes the square-leg umpire.
+  const bowlEnd: 0 | 1 = ctx.end === 1 ? 1 : 0;
+  const [umpBowlId, umpLegId] = umpireIds(bowlEnd);
+  b.add("umpBowl", "umpire", umpBowlId, "umpire", false, H.umpireBowl, "umpIdle", yawFace(Math.PI));
+  b.add("umpLeg", "umpire", umpLegId, "umpire", false, H.umpireLeg, "umpIdle", at(0, 1));
   for (const f of fs) {
     const dist = dist2(f.home[0], f.home[1], 0, 0);
     const walk = dist > 14 ? Math.min(4, dist * 0.08) : 0;
@@ -321,6 +375,14 @@ export function buildTimeline(inp: BuildInput): Timeline {
   if (plan.bounceAt !== null) cue(R + plan.bounceAt, "bounce", 0.6);
   b.play("umpBowl", Math.max(0, R - 1200), "umpWatch", yawFace(Math.PI));
   b.play("striker", R - 380, "trigger", yawFace(strikerYaw));
+  // v5 footwork: down the track / back in the crease / across to the off side, before the shot (a stumping keeps
+  // its own advance below).
+  const foot: Footwork = ev?.foot ?? inp.foot ?? "stay";
+  if (foot !== "stay" && wk?.kind !== "stumped") {
+    const fTo: V2 = foot === "advance" ? [striker0[0] + 0.12 * off, striker0[1] + 0.85] : foot === "back" ? [striker0[0] + 0.06 * off, striker0[1] - 0.34] : [striker0[0] + 0.34 * off, striker0[1] + 0.04];
+    const fT = foot === "advance" ? R - 450 : R - 230;
+    b.move("striker", fT, fTo, "shuffle", { ms: foot === "advance" ? 600 : 320, clip: "trigger", upper: "trigger", face: yawFace(strikerYaw) });
+  }
   b.move("nonStriker", R - 500, [H.nonStriker[0], H.nonStriker[1] - 2.2], "walk", { ms: 1100, clip: "backUp", face: yawFace(Math.PI), upper: "backUp" });
   b.play("keeper", A - 120, "keep", yawFace(0));
 
@@ -330,7 +392,8 @@ export function buildTimeline(inp: BuildInput): Timeline {
 
   const tl: Timeline = {
     seed: eSeed, release: R, arrive: A, contact: null, outcome: null, signal: null, end: A + 1200, pending: !ev, plan, ball, tracks: [], cues, overlays, cams, stumps, crowd,
-    chaser: null, kind: "delivery", walkOff: null, newBatter: null, fielding: null, fieldingSource: null, play: "", effort: null, celebration: null,
+    chaser: null, kind: "delivery", walkOff: null, newBatter: null, fielding: null, fieldingSource: null, play: "", effort: null, celebration: null, bowlEnd,
+    foot, appeal: null, referral: null, runCall: null, provisional: !!inp.provisional,
   };
 
   /* ---------- user swing (visual) */
@@ -347,6 +410,11 @@ export function buildTimeline(inp: BuildInput): Timeline {
 
   /* ---------- the decided outcome */
   const extra = ev.extras?.kind ?? null;
+  const pushCall = ev.run === "push";
+  /** v5 third-umpire referral on this ball (run out / stumping, out or not out). */
+  const tuRef = ev.review?.kind === "third_umpire" ? ev.review : null;
+  /** Dive margin (m short of the crease; negative = in) forced by a referral. */
+  const diveMargin: number | null = tuRef ? tuRef.margin / 100 : null;
   const userShot = swing ? { clip: SHOT_CLIP[swing.shot], aim: aimOf(swing.direction), at: A + swing.at } : null;
   const inputShot = ev.input && "shot" in ev.input ? { clip: SHOT_CLIP[ev.input.shot], aim: aimOf(ev.input.direction), at: A } : null;
   const dir = ev.region ? regionDir(ev.region, off) : null;
@@ -401,6 +469,8 @@ export function buildTimeline(inp: BuildInput): Timeline {
    * `safeDive` dives in at the end of the last run (a close call that he makes).
    */
   const runBetween = (n: number, t0: number, victim: ActorId | null = null, shortBy = 1.4, attemptAt = 0, safeDive: ActorId | null = null): { done: number; victimEnd: 0 | 1; attemptStart: number } => {
+    // v5 "push" running call: the extra run is made with a dive at the danger (keeper's) end.
+    if (pushCall && !victim && !safeDive && n >= 2 && !extra) { safeDive = endAfter("striker", n) === 0 ? "striker" : "nonStriker"; tl.runCall = "push-dive"; }
     const lanes: Record<string, number> = { striker: 0.95 * off, nonStriker: -0.95 * off };
     const ends: Record<string, 0 | 1> = { striker: 0, nonStriker: 1 };
     let t = t0;
@@ -420,8 +490,12 @@ export function buildTimeline(inp: BuildInput): Timeline {
         const short = attempt && id === victim;
         const safe = !attempt && safeDive === id && k === n - 1;
         if (short || safe) {
-          // Flat out, then a full-length dive for the crease (short of it on a run out, just in on a close call).
-          const fin: V2 = [lanes[id], short ? ty - sgn * shortBy * 0.45 : ty + sgn * 0.25];
+          // Flat out, then a full-length dive for the crease (short of it on a run out, just in on a close call). The bat
+          // reaches DIVE_REACH beyond the root: `m` = metres short of the popping crease (negative = in).
+          const m = diveMargin ?? (short ? shortBy * 0.45 - 0.55 : -0.8);
+          const creaseY = toEnd === 1 ? PITCH_LEN - CREASE : CREASE;
+          const fin: V2 = [lanes[id], creaseY - sgn * (m + DIVE_REACH)];
+          void ty;
           b.move(id, t, [fin[0], fin[1] - sgn * 1.7], "sprint", { ms: RUN_MOVE - 200, ease: "lin", upper: "runCarry", clip: "runCarry", face: { k: "move" } });
           b.lunge(id, t + RUN_MOVE - 200, "diveCrease", fin, 350, { k: "move" });
           if (safe) { b.play(id, t + RUN_MOVE + 900, "getUp", { k: "move" }); }
@@ -480,6 +554,28 @@ export function buildTimeline(inp: BuildInput): Timeline {
     b.play(who, t, clip, who === "umpBowl" ? yawFace(Math.PI) : at(0, 1));
     tl.signal = tl.signal === null ? t : Math.max(tl.signal, t);
     cue(t + 200, "umpire", 0.6);
+  };
+
+  /**
+   * v5 appeal: bowler, keeper and the close catchers go up (towards the umpire), then the umpire's answer – the
+   * finger, a shake of the head, or the TV sign for the third umpire. Returns when the answer is complete.
+   */
+  const appealTo = (tA: number, kind: "lbw" | "caught" | "run_out" | "stumped", decision: "out" | "not_out" | "tv", who: "umpBowl" | "umpLeg" = "umpBowl"): number => {
+    const u = who === "umpBowl" ? H.umpireBowl : H.umpireLeg;
+    if (kind === "lbw" || kind === "caught") {
+      b.play("bowler", tA, "appeal", at(u[0], u[1]));
+      b.play("keeper", tA + 70, "appeal", yawFace(0));
+      fs.forEach((f, i) => { if (dist2(f.home[0], f.home[1], 0, 0) < 16 && !b.busyAfter(f.id, A)) b.play(f.id, tA + 90 + i * 25, "appeal", at(u[0], u[1])); });
+      cue(tA, "appeal", 1);
+    }
+    const tD = tA + (decision === "tv" ? 900 : 700);
+    if (decision === "out") ump(tD, "sigOut", who);
+    else if (decision === "not_out") {
+      ump(tD, "umpNotOut", who);
+      if (kind === "lbw" || kind === "caught") { b.play("bowler", tD + 1700, "handsOnHead", at(0, 0)); cue(tD + 200, "groan", 0.5); }
+    } else ump(tD, "sigTV", who);
+    tl.appeal = { t: tA, kind, decision };
+    return tD + (decision === "tv" ? 2000 : 1800);
   };
 
   /* ----------------- fielding (scene v3): the engine's v4 play, or one derived from a v1–v3 result */
@@ -799,11 +895,30 @@ export function buildTimeline(inp: BuildInput): Timeline {
     cue(A, "bat", 0.45);
     end = fieldedBall(0);
     overlay(end - 700, "DOT");
+  } else if (ev.appeal === "lbw" && ev.runs === 0) {
+    // v5: struck on the pad in front – the appeal is turned down (or the decision is under review). The ball comes
+    // off the pad towards the off / on side, never through to the stumps.
+    tl.kind = "dot-pad";
+    playShot(inputShot ? inputShot.clip : rnd() < 0.5 ? "defend" : "pull", inputShot ? inputShot.aim : -1);
+    cue(A, "pad", 0.7);
+    const pad: V3 = [arrive[0], arrive[1] - 0.12, Math.min(arrive[2], 0.62)];
+    ball.push(flyTo(A, arrive, pad, 20));
+    const dfl: V3 = [pad[0] + (rnd() - 0.5) * 2.2, pad[1] + 2.5 + rnd() * 2.5, 0.036];
+    ball.push(flyTo(A + 20, pad, dfl, 430));
+    const rest: V2 = [dfl[0] * 1.3, dfl[1] + 1.8];
+    ball.push(rollTo(A + 450, dfl, [rest[0], rest[1], 0], 800, 0));
+    ball.push({ k: "rest", t0: A + 1250, t1: A + 60000, p: [rest[0], rest[1], 0.036] });
+    tl.outcome = A;
+    end = appealTo(A + 150, "lbw", "not_out") + 300;
+    overlay(end - 700, "DOT");
+    b.move("bowler", end - 900, [H.bowlerCrease[0] + 1.2 * side, PITCH_LEN + 4], "walk", { clip: "idle", face: { k: "move" } });
   } else {
     // Dot ball: defended into the ground, or left / beaten through to the keeper.
-    const shot = inputShot ? inputShot.clip : ev.contact !== null ? autoShot() : rnd() < 0.6 ? "defend" : rnd() < 0.5 ? "leave" : "drive";
+    // A stumping referral needs the ball to beat the bat to the keeper (the batter played and missed).
+    const stRef = tuRef?.for === "stumped" && !tuRef.out;
+    const shot = inputShot ? inputShot.clip : ev.contact !== null ? autoShot() : stRef ? "drive" : rnd() < 0.6 ? "defend" : rnd() < 0.5 ? "leave" : "drive";
     playShot(shot, 0);
-    if (shot === "defend" && (ev.contact === null || ev.contact > 0.1)) {
+    if (shot === "defend" && (ev.contact === null || ev.contact > 0.1) && !stRef) {
       tl.kind = "dot-defend";
       tl.contact = A;
       cue(A, "bat", 0.3);
@@ -820,15 +935,38 @@ export function buildTimeline(inp: BuildInput): Timeline {
       end = Math.min(Math.max(tArr, tStop) + 1100, A + 2600);
     } else {
       tl.kind = "dot-beaten";
+      const tuSt = tuRef && tuRef.for === "stumped" && !tuRef.out ? tuRef : null;
+      if (tuSt && foot !== "advance") b.move("striker", R - 250, [striker0[0], striker0[1] + 0.8], "shuffle", { ms: 520, clip: "stance", face: yawFace(strikerYaw) });
       const tk = keeperTakes(arrive, A);
       tl.outcome = tk;
       if (shot !== "leave") cue(A, "whoosh", 0.4);
       end = tk + 1300;
+      if (tuSt) {
+        // v5 stumping referral (not out): the keeper whips the bails off as the back foot slides home.
+        const tB = tk + 280;
+        b.play("keeper", tk - 120, "stump", yawFace(0));
+        stumps.push({ t: tB, end: 0, struck: 0, dirY: 1 });
+        cue(tB, "stumps", 0.8);
+        b.move("striker", A + 60, [striker0[0], CREASE + tuSt.margin / 100 - 0.12], "back", { ms: Math.max(200, tB - A - 80), clip: "stance", face: yawFace(strikerYaw) });
+        tl.referral = { t: tB, end: 0, margin: tuSt.margin, batter: "striker", out: false };
+        end = Math.max(end, appealTo(tB + 150, "stumped", "tv", "umpLeg") + 200);
+      } else if (ev.appeal === "caught") end = Math.max(end, appealTo(A + 180, "caught", "not_out") + 300);
     }
     overlay(end - 700, "DOT");
     b.move("bowler", end - 900, [H.bowlerCrease[0] + 1.2 * side, PITCH_LEN + 4], "walk", { clip: "idle", face: { k: "move" } });
   }
 
+  // v5: an appeal the umpire turned down that no branch staged (bat-pad, a leg-bye shout…).
+  if (ev.appeal && !wk && !tl.appeal) end = Math.max(end, appealTo(A + 180, ev.appeal, "not_out") + 300);
+  // v5 running call "no run": the striker's hand goes up and the backing-up partner is sent back.
+  if (ev.run === "none" && !wk && !extra && ev.runs === 0 && tl.contact !== null && !tl.referral) {
+    b.play("striker", A + 320, "noRun", at(0, PITCH_LEN));
+    const ns = b.where("nonStriker");
+    b.move("nonStriker", A + 260, [ns[0], ns[1] - 1.3], "jog", { ms: 420, clip: "nsIdle", upper: "backUp", face: yawFace(Math.PI) });
+    b.move("nonStriker", A + 760, [H.nonStriker[0], H.nonStriker[1]], "back", { ms: 1100, clip: "nsIdle", upper: "backUp", face: yawFace(Math.PI) });
+    tl.runCall = "no-run";
+    end = Math.max(end, A + 2200);
+  }
   if (extra === "nb") overlay(end - 300, "FREE_HIT");
   end = Math.max(end, (tl.signal ?? 0) + 1900);
   tl.end = end;
@@ -912,6 +1050,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
         b.play("keeper", A + 200, "appeal", yawFace(0));
         cue(A + 150, "appeal", 1);
         tW = A + 1150;
+        tl.appeal = { t: A + 150, kind: "lbw", decision: "out" };
         break;
       }
       case "stumped": {
@@ -924,7 +1063,11 @@ export function buildTimeline(inp: BuildInput): Timeline {
         tW = tk + 280;
         stumps.push({ t: tW, end: 0, struck: 0, dirY: 1 });
         cue(tW, "stumps", 0.8);
-        b.move("striker", A + 250, [striker0[0], striker0[1] + 0.9], "back", { ms: 600, clip: "dismissed", face: yawFace(strikerYaw) });
+        if (tuRef) {
+          // Referred: he is scrambling back and is short by the referral's margin when the bails come off.
+          b.move("striker", A + 60, [striker0[0], CREASE + tuRef.margin / 100 - 0.12], "back", { ms: Math.max(200, tW - A - 60), clip: "stance", face: yawFace(strikerYaw) });
+          tl.referral = { t: tW, end: 0, margin: tuRef.margin, batter: "striker", out: true };
+        } else b.move("striker", A + 250, [striker0[0], striker0[1] + 0.9], "back", { ms: 600, clip: "dismissed", face: yawFace(strikerYaw) });
         break;
       }
       case "hit_wicket": {
@@ -954,6 +1097,10 @@ export function buildTimeline(inp: BuildInput): Timeline {
           const edgeFrom: V3 = [arrive[0] + 0.1 * off, arrive[1], arrive[2]];
           tW = keeperTakes(edgeFrom, A, rnd() < 0.45);
           tl.play = "keeper-catch";
+          // Caught behind: the bowler is up appealing as the keeper takes it.
+          b.play("bowler", tW + 60, "appeal", at(H.umpireBowl[0], H.umpireBowl[1]));
+          cue(tW + 60, "appeal", 0.8);
+          tl.appeal = { t: tW + 60, kind: "caught", decision: "out" };
           derive("keeper");
           if (!inp.reducedMotion) cam(tW + 150, "closeup", "keeper");
         } else if (catcher === "bowler") {
@@ -1068,7 +1215,8 @@ export function buildTimeline(inp: BuildInput): Timeline {
         const thrMs = Math.max(320, (D / 44) * 1000);
         const relNat = tStop + 350;
         const r = runBetween(ev!.runs, A + 380, victim, 1.3, relNat + thrMs + breakDelay + 150 - RUN_MOVE);
-        const tHit = r.attemptStart + RUN_MOVE - 150;
+        // A referral is decided on the freeze frame: the bails come off as the dive lands, short by the margin.
+        const tHit = r.attemptStart + RUN_MOVE + (tuRef ? 180 : -150);
         const rel = Math.max(relNat, tHit - breakDelay - thrMs);
         // The receiver is over the stumps before the throw (keeper / bowler).
         if (r.victimEnd === 0) keeperToStumps(A + 300); else if (fielderId !== "bowler") bowlerToStumps(A + 900);
@@ -1095,8 +1243,38 @@ export function buildTimeline(inp: BuildInput): Timeline {
         celebrant = fielderId;
         runOutEnd = r.victimEnd;
         tW = tBreak + 700;
+        if (tuRef) tl.referral = { t: tBreak, end: r.victimEnd, margin: tuRef.margin, batter: victim, out: true };
         break;
       }
+    }
+    // v5: referred to the third umpire (the decision comes in the thirdUmpire moment), or a provisional on-field
+    // decision that may be reviewed – the sequence stops before the celebration and the walk-off.
+    if ((tuRef && !inp.referralDecided) || inp.provisional) {
+      tl.outcome = tW;
+      if (tuRef) {
+        const who = kind === "stumped" || runOutEnd === 0 ? "umpLeg" : "umpBowl";
+        const tEnd = appealTo(tW - 450, kind === "stumped" ? "stumped" : "run_out", "tv", who);
+        b.play(victim, tW + 200, "watch", { k: "yaw", v: victim === "striker" ? strikerYaw : Math.PI });
+        crowd.push({ t: tW, level: 0.7, wave: false });
+        cue(tW + 60, "crowd", 0.8);
+        if (!inp.reducedMotion) cam(tW + 150, "wicket", runOutEnd === 1 ? "stumps1" : "stumps0");
+        return Math.max(tEnd, tW + 2200);
+      }
+      if (finger) ump(tW - 50, "sigOut", kind === "stumped" ? "umpLeg" : "umpBowl");
+      if (tl.appeal) tl.appeal.decision = "out";
+      else tl.appeal = { t: tW - 400, kind: kind === "lbw" ? "lbw" : "caught", decision: "out" };
+      b.play(celebrant, tW + 250, "fistPump", at(0, CENTRE_Y));
+      b.play(victim, tW + 200, "dismissed", { k: "yaw", v: victim === "striker" ? strikerYaw : Math.PI });
+      crowd.push({ t: tW, level: 0.85, wave: false });
+      cue(tW + 60, "crowdBig", 0.8);
+      if (!inp.reducedMotion) cam(tW + 300, "celebration", celebrant);
+      return tW + 2600;
+    }
+    // A referral whose answer is known (the thirdUmpire moment): the TV sign, then the decision REFERRAL_WAIT later.
+    if (tuRef) {
+      appealTo(tW - 450, kind === "stumped" ? "stumped" : "run_out", "tv", kind === "stumped" || runOutEnd === 0 ? "umpLeg" : "umpBowl");
+      tW += REFERRAL_WAIT;
+      finger = false;
     }
     // Decision, the fielding side's celebration, walk-off, new batter.
     if (finger) ump(tW - 50, "sigOut", kind === "stumped" ? "umpLeg" : "umpBowl");
@@ -1112,7 +1290,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     b.play(victim, tW + 150, "dismissed", { k: "yaw", v: victim === "striker" ? strikerYaw : Math.PI });
     const partner = victim === "striker" ? "nonStriker" : "striker";
     if (!rm && kind === "run_out") b.play(partner, tW + 300, "handsOnHead", at(b.where(victim)[0], b.where(victim)[1]));
-    const gate = pavilionGate();
+    const gate = pavilionGate(bowlEnd);
     const vp = b.where(victim);
     // He starts his walk while the fielders celebrate; the camera stays on them until the huddle has formed.
     const walkStart = tW + (rm ? 900 : 1500);
@@ -1247,7 +1425,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const Hm: V2 = [contactPt[0] + dd[0] * along, contactPt[1] + dd[1] * along];
     const tH = fumbleAt(f.id, Hm, 24);
     // Through him and on to the boards.
-    ball.push(rollTo(tH, [Hm[0], Hm[1], 0.036], [stop[0], stop[1], 0], Math.max(900, (dist2(Hm[0], Hm[1], stop[0], stop[1]) / 13) * 1000), 0.2));
+    ball.push(rollTo(tH, [Hm[0], Hm[1], 0.036], [stop[0], stop[1], 0], Math.max(900, (dist2(Hm[0], Hm[1], stop[0], stop[1]) / 16) * 1000), 0.2));
     const tStop = ball[ball.length - 1].t1;
     const tCross = crossTime(tH, tStop);
     const tTurn = tH + 650;
@@ -1320,11 +1498,40 @@ export function buildTimeline(inp: BuildInput): Timeline {
    * moment after the diving batter is home. Direct → it misses the stumps by a hand and runs on to the back-up man;
    * not direct → the keeper / bowler gathers a fraction late.
    */
-  function shyAtStumps(id: ActorId, tHold: number, endT: 0 | 1, rDone: number, pt: V2, direct: boolean): number {
+  function shyAtStumps(id: ActorId, tHold: number, endT: 0 | 1, rDone: number, pt: V2, direct: boolean, ref: { margin: number; batter: ActorId } | null = null): number {
     const endY = endT === 1 ? PITCH_LEN : 0;
     if (endT === 0) keeperToStumps(A + 300); else bowlerToStumps(A + 700);
-    const missX = (rnd() < 0.5 ? -1 : 1) * (0.28 + rnd() * 0.22);
-    const target: V3 = direct ? [missX, endY, 0.45] : endT === 0 ? [0.3 * off, -0.55, 0.9] : [0.5 * side, PITCH_LEN + 0.4, 1.1];
+    if (ref) {
+      // Referral: the throw breaks the stumps a moment after the dive lands (he is in by the margin).
+      const tgt: V3 = direct ? [0, endY, 0.42] : endT === 0 ? [0.3 * off, -0.55, 0.9] : [0.5 * side, PITCH_LEN + 0.4, 1.1];
+      const Dr = Math.hypot(tgt[0] - pt[0], tgt[1] - pt[1]);
+      const flyR = Math.max(320, (Dr / (direct ? 44 : 34)) * 1000);
+      const delay = direct ? 0 : 230;
+      const relR = Math.max(tHold + 260, rDone + 200 - delay - flyR);
+      ball.push({ k: "held", t0: tHold, t1: relR, actor: id, p: [pt[0], pt[1], 1] });
+      const receiver: ActorId | null = direct ? null : endT === 0 ? "keeper" : "bowler";
+      const taR = throwTo(id, relR, tgt, receiver, direct);
+      const tB = taR + delay;
+      stumps.push({ t: tB, end: endT, struck: 0, dirY: endT === 1 ? 1 : -1 });
+      if (direct) {
+        const ux = (tgt[0] - pt[0]) / Dr, uy = (tgt[1] - pt[1]) / Dr;
+        const pass: V3 = [tgt[0] + ux * 4, tgt[1] + uy * 4, 0.036];
+        ball.push(flyTo(taR, tgt, pass, 220));
+        ball.push(rollTo(taR + 220, pass, [pass[0] + ux * 5, pass[1] + uy * 5, 0], 900, 0));
+      } else b.play(receiver!, tB - clipMark("breakStumps") * 1000, "breakStumps", at(0, endY));
+      cue(tB, "stumps", 1);
+      tl.referral = { t: tB, end: endT, margin: ref.margin, batter: ref.batter, out: false };
+      appealTo(tB + 200, "run_out", "tv", endT === 0 ? "umpLeg" : "umpBowl");
+      tl.play = direct ? "direct-hit-safe" : "relay-break-safe";
+      tl.effort = { actor: direct ? id : receiver!, t: tB, hands: [0, endY, 0.42], ball: [tgt[0], tgt[1], tgt[2]], margin: 0 };
+      if (!inp.reducedMotion) cam(Math.max(relR - 250, A + 900), "wicket", endT === 1 ? "stumps1" : "stumps0");
+      return taR;
+    }
+    // A direct shy that misses passes a hand's width beside the stumps, square to the line of the throw (a throw from
+    // square of the wicket misses in front of / behind them, not through them).
+    const miss = (rnd() < 0.5 ? -1 : 1) * (0.28 + rnd() * 0.22);
+    const tdx = -pt[0], tdy = endY - pt[1], tdn = Math.hypot(tdx, tdy) || 1;
+    const target: V3 = direct ? [(-tdy / tdn) * miss, endY + (tdx / tdn) * miss, 0.45] : endT === 0 ? [0.3 * off, -0.55, 0.9] : [0.5 * side, PITCH_LEN + 0.4, 1.1];
     const D = Math.hypot(target[0] - pt[0], target[1] - pt[1]);
     const fly = Math.max(320, (D / (direct ? 44 : 34)) * 1000);
     const rel = Math.max(tHold + 260, rDone + 140 - fly);
@@ -1348,7 +1555,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
       tl.play = "throw-late";
     }
     cue(ta + 80, "groan", 0.6);
-    tl.effort = { actor: id, t: ta, hands: [0, endY, 0.45], ball: [target[0], target[1], target[2]], margin: Math.abs(target[0]) };
+    tl.effort = { actor: id, t: ta, hands: [0, endY, 0.45], ball: [target[0], target[1], target[2]], margin: Math.hypot(target[0], target[1] - endY) };
     if (!inp.reducedMotion) cam(Math.max(rel - 250, A + 900), "wicket", endT === 1 ? "stumps1" : "stumps0");
     return ta;
   }
@@ -1364,6 +1571,13 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const dd0: V2 = dir ? [dir[0], dir[1]] : [0.5 * off, 0.86];
     const nn = Math.hypot(dd0[0], dd0[1]); dd0[0] /= nn; dd0[1] /= nn;
     const fp = fpE;
+    // v5: a close run-out call sent upstairs and given not out – staged as a shy that breaks the stumps just after
+    // the dive (or the sent-back batter's dive) lands.
+    const tuNo = tuRef && !tuRef.out && tuRef.for === "run_out" ? tuRef : null;
+    if (tuNo) {
+      const roc = fp?.kind === "run_out_chance" ? fp : null;
+      return n > 0 ? routine(n, dd0, { direct: roc ? roc.direct : true, fielder: roc ? roc.fielder : null }, tuNo) : ringStop(dd0, tuNo);
+    }
     switch (fp?.kind) {
       case "boundary_save": return ropeSave(n, fp, dd0);
       case "diving_stop": return divingStop(n, fp.fielder, dd0);
@@ -1382,7 +1596,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
   }
 
   /** Routine gather-and-throw for 1/2/3 (sliding pick-ups in the deep), optionally a shy at the stumps. */
-  function routine(n: number, dd: V2, shy: { direct: boolean; fielder: string | null } | null): number {
+  function routine(n: number, dd: V2, shy: { direct: boolean; fielder: string | null } | null, ref: Extract<NonNullable<BallEvent["review"]>, { kind: "third_umpire" }> | null = null): number {
     const gs = gapStop(Math.max(1, n), dd);
     const stop = gs.stop;
     let ch = gs.ch;
@@ -1396,7 +1610,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const tStop = groundHit(stop, tf - 120 > tNat ? groundSpeedFor(stop, tf - 120 - A, e) : v0n, e, A);
     tl.chaser = ch.id;
     const toKeeper = n % 2 === 0 || stop[1] < 10;
-    const endT: 0 | 1 = toKeeper ? 0 : 1;
+    const endT: 0 | 1 = ref ? ref.end : toKeeper ? 0 : 1;
     const diver: "striker" | "nonStriker" | null = shy && n > 0 ? (endAfter("striker", n) === endT ? "striker" : "nonStriker") : null;
     const r = runBetween(n, A + 380, null, 1.4, 0, diver);
     // Deep twos / threes: a sliding pick-up at the end of the sprint (slide continues the run).
@@ -1412,7 +1626,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     backUp(stop, A + 500, [ch.id], 9);
     let ta: number;
     if (shy && n > 0) {
-      ta = shyAtStumps(ch.id, tPick + (n >= 3 ? 380 : 250), endT, r.done, stop, shy.direct);
+      ta = shyAtStumps(ch.id, tPick + (n >= 3 ? 380 : 250), endT, r.done, stop, shy.direct, ref ? { margin: ref.margin, batter: diver! } : null);
       if (!tl.fielding) { tl.fielding = { kind: "run_out_chance", fielder: playerOf(ch.id), direct: shy.direct, hit: false }; tl.fieldingSource = "derived"; }
     } else ta = returnThrow(ch.id, tPick + (n >= 3 ? 380 : 250), n, r.done, stop, 0);
     tl.outcome = r.done;
@@ -1423,7 +1637,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
   }
 
   /** A dot driven into the ring: the fielder moves across, gathers low and lobs it back. */
-  function ringStop(dd: V2): number {
+  function ringStop(dd: V2, ref: Extract<NonNullable<BallEvent["review"]>, { kind: "third_umpire" }> | null = null): number {
     const f = ringFielder(dd);
     const along = clamp((f.home[0] - contactPt[0]) * dd[0] + (f.home[1] - contactPt[1]) * dd[1], 8, 40);
     const foot: V2 = [contactPt[0] + dd[0] * along, contactPt[1] + dd[1] * along];
@@ -1435,6 +1649,41 @@ export function buildTimeline(inp: BuildInput): Timeline {
     b.move(f.id, earliest, [Hm[0] + (px / Math.max(perp, 1e-3)) * 0.3, Hm[1] + (py / Math.max(perp, 1e-3)) * 0.3], "shuffle", { ms: Math.max(250, Math.min(700, tStop - earliest - 300)), clip: "ready", face: at(contactPt[0], contactPt[1]) });
     b.play(f.id, tStop - clipMark("catchLow") * 1000, "catchLow", at(contactPt[0], contactPt[1]));
     cue(tStop, "pickup", 0.35);
+    if (ref) {
+      // Referral on a dot: a batter backing up / setting off is sent back and dives home as the shy hits.
+      const endY = ref.end === 1 ? PITCH_LEN : 0;
+      const dv: "striker" | "nonStriker" = ref.end === 0 ? "striker" : "nonStriker";
+      const sg = ref.end === 1 ? 1 : -1;
+      const lane = dv === "striker" ? 0.95 * off : -0.95 * off;
+      const creaseY = ref.end === 1 ? PITCH_LEN - CREASE : CREASE;
+      b.move(dv, A + 200, [lane, creaseY - sg * 3.2], "run", { ms: 700, clip: "runCarry", upper: "runCarry", face: { k: "move" } });
+      const tgt: V3 = [0, endY, 0.42];
+      const Dr = Math.hypot(tgt[0] - Hm[0], tgt[1] - Hm[1]);
+      const flyR = Math.max(320, (Dr / 44) * 1000);
+      const landMin = A + 950 + 500 + 350;
+      const relR = Math.max(tStop + 380, landMin + 40 - flyR);
+      ball.push({ k: "held", t0: tStop, t1: relR, actor: f.id, p: [Hm[0], Hm[1], 1] });
+      const taR = throwTo(f.id, relR, tgt, null, true);
+      const land = taR - 40;
+      const fin: V2 = [lane, creaseY - sg * (ref.margin / 100 + DIVE_REACH)];
+      b.move(dv, land - 850, [fin[0], fin[1] - sg * 1.7], "sprint", { ms: 500, ease: "lin", upper: "runCarry", clip: "runCarry", face: { k: "move" } });
+      b.lunge(dv, land - 350, "diveCrease", fin, 350, { k: "move" });
+      b.play(dv, land + 1100, "getUp", { k: "move" });
+      stumps.push({ t: taR, end: ref.end, struck: 0, dirY: sg });
+      cue(taR, "stumps", 1);
+      const ux = (tgt[0] - Hm[0]) / Dr, uy = (tgt[1] - Hm[1]) / Dr;
+      const pass: V3 = [tgt[0] + ux * 4, tgt[1] + uy * 4, 0.036];
+      ball.push(flyTo(taR, tgt, pass, 220));
+      ball.push(rollTo(taR + 220, pass, [pass[0] + ux * 5, pass[1] + uy * 5, 0], 900, 0));
+      tl.chaser = f.id;
+      tl.outcome = taR;
+      tl.play = "direct-hit-safe";
+      tl.referral = { t: taR, end: ref.end, margin: ref.margin, batter: dv, out: false };
+      tl.effort = { actor: f.id, t: taR, hands: [0, endY, 0.42], ball: [tgt[0], tgt[1], tgt[2]], margin: 0 };
+      if (!tl.fielding) { tl.fielding = { kind: "run_out_chance", fielder: f.player, direct: true, hit: false }; tl.fieldingSource = "derived"; }
+      if (!inp.reducedMotion) cam(Math.max(relR - 250, A + 900), "wicket", ref.end === 1 ? "stumps1" : "stumps0");
+      return appealTo(taR + 200, "run_out", "tv", ref.end === 0 ? "umpLeg" : "umpBowl");
+    }
     const toKeeper = f.home[1] < 12;
     const target: V3 = toKeeper ? [H.keeper[0], H.keeper[1] + 0.5, 1.0] : [b.where("bowler")[0], b.where("bowler")[1] - 0.5, 1.3];
     const rel = tStop + 750;
@@ -1940,6 +2189,10 @@ export function buildTimeline(inp: BuildInput): Timeline {
     tl.tracks = [...b.tracks.values()];
     // Close open-ended held / hidden segments at the end of the sequence.
     for (const s of ball) if (s.t1 > tl.end + 5000) s.t1 = tl.end + 5000;
+    // The ball only goes through a set of stumps when it breaks them (bowled, a direct hit): beaten balls, takes,
+    // byes and hits behind / straight past the non-striker are routed over or past them.
+    const routed = routeAroundStumps(ball, PITCH_LEN, off, (end, t) => stumps.some((s) => s.end === end && t >= s.t - 40));
+    ball.splice(0, ball.length, ...routed);
   }
 }
 

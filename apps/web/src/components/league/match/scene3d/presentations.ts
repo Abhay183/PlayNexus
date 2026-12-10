@@ -10,7 +10,7 @@
 import { Builder, buildIdle, type ActorId, type Face, type Timeline, type Track } from "./choreographer";
 import { clamp, hash32, smooth, type V2, type V3 } from "./math";
 import type {
-  InningsBreakPresentation, MatchContext, MatchWinPresentation, PresentationEvent, PresentationKind, PresentResult, PresentTeam, ScenePlayer,
+  InningsBreakPresentation, MatchContext, MatchWinPresentation, OverlayKind, OverlayPayload, PresentationEvent, PresentationKind, PresentResult, PresentTeam, ScenePlayer,
   SceneTeams, TossPresentation, TrophyPresentationOptions, WalkoutPresentation,
 } from "./types";
 import { BOUNDARY_R, CENTRE_Y, PITCH_LEN, pavilionGate } from "./world";
@@ -48,11 +48,59 @@ export interface PresentScript {
   trophy?: TrophyPlan;
   /** Big-screen line while the moment is on (null = leave it). */
   bigScreen?: string | null;
+  /** v5: script ms → timeline ms knots (slow motion, freeze frames, jumps at cuts); default: identity. */
+  clock?: [number, number][];
+  /** v5: change of ends inside the moment – the stadium turns to `to` at script time `at` (hidden by a cut). */
+  endSwitch?: { at: number; to: 0 | 1 };
+  /** v5: big-screen lines over the moment (script ms; colour optional). */
+  screens?: { t: number; text: string | null; color?: string }[];
+  /** v5: players hidden over these script-time windows (the virtual ball-tracking view). */
+  hideRigs?: [number, number][];
+  /** v5: review graphics (ball tracking, UltraEdge, crease line, decision banner). */
+  review?: ReviewGraphics;
+  /** v5: overlays emitted at script times (WICKET / WALK_OFF / NEW_BATTER after a review). */
+  overlays?: { t: number; kind: OverlayKind; payload: OverlayPayload }[];
+}
+
+/** A decision panel / banner colour: green (good for the reviewing side's case), red, amber (umpire's call). */
+export type Verdict = "green" | "red" | "amber";
+
+/**
+ * Review graphics of a third-umpire / DRS moment (pure data; drawn by review3d.ts). Times are script ms.
+ *  - tracking: the ball's path release → pitch → impact, then the projection to the stumps, three verdict panels.
+ *  - edge: UltraEdge waveform panel swept across `sweep` with a spike at `spikeAt` when there was an edge.
+ *  - crease: the popping crease highlighted at `end` (run outs / stumpings).
+ */
+export interface ReviewGraphics {
+  title: string;
+  tracking?: {
+    release: V3; bounce: V3 | null; impact: V3; stumps: V3;
+    /** Path drawn release → impact over [t0, t1], projection impact → stumps over [p0, p1]. */
+    t0: number; t1: number; p0: number; p1: number;
+    panels: { label: string; value: string; verdict: Verdict; at: number }[];
+  };
+  edge?: { sweep: [number, number]; spikeAt: number | null; panelAt: number };
+  crease?: { end: 0 | 1; at: number };
+  decision: { text: string; sub?: string; verdict: Verdict; at: number };
+  /** Script time from which all review graphics are gone (the aftermath plays clean). */
+  until?: number;
+}
+
+/** Timeline time of a script time (piecewise linear between knots; slope 1 outside them). */
+export function mapClock(knots: readonly [number, number][] | undefined, t: number): number {
+  if (!knots || !knots.length) return t;
+  if (t <= knots[0][0]) return knots[0][1] + (t - knots[0][0]);
+  for (let i = 1; i < knots.length; i++) {
+    const [s0, v0] = knots[i - 1], [s1, v1] = knots[i];
+    if (t <= s1) return s1 > s0 ? v0 + ((t - s0) / (s1 - s0)) * (v1 - v0) : v1;
+  }
+  const [sl, vl] = knots[knots.length - 1];
+  return vl + (t - sl);
 }
 
 /* ------------------------------------------------------------------ helpers */
 
-const pose = (eye: V3, look: V3, fov: number): CamPose => ({ eye, look, fov });
+export const pose = (eye: V3, look: V3, fov: number): CamPose => ({ eye, look, fov });
 const at = (x: number, y: number): Face => ({ k: "at", x, y });
 const yawFace = (v: number): Face => ({ k: "yaw", v });
 const lerp2 = (a: V2, b: V2, t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -85,11 +133,13 @@ export function completeContext(p: Partial<MatchContext> | null | undefined, pre
     field: p?.field ?? prev?.field,
     teams: kits,
     scoreText: p?.scoreText ?? prev?.scoreText,
+    end: p?.end ?? prev?.end,
+    over: p?.over ?? prev?.over,
   };
 }
 
 /** A timeline shell (idle tableau of `ctx`) whose tracks / cues / crowd the builders replace. */
-function shell(ctx: MatchContext, duration: number): Timeline {
+export function shell(ctx: MatchContext, duration: number): Timeline {
   const tl = buildIdle(ctx);
   tl.ball = [{ k: "hidden", t0: 0, t1: 1e9 }];
   tl.cams = [{ t: 0, mode: "broadcast", cut: true }];
@@ -100,7 +150,7 @@ function shell(ctx: MatchContext, duration: number): Timeline {
 }
 
 /** Idle (pre-ball) tableau end state of every track: position, facing and resting clip. */
-function idleState(ctx: MatchContext): Map<ActorId, { track: Track; at: V2 }> {
+export function idleState(ctx: MatchContext): Map<ActorId, { track: Track; at: V2 }> {
   const out = new Map<ActorId, { track: Track; at: V2 }>();
   for (const tr of buildIdle(ctx).tracks) out.set(tr.id, { track: tr, at: [tr.actions[0].from[0], tr.actions[0].from[1]] });
   return out;
@@ -252,7 +302,7 @@ export function tossScript(o: TossPresentation, rm: boolean, base: MatchContext)
 /* ------------------------------------------------------------------ walk-out */
 
 export function walkoutScript(o: WalkoutPresentation, rm: boolean, ctx: MatchContext): PresentScript {
-  const gate = pavilionGate();
+  const gate = pavilionGate(ctx.end);
   const toC: V2 = [-gate[0], CENTRE_Y - gate[1]];
   const n = Math.hypot(toC[0], toC[1]) || 1;
   const ux = toC[0] / n, uy = toC[1] / n; // unit vector gate → centre
@@ -323,7 +373,7 @@ export function walkoutScript(o: WalkoutPresentation, rm: boolean, ctx: MatchCon
 /* ------------------------------------------------------------------ innings break */
 
 export function inningsBreakScript(o: InningsBreakPresentation, rm: boolean, ctx: MatchContext): PresentScript {
-  const gate = pavilionGate();
+  const gate = pavilionGate(ctx.end);
   const idle = idleState(ctx);
   const b = new Builder();
   const duration = rm ? 3000 : 7000;
@@ -371,7 +421,7 @@ export function matchWinScript(o: MatchWinPresentation, rm: boolean, ctx: MatchC
   const idle = idleState(ctx);
   const b = new Builder();
   const duration = rm ? 3000 : 7200;
-  const gate = pavilionGate();
+  const gate = pavilionGate(ctx.end);
   const batWon = o.winner === "batting";
   const bowler = idle.get("bowler")?.at ?? [0.4, PITCH_LEN - 1];
   let focus: V2;

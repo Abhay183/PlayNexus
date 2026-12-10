@@ -13,19 +13,20 @@
  * The renderers never decide anything: every event was decided by the engine / server first.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
-import type { BallEvent, Delivery, Direction, Shot } from "@/league/engine";
+import type { BallEvent, Delivery, Direction, Review, Shot } from "@/league/engine";
 import { cn } from "@/lib/format";
 import type { MatchQuality } from "@/lib/preferences";
 import { H, PitchScene, W } from "./pitch-scene";
 import type {
   AutoQualityOptions, CameraChoice, CameraMode, CricketScene, InningsBreakPresentation, MatchContext, MatchWinPresentation, OverlayKind, OverlayPayload, PresentationEvent,
-  PresentResult, SafeArea, SceneCallbacks, SceneConditions, SceneCue, SceneStats, SceneTeams, TossPresentation, TrophyPresentationOptions, WalkoutPresentation,
+  OverChangePresentation, PresentResult, ReviewPresentationOptions, SafeArea, SceneCallbacks, SceneConditions, SceneCue, SceneStats, SceneTeams, TossPresentation, TrophyPresentationOptions, WalkoutPresentation,
 } from "./scene3d";
 import { isWebGLAvailable, loadCricketScene, qualityFromDocument } from "./scene3d";
 
 export type StageMode = "loading" | "3d" | "2d";
 export interface StageTiming { releaseAt: number; arriveAt: number }
-export interface PlayOpts { next?: MatchContext; hatTrick?: boolean; lastWicket?: boolean; ai?: boolean }
+/** `provisional` (v5): the decision is still open to a DRS review – the scene stops after the on-field decision. */
+export interface PlayOpts { next?: MatchContext; hatTrick?: boolean; lastWicket?: boolean; ai?: boolean; provisional?: boolean }
 type Colors2D = { bat: string; batTrim: string; bowl: string; bowlTrim: string; crowdA: string; crowdB: string };
 
 export interface StageHandle {
@@ -64,7 +65,21 @@ export interface StageHandle {
   presenting(): boolean;
   /** Replay progress 0..1 (null when no replay is playing). */
   replayProgress(): number | null;
+  /** Engine v5 broadcast moments (scene API: overChange / thirdUmpire / drsReview) – does the renderer have it? */
+  hasMoment(kind: Moment["kind"]): boolean;
+  /**
+   * Plays one v5 moment (purely visual). Resolves when it ends, is skipped (skip() / endPresentation) or after a
+   * safety timeout; resolves at once when the renderer has no such moment (the match centre then shows its HUD card).
+   */
+  moment(m: Moment): Promise<void>;
 }
+
+/** v5 moments (scene3d/types.ts – end of over / change of ends, third umpire, DRS ball tracking). */
+export type Moment =
+  | { kind: "overChange"; o: OverChangePresentation }
+  | { kind: "thirdUmpire"; review: Extract<Review, { kind: "third_umpire" }>; event: BallEvent; o?: ReviewPresentationOptions }
+  | { kind: "drsReview"; review: Extract<Review, { kind: "drs" }>; event: BallEvent; o?: ReviewPresentationOptions };
+const MOMENT_MAX_MS = 20000;
 
 /** One broadcast moment (scene API v2 – see SCENE_API_V2 / scene3d/types.ts). */
 export type Presentation =
@@ -116,6 +131,9 @@ interface SceneV2 {
   presentMatchWin?(o: MatchWinPresentation): P;
   endPresentation?(): void;
   presentation?(): { kind: string; hudHidden: boolean; playing: boolean } | null;
+  overChange?(o: OverChangePresentation): P | void;
+  thirdUmpire?(review: Extract<Review, { kind: "third_umpire" }>, event: BallEvent, o?: ReviewPresentationOptions): P | void;
+  drsReview?(review: Extract<Review, { kind: "drs" }>, event: BallEvent, o?: ReviewPresentationOptions): P | void;
 }
 const v2 = (s: CricketScene | null): SceneV2 | null => s as unknown as SceneV2 | null;
 
@@ -372,6 +390,26 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
       if (!s || !replayOn.current) return null;
       const t = s.timelineInfo();
       return t && t.end > 0 ? Math.max(0, Math.min(1, t.time / t.end)) : null;
+    },
+    hasMoment(kind) {
+      const x = v2(s3.current);
+      return !!x && typeof x[kind] === "function";
+    },
+    moment(m) {
+      const x = v2(s3.current);
+      if (!x || typeof x[m.kind] !== "function") return Promise.resolve();
+      let r: P | void | undefined;
+      try {
+        r = m.kind === "overChange" ? x.overChange!(m.o) : m.kind === "thirdUmpire" ? x.thirdUmpire!(m.review, m.event, m.o) : x.drsReview!(m.review, m.event, m.o);
+      } catch { r = undefined; }
+      if (!r || typeof (r as Promise<unknown>).then !== "function") return Promise.resolve();
+      presentDone.current?.();
+      return new Promise<void>((res) => {
+        const t = setTimeout(() => done(), MOMENT_MAX_MS);
+        const done = () => { clearTimeout(t); if (presentDone.current === done) presentDone.current = null; res(); };
+        presentDone.current = done;
+        (r as P).then(done, done);
+      });
     },
   }), [settle, wait2d]);
 

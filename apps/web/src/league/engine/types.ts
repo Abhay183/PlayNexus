@@ -130,11 +130,20 @@ export interface FieldChange {
   by: "USER" | "AI";
 }
 
+/** v5: footwork before the shot. stay = in the crease; advance = down the track; back = deep in the crease; across = across to the off side. */
+export type Footwork = "stay" | "advance" | "back" | "across";
+/** v5: the batter's running call. none = no run (boundaries only); normal = take what is there; push = look for the extra run (run-out risk). */
+export type RunCall = "none" | "normal" | "push";
+
 export interface BatInput {
   shot: Shot;
   direction: Direction;
   /** Signed timing error in ms: negative = early, positive = late, 0 = perfect. Clamped to ±400. */
   timing: number;
+  /** v5 only (absent = "stay"). Rejected by engines < 5. */
+  foot?: Footwork;
+  /** v5 only (absent = "normal"). Rejected by engines < 5. */
+  run?: RunCall;
 }
 
 /** Engine v1–v2 bowling input (also accepted in v3, where it is converted to a BowlPlan). */
@@ -191,6 +200,28 @@ export type FieldingPlay =
   /** A boundary four the fielder chased / dived for but couldn't stop. */
   | { kind: "beaten"; fielder: string };
 
+/** v5: ball-tracking result shown in a DRS review of an LBW. */
+export interface BallTracking {
+  pitching: "in_line" | "outside_off" | "outside_leg";
+  impact: "in_line" | "outside" | "umpires_call";
+  wickets: "hitting" | "missing" | "umpires_call";
+}
+
+/**
+ * v5: a decision that went upstairs on this delivery.
+ *  - third_umpire: run outs and stumpings are referred automatically (close calls, out or not out). `margin` in cm:
+ *    positive = short of the crease (out), negative = in by that much.
+ *  - drs: a player review of an on-field LBW / caught decision. `by` is the side that reviewed. `result`: overturned
+ *    (decision changed), upheld (review lost), umpires_call (decision stands, review retained). The final outcome is
+ *    in BallEvent.wicket as usual.
+ */
+export type Review =
+  | { kind: "third_umpire"; for: "run_out" | "stumped"; out: boolean; margin: number; batter: string; end: 0 | 1 }
+  | {
+    kind: "drs"; by: "batting" | "fielding"; byUser: boolean; decision: "lbw" | "caught"; onField: "out" | "not_out";
+    result: "overturned" | "upheld" | "umpires_call"; tracking: BallTracking | null; edge: boolean | null; batter: string; reviewsLeft: number;
+  };
+
 export interface BallEvent {
   /** Delivery index within the innings (0-based, counts extras). */
   n: number;
@@ -228,6 +259,13 @@ export interface BallEvent {
   field?: FieldPreset;
   /** v4: fielding play on this ball (null = nothing notable). Absent on v1–v3 events. */
   fielding?: FieldingPlay | null;
+  /** v5: third-umpire referral or DRS review on this ball (null = none). Absent on v1–v4 events. */
+  review?: Review | null;
+  /** v5: an appeal the umpire turned down and nobody reviewed (for the 3D appeal + commentary). */
+  appeal?: "lbw" | "caught" | null;
+  /** v5: the batter's footwork / running call on a user-batting ball. */
+  foot?: Footwork;
+  run?: RunCall;
 }
 
 export interface InningsState {
@@ -319,6 +357,8 @@ export type MatchAction =
   | { type: "BOWLER"; playerId: string }
   | { type: "BAT"; input: BatInput }
   | { type: "BOWL"; input: BowlInput }
+  /** v5: answer to a pending REVIEW – take the review or accept the on-field decision. */
+  | { type: "REVIEW"; take: boolean }
   | { type: "SIM_INNINGS" }
   | { type: "SIM_MATCH" };
 
@@ -328,6 +368,11 @@ export type Pending =
   | { kind: "XI" }
   | { kind: "BOWLER"; innings: number; over: number; eligible: string[] }
   | { kind: "BAT"; innings: number; over: number; ball: number; striker: string; nonStriker: string; bowler: string; freeHit: boolean; delivery: Delivery }
+  /**
+   * v5: the user's side may review the on-field decision on the ball just bowled (`event` is the provisional event:
+   * wicket set when given out, appeal set when given not out). Answer with { type: "REVIEW", take }.
+   */
+  | { kind: "REVIEW"; innings: number; side: "batting" | "fielding"; decision: "lbw" | "caught"; onField: "out" | "not_out"; batter: string; reviewsLeft: number; event: BallEvent }
   | {
     kind: "BOWL"; innings: number; over: number; ball: number; striker: string; nonStriker: string; bowler: string; freeHit: boolean; options: DeliveryKind[]; bouncerUsed: boolean;
     /** v3: what this bowler may choose. */
@@ -360,6 +405,53 @@ export interface MatchResult {
   teams: Record<string, TeamResultLine>;
 }
 
+/**
+ * v5: a delivery resolved by the engine but not yet applied to the innings (the ball under a pending REVIEW).
+ * Engine-internal; part of MatchState.drs, which redactState removes.
+ */
+export interface BallDraft {
+  mode: BallMode;
+  input: BatInput | BowlInput | null;
+  delivery: Delivery;
+  runs: number;
+  extras: BallEvent["extras"];
+  wicket: Wicket | null;
+  freeHit: boolean;
+  freeHitSaved: boolean;
+  region: string | null;
+  timingQuality: number | null;
+  contact: number | null;
+  shot: Shot | null;
+  field: FieldPreset | null;
+  fielding: FieldingPlay | null;
+  review: Review | null;
+  appeal: "lbw" | "caught" | null;
+  foot: Footwork | null;
+  run: RunCall | null;
+  /** Commentary hints: the extra run was pushed (true) / runs declined by the "no run" call (number declined). */
+  pushed: boolean;
+  declined: number;
+}
+
+/**
+ * v5: the hidden truth of a pending REVIEW (server-private – redactState strips MatchState.drs so the client can't
+ * learn the outcome before choosing). `verdict` = what the technology will show.
+ */
+export interface ReviewTruth {
+  side: "batting" | "fielding";
+  decision: "lbw" | "caught";
+  onField: "out" | "not_out";
+  verdict: "out" | "not_out" | "umpires_call";
+  tracking: BallTracking | null;
+  edge: boolean | null;
+  /** The ball as the on-field decision has it. */
+  ball: BallDraft;
+  /** The dismissal if the decision ends up OUT (for an on-field not out: the wicket the review would give). */
+  outWicket: Wicket;
+  /** The provisional event shown in Pending REVIEW. */
+  event: BallEvent;
+}
+
 export interface MatchState {
   v: number;
   config: MatchConfig;
@@ -373,6 +465,8 @@ export interface MatchState {
   actions: MatchAction[];
   /** SIM_MATCH used: AI plays the user's side for the rest of the match. */
   autoMatch: boolean;
+  /** v5: hidden truth of the pending REVIEW (absent otherwise, and always absent from redacted states). */
+  drs?: ReviewTruth;
 }
 
 export type ActionResult = { ok: true; state: MatchState; events: BallEvent[] } | { ok: false; error: string };

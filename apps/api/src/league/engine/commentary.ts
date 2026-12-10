@@ -3,7 +3,7 @@
  * match RNG so they replay identically; every line reflects what actually happened.
  */
 import type { Rng } from "./rng";
-import type { Delivery, DismissalKind, FieldingPlay } from "./types";
+import type { Delivery, DismissalKind, FieldingPlay, Footwork, Review } from "./types";
 
 export interface CommentaryInput {
   bowler: string;
@@ -21,6 +21,8 @@ export interface CommentaryInput {
   shot?: "defend" | "ground" | "loft" | "drive" | "cut" | "pull" | "sweep";
   /** v4: the fielding play on this ball and the fielder's short name. */
   fielding?: { play: FieldingPlay; fielder: string };
+  /** v5: footwork, running call and review details (absent before engine v5 – the lines are then unchanged). */
+  v5?: { review: Review | null; appeal: "lbw" | "caught" | null; foot: Footwork | null; pushed: boolean; declined: number; reviewBatter: string | null };
 }
 
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
@@ -103,8 +105,77 @@ const F = {
 
 const LINE_WORDS: Record<string, string> = { "wide-off": "outside off", "down-leg": "down the leg side", off: "outside off", middle: "outside off", leg: "down the leg side" };
 
+/** v5 lines: footwork, running calls, appeals, third umpire and DRS ({bat} / {bowl} / {who} = the batter involved). */
+const V5 = {
+  foot: {
+    advance: ["{bat} dances down the track.", "{bat} skips out to meet it.", "Down the pitch comes {bat}."],
+    back: ["{bat} goes deep in the crease.", "{bat} rocks back.", "Right back on the stumps, {bat}."],
+    across: ["{bat} shuffles across his stumps.", "{bat} walks across to the off side.", "{bat} moves across, eyeing the leg side."],
+  } as Record<string, string[]>,
+  pushed: ["They push hard and come back for the extra run!", "Pushed for the extra – they make it comfortably.", "Excellent running – turning one into two."],
+  declined: ["{bat} sends his partner back – no run.", "No run called, they stay put.", "Hand up from {bat}: no run."],
+  appeal: {
+    lbw: ["Big appeal for LBW – not out, says the umpire.", "Huge shout for leg before, turned down."],
+    caught: ["Appeal for caught behind – the umpire is unmoved.", "They go up for the nick, not out."],
+  } as Record<string, string[]>,
+  tvOut: {
+    run_out: ["Sent upstairs… the replays show {who} short of the crease – OUT!", "Third umpire: {who} is short by a whisker. Run out!"],
+    stumped: ["Referred to the third umpire for the stumping… back foot in the air – OUT!", "Upstairs for the stumping – {who} didn't get back in time. OUT!"],
+  } as Record<string, string[]>,
+  tvNotOut: {
+    run_out: ["Tight run – the third umpire takes a look… {who} made his ground. NOT OUT.", "Close call referred upstairs: bat grounded in time, {who} is safe."],
+    stumped: ["Stumping appeal, sent upstairs… {who} had his foot back in. NOT OUT.", "The third umpire checks the stumping – foot grounded, NOT OUT."],
+  } as Record<string, string[]>,
+};
+
+const TRACK_WORDS = {
+  pitching: { in_line: "pitching in line", outside_off: "pitching outside off", outside_leg: "pitching outside leg" },
+  impact: { in_line: "impact in line", outside: "impact outside the line", umpires_call: "impact umpire's call" },
+  wickets: { hitting: "hitting the stumps", missing: "missing the stumps", umpires_call: "wickets umpire's call" },
+} as const;
+
+/** The v5 sentence for a DRS review on this ball. */
+function drsLine(r: Extract<Review, { kind: "drs" }>, who: string): string {
+  const what = r.decision === "lbw" ? "LBW" : "caught";
+  const opener = r.onField === "out"
+    ? `Given out ${what}, ${who} reviews.`
+    : `Not out on the field – the fielding side review the ${r.decision === "lbw" ? "LBW" : "caught behind"} shout.`;
+  const tech = r.tracking
+    ? `Ball tracking: ${TRACK_WORDS.pitching[r.tracking.pitching]}, ${TRACK_WORDS.impact[r.tracking.impact]}, ${TRACK_WORDS.wickets[r.tracking.wickets]}.`
+    : r.edge ? "UltraEdge shows a spike as the ball passes the bat." : "UltraEdge: flat line – no bat involved.";
+  const verdict = r.result === "overturned"
+    ? (r.onField === "out" ? `Decision overturned – ${who} survives!` : `Overturned – ${who} has to go!`)
+    : r.result === "umpires_call"
+      ? `Umpire's call – the decision stands and the review is retained (${r.reviewsLeft} left).`
+      : `The on-field call stands – review lost (${r.reviewsLeft} left).`;
+  return `${opener} ${tech} ${verdict}`;
+}
+
+/** v5 extras around the base line (footwork before, running / appeal / review after). */
+function v5Wrap(base: string, c: CommentaryInput, v: Record<string, string>, rng: Rng): string {
+  const x = c.v5!;
+  const parts: string[] = [];
+  if (x.foot && x.foot !== "stay") parts.push(fill(rng.pick(V5.foot[x.foot]), v));
+  parts.push(base);
+  if (x.pushed) parts.push(rng.pick(V5.pushed));
+  if (x.declined > 0 && !c.wicket && !c.boundary) parts.push(fill(rng.pick(V5.declined), v));
+  const who = x.reviewBatter ?? v.bat;
+  const r = x.review;
+  if (r?.kind === "third_umpire") parts.push(fill(rng.pick((r.out ? V5.tvOut : V5.tvNotOut)[r.for]), { ...v, who }));
+  else if (r?.kind === "drs") parts.push(drsLine(r, who));
+  else if (x.appeal) parts.push(rng.pick(V5.appeal[x.appeal]));
+  return parts.join(" ");
+}
+
 /** Builds a short, accurate commentary line for one delivery. */
 export function commentaryLine(c: CommentaryInput, rng: Rng): string {
+  const line = commentaryBase(c, rng);
+  if (!c.v5) return line;
+  const v = { bat: c.batter, bowl: c.bowler };
+  return v5Wrap(line, c, v, rng);
+}
+
+function commentaryBase(c: CommentaryInput, rng: Rng): string {
   const kind = c.delivery.kind.replace(/_/g, " ").replace("wrong un", "wrong'un");
   const v: Record<string, string> = { bat: c.batter, bowl: c.bowler, region: c.region ?? "the deep", kind, line: LINE_WORDS[c.delivery.line] ?? "outside off" };
   const parts: string[] = [];

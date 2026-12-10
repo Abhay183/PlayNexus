@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_LEAGUE } from "@/league/engine";
-import type { Weather } from "../../../../league/engine/types";
+import type { Footwork, RunCall, Weather } from "../../../../league/engine/types";
 import type { CameraChoice, CricketScene, MatchContext, OverlayKind, OverlayPayload, PresentResult, PresentTeam, SceneQuality, SceneStats, TimeOfDay } from "./index";
 import { isWebGLAvailable, loadCricketScene } from "./index";
 import type { SampleBall } from "./samples";
@@ -19,7 +19,7 @@ const HUDS = { none: { top: 0, bottom: 0 }, desktop: { top: 0.08, bottom: 0.14 }
 
 const ASPECTS = { auto: null, "16:9": "16 / 9", "16:10": "16 / 10", "4:3": "4 / 3", "phone 390×844": "390 / 844", "phone 844×390": "844 / 390" } as const;
 
-declare global { interface Window { __pnScene?: CricketScene; __pnSamples?: SampleBall[]; __pnOverlays?: string[]; __pnPresent?: (kind: string) => Promise<PresentResult | null>; __pnEvents?: string[] } }
+declare global { interface Window { __pnScene?: CricketScene; __pnSamples?: SampleBall[]; __pnV5?: SampleBall[]; __pnPlayV5?: (key: string, mode: "ball" | "moment" | "both") => Promise<void>; __pnOverlays?: string[]; __pnPresent?: (kind: string) => Promise<PresentResult | null>; __pnEvents?: string[] } }
 
 /** Both sides of a sample context as PresentTeams (real dataset names / kits). */
 function sidesOf(ctx: MatchContext): { bat: PresentTeam; bowl: PresentTeam } {
@@ -51,6 +51,10 @@ export function DevScenePreview() {
   const [legacy, setLegacy] = useState(false);
   const [hatTrick, setHatTrick] = useState(false);
   const [lastWicket, setLastWicket] = useState(false);
+  const [v5, setV5] = useState<SampleBall[]>([]);
+  // v5 batting inputs applied to the sample balls (a variant of the real event: the engine result is kept).
+  const [foot, setFoot] = useState<Footwork>("stay");
+  const [runCall, setRunCall] = useState<RunCall>("normal");
 
   // Real engine events (fixed seeds) – computed once, off the first paint.
   useEffect(() => {
@@ -58,6 +62,9 @@ export function DevScenePreview() {
       void import("./samples").then((m) => {
         const s = m.findSamples(100, undefined, true);
         window.__pnSamples = s;
+        const v = m.findV5Samples(40);
+        window.__pnV5 = v;
+        setV5(v);
         setSamples(s);
       });
     }, 30);
@@ -125,9 +132,10 @@ export function DevScenePreview() {
     // "Legacy" strips the engine's fielding play so the renderer derives one (as for v1–v3 events).
     let event = s.event;
     if (legacy) { const { fielding: _drop, ...rest } = s.event; void _drop; event = rest as typeof s.event; }
+    if (foot !== "stay" || runCall !== "normal") event = { ...event, foot, run: runCall };
     const opts = { next: s.next ?? undefined, hatTrick, lastWicket };
     if (asUser) {
-      const t = await sc.playDelivery(s.event.delivery);
+      const t = await sc.playDelivery(s.event.delivery, { foot });
       const input = s.event.input && "shot" in s.event.input ? s.event.input : { shot: "drive" as const, direction: "straight" as const };
       window.setTimeout(() => sc.swing(input.shot, input.direction), Math.max(0, t.arriveAt - performance.now() - 280));
       await new Promise((r) => window.setTimeout(r, Math.max(0, t.arriveAt - performance.now() + 220)));
@@ -137,7 +145,25 @@ export function DevScenePreview() {
     }
     if (s.next) sc.setMatchContext(s.next);
     setBusy(false);
-  }, [legacy, hatTrick, lastWicket]);
+  }, [legacy, hatTrick, lastWicket, foot, runCall]);
+
+  /** v5: a real reviewed / appealed / end-of-over ball, then (or only) its moment. */
+  const playV5 = useCallback(async (key: string, mode: "ball" | "moment" | "both") => {
+    const sc = sceneRef.current; const s = v5.find((x) => x.key === key); if (!sc || !s) return;
+    setBusy(true); setLast(`${s.label} (${mode})`); setBanner(null);
+    sc.setMatchContext(s.ctx);
+    const next = s.next ?? undefined;
+    if (mode !== "moment") await sc.playEventStandalone(s.event, { next });
+    if (mode !== "ball") {
+      const rv = s.event.review;
+      if (rv?.kind === "third_umpire") await sc.thirdUmpire(rv, s.event, { context: s.ctx, next });
+      else if (rv?.kind === "drs") await sc.drsReview(rv, s.event, { context: s.ctx, next });
+      else if (key === "v5-over-end" && next) await sc.overChange({ over: s.event.over + 1, nextBowler: next.bowler, context: next });
+    }
+    if (next && mode !== "ball") { sc.endPresentation(); sc.setMatchContext(next); }
+    setBusy(false);
+  }, [v5]);
+  useEffect(() => { window.__pnPlayV5 = playV5; }, [playV5]);
 
   /** Plays one presentation moment with real sample players (dev only). */
   const present = useCallback(async (kind: string): Promise<PresentResult | null> => {
@@ -212,6 +238,12 @@ export function DevScenePreview() {
         <label className="flex items-center gap-1" title="Strip BallEvent.fielding so the renderer derives the play (v1–v3 events)"><input type="checkbox" data-testid="opt-legacy" checked={legacy} onChange={(e) => setLegacy(e.target.checked)} /> Legacy event</label>
         <label className="flex items-center gap-1"><input type="checkbox" data-testid="opt-hattrick" checked={hatTrick} onChange={(e) => setHatTrick(e.target.checked)} /> Hat-trick</label>
         <label className="flex items-center gap-1"><input type="checkbox" data-testid="opt-lastwicket" checked={lastWicket} onChange={(e) => setLastWicket(e.target.checked)} /> Last wicket</label>
+        <label className="flex items-center gap-1" title="v5 footwork applied to the sample balls (variant of the real event)">Footwork
+          <select data-testid="opt-foot" value={foot} onChange={(e) => setFoot(e.target.value as Footwork)} className="rounded-lg border border-line bg-card px-2 py-1">{(["stay", "advance", "back", "across"] as const).map((c) => <option key={c}>{c}</option>)}</select>
+        </label>
+        <label className="flex items-center gap-1" title="v5 running call applied to the sample balls (variant of the real event)">Run call
+          <select data-testid="opt-run" value={runCall} onChange={(e) => setRunCall(e.target.value as RunCall)} className="rounded-lg border border-line bg-card px-2 py-1">{(["normal", "none", "push"] as const).map((c) => <option key={c}>{c}</option>)}</select>
+        </label>
         <button type="button" onClick={() => void replay(0.5)} className="rounded-lg border border-line bg-card px-3 py-1">Replay ½×</button>
         <button type="button" onClick={() => void replay(0.25)} className="rounded-lg border border-line bg-card px-3 py-1">Replay ¼×</button>
         <button type="button" onClick={() => sceneRef.current?.skip()} className="rounded-lg border border-line bg-card px-3 py-1">Skip</button>
@@ -224,6 +256,24 @@ export function DevScenePreview() {
         ))}
         <button type="button" data-testid="moment-end" onClick={() => sceneRef.current?.endPresentation()} className="rounded-lg border border-line bg-card px-3 py-1">End moment</button>
       </div>
+      {v5.length > 0 && (
+        <div className="space-y-2 text-sm">
+          <span className="font-semibold">Engine v5 moments (real events)</span>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {v5.map((s) => (
+              <div key={s.key} className="rounded-xl border border-line bg-card p-2">
+                <div className="font-semibold">{s.label}</div>
+                <div className="truncate text-xs text-muted" title={s.event.commentary}>{s.event.label} · {s.event.commentary}</div>
+                <div className="mt-1 flex gap-2">
+                  <button type="button" data-testid={`v5-both-${s.key}`} onClick={() => void playV5(s.key, "both")} className="rounded-lg bg-violet/80 px-2 py-0.5 text-white">Ball + moment</button>
+                  <button type="button" data-testid={`v5-ball-${s.key}`} onClick={() => void playV5(s.key, "ball")} className="rounded-lg border border-line px-2 py-0.5">Ball</button>
+                  {(s.event.review || s.key === "v5-over-end") && <button type="button" data-testid={`v5-moment-${s.key}`} onClick={() => void playV5(s.key, "moment")} className="rounded-lg border border-line px-2 py-0.5">Moment</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {(samples ?? []).map((s) => (
           <div key={s.key} className="rounded-xl border border-line bg-card p-2 text-sm">

@@ -59,6 +59,7 @@ export function TossResultPanel({ toss, userTeam, mustDecide, busy, onDecide, on
 }) {
   const L = useLeague();
   const userWon = toss.winner === userTeam;
+  const [choice, setChoice] = useState<"bat" | "bowl" | null>(null);
   return (
     <div className={cn("mx-auto max-w-lg text-center", compact ? "space-y-3 sm:space-y-4" : "space-y-5")} role="status" aria-live="polite">
       <div className={cn(compact && "[@media(max-height:520px)]:hidden")}><Coin face={toss.coin} spinning={false} small={compact} /></div>
@@ -69,8 +70,8 @@ export function TossResultPanel({ toss, userTeam, mustDecide, busy, onDecide, on
       </div>
       {mustDecide ? (
         <div className="flex justify-center gap-3">
-          <Button size="lg" onClick={() => onDecide("bat")} loading={busy} disabled={busy} className="min-w-32">Bat first</Button>
-          <Button size="lg" variant="secondary" onClick={() => onDecide("bowl")} disabled={busy} className="min-w-32">Bowl first</Button>
+          <Button size="lg" variant={choice === "bowl" ? "secondary" : "primary"} onClick={() => { setChoice("bat"); onDecide("bat"); }} loading={busy && choice === "bat"} disabled={busy} className="min-w-32">Bat first</Button>
+          <Button size="lg" variant={choice === "bowl" ? "primary" : "secondary"} onClick={() => { setChoice("bowl"); onDecide("bowl"); }} loading={busy && choice === "bowl"} disabled={busy} className="min-w-32">Bowl first</Button>
         </div>
       ) : onContinue ? (
         <Button size="lg" onClick={onContinue}>Pick your XI</Button>

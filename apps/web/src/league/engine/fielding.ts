@@ -122,6 +122,9 @@ function nearestTo(ctx: FieldingCtx, region: string | null, deep: boolean, maxDe
   return best;
 }
 
+/** v5 helper: the fielder nearest (by angle) to a region among deep (or ring) spots within `maxDeg`; null if none. */
+export const nearestFielder = (ctx: FieldingCtx, region: string | null, deep: boolean, maxDeg: number): FielderSpot | null => nearestTo(ctx, region, deep, maxDeg);
+
 const dropFactor = (field: number) => clamp(1.45 - 0.9 * (field / 100), 0.5, 1.4);
 
 type CatchStyle = Extract<FieldingPlay, { kind: "catch" }>["style"];

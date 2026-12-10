@@ -11,15 +11,17 @@
 import { commentaryLine } from "./commentary";
 import { conditionEffect, conditionsFor, isConditions } from "./conditions";
 import { aiField, effectiveOut, FIELD_PRESETS, fieldEffect } from "./field";
-import { applyFielding, placeFielders, type FieldingCtx, type FielderSpot } from "./fielding";
+import { applyFielding, nearestFielder, placeFielders, type FieldingCtx, type FielderSpot } from "./fielding";
 import {
   aiBowlPlan, aiOutcome, deliveryEffect, deliveryOptions, dismissalKind, executeDelivery, INPUT_LINES, PACE_DELIVERIES,
   regionFor, SPIN_DELIVERIES, userAccuracy, userBatOutcome, type RawOutcome,
 } from "./model";
 import {
-  aiBowlPlanV3, aiOutcomeV3, BOWL_LENGTHS, bowlChoices, deliveryEffectV3, executeDeliveryV3, FIXED_DIRECTION, LEGACY_SHOTS, legacyToPlan, PACE_BANDS,
+  aiBowlPlanV3, aiOutcomeV3, BOWL_LENGTHS, type DeliveryEffectV3, bowlChoices, deliveryEffectV3, executeDeliveryV3, FIXED_DIRECTION, LEGACY_SHOTS, legacyToPlan, PACE_BANDS,
   userBatOutcomeV3, validatePlan, VARIATIONS, type RawOutcomeV3,
 } from "./model3";
+import { aiOutcomeV5, deliveryEffectV5, dismissalKindV5, FOOTWORKS, RUN_CALLS, USER_STUMP_BONUS, userBatOutcomeV5, type UserBatOutcomeV5 } from "./model5";
+import { aiReviews, appealOn, caughtTruth, lbwTruth, reviewResult, reviewsLeftIn, thirdUmpireNotOut, thirdUmpireOut } from "./review";
 import { matchRng, type Rng } from "./rng";
 import { indexRoster, playerOf, subRoster } from "./roster";
 import {
@@ -27,8 +29,8 @@ import {
   MAX_SUPER_OVERS, feasibleXI, phaseOf, pickKeeper, pickLeaders, suggestXI, SUPER_OVER_BATTERS, TIMING_CLAMP_MS, validateLeaders, validateXI, validOvers,
 } from "./rules";
 import type {
-  ActionResult, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldingPlay, FieldPreset, InningsState, LegacyBowlInput, MatchAction,
-  MatchConfig, MatchResult, MatchState, Player, Ratings, TeamResultLine, TossCall, Wicket,
+  ActionResult, BallDraft, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldingPlay, FieldPreset, Footwork, InningsState, LegacyBowlInput,
+  MatchAction, MatchConfig, MatchResult, MatchState, Player, Ratings, ReviewTruth, RunCall, TeamResultLine, TossCall, Wicket,
 } from "./types";
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -48,13 +50,24 @@ function exactKeys(o: unknown, keys: string[]): o is Record<string, unknown> {
   return k.length === keys.length && keys.every((x) => k.includes(x));
 }
 
-/** Strictly parses a batting input; returns null if invalid. Timing is rounded and clamped to ±400 ms. */
+/**
+ * Strictly parses a batting input; returns null if invalid. Timing is rounded and clamped to ±400 ms.
+ * `foot` / `run` (engine v5) are optional – applyAction rejects them for engines < 5; any other key is rejected.
+ */
 export function parseBatInput(x: unknown): BatInput | null {
-  if (!exactKeys(x, ["shot", "direction", "timing"])) return null;
-  const { shot, direction, timing } = x;
+  if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+  const o = x as Record<string, unknown>;
+  const opt = (["foot", "run"] as const).filter((k) => k in o);
+  if (!exactKeys(x, ["shot", "direction", "timing", ...opt])) return null;
+  const { shot, direction, timing } = o;
   if (!SHOTS.includes(shot as BatInput["shot"]) || !DIRECTIONS.includes(direction as BatInput["direction"])) return null;
   if (typeof timing !== "number" || !Number.isFinite(timing)) return null;
-  return { shot: shot as BatInput["shot"], direction: direction as BatInput["direction"], timing: clamp(Math.round(timing), -TIMING_CLAMP_MS, TIMING_CLAMP_MS) };
+  if ("foot" in o && !FOOTWORKS.includes(o.foot as Footwork)) return null;
+  if ("run" in o && !RUN_CALLS.includes(o.run as RunCall)) return null;
+  const i: BatInput = { shot: shot as BatInput["shot"], direction: direction as BatInput["direction"], timing: clamp(Math.round(timing), -TIMING_CLAMP_MS, TIMING_CLAMP_MS) };
+  if ("foot" in o) i.foot = o.foot as Footwork;
+  if ("run" in o) i.run = o.run as RunCall;
+  return i;
 }
 
 const okAccuracy = (a: unknown): a is number => typeof a === "number" && Number.isFinite(a) && a >= 0 && a <= 1;
@@ -151,9 +164,11 @@ export function replayMatch(config: MatchConfig, actions: MatchAction[]): MatchS
   return st;
 }
 
-/** The state with the secret seed removed (what a server sends to clients). */
+/** The state with the secret seed and (v5) the hidden truth of a pending REVIEW removed (what a server sends to clients). */
 export function redactState(st: MatchState): MatchState {
-  return { ...st, config: { ...st.config, seed: "" } };
+  const rest = { ...st };
+  delete rest.drs;
+  return { ...rest, config: { ...st.config, seed: "" } };
 }
 
 /* ------------------------------ actions ------------------------------ */
@@ -180,6 +195,7 @@ export function parseAction(raw: unknown): MatchAction | null {
     case "BOWLER": return typeof a.playerId === "string" && a.playerId.length < 64 ? { type: "BOWLER", playerId: a.playerId } : null;
     case "BAT": { const i = parseBatInput(a.input); return i ? { type: "BAT", input: i } : null; }
     case "BOWL": { const i = parseBowlInput(a.input); return i ? { type: "BOWL", input: i } : null; }
+    case "REVIEW": return typeof a.take === "boolean" ? { type: "REVIEW", take: a.take } : null;
     case "SIM_INNINGS": return { type: "SIM_INNINGS" };
     case "SIM_MATCH": return { type: "SIM_MATCH" };
     default: return null;
@@ -243,7 +259,9 @@ export function applyAction(state: MatchState, rawAction: MatchAction): ActionRe
     case "BAT": {
       if (pend?.kind !== "BAT") return { ok: false, error: "Not expecting a batting input now" };
       if (st.v < 3 && !LEGACY_SHOTS.includes(action.input.shot)) return { ok: false, error: "That shot needs a newer match engine" };
-      events.push(playBall(st, current(st), "USER_BAT", action.input));
+      if (st.v < 5 && (action.input.foot !== undefined || action.input.run !== undefined)) return { ok: false, error: "Footwork and running calls need a newer match engine" };
+      const ev = playBall(st, current(st), "USER_BAT", action.input);
+      if (ev) events.push(ev);
       break;
     }
     case "BOWL": {
@@ -253,15 +271,25 @@ export function applyAction(state: MatchState, rawAction: MatchAction): ActionRe
         const bad = validatePlan(action.input, P(st, pend.bowler).bowl);
         if (bad) return { ok: false, error: bad };
       } else if (!pend.options.includes(action.input.delivery)) return { ok: false, error: "That delivery isn't available to this bowler" };
-      events.push(playBall(st, current(st), "USER_BOWL", action.input));
+      const ev = playBall(st, current(st), "USER_BOWL", action.input);
+      if (ev) events.push(ev);
+      break;
+    }
+    case "REVIEW": {
+      if (pend?.kind !== "REVIEW" || !st.drs) return { ok: false, error: "There is no decision to review" };
+      events.push(finishReview(st, action.take));
       break;
     }
     case "SIM_INNINGS": {
-      if (st.phase !== "PLAY" || !pend || !["BOWLER", "BAT", "BOWL"].includes(pend.kind)) return { ok: false, error: "Nothing to simulate yet" };
-      current(st).auto = true;
+      if (st.phase !== "PLAY" || !pend || !["BOWLER", "BAT", "BOWL", "REVIEW"].includes(pend.kind)) return { ok: false, error: "Nothing to simulate yet" };
+      const inn = current(st);
+      // v5: a pending review is answered "accept the on-field decision" before the AI takes over.
+      if (pend.kind === "REVIEW" && st.drs) events.push(finishReview(st, false));
+      inn.auto = true;
       break;
     }
     case "SIM_MATCH":
+      if (pend?.kind === "REVIEW" && st.drs) events.push(finishReview(st, false));
       st.autoMatch = true;
       break;
   }
@@ -370,6 +398,15 @@ function advance(st: MatchState, events: BallEvent[]) {
     }
     // PLAY
     const inn = current(st);
+    if (st.drs) {
+      // v5: the ball just bowled waits for the user's review decision (never answered by the AI).
+      const t = st.drs;
+      st.pending = {
+        kind: "REVIEW", innings: inn.index, side: t.side, decision: t.decision, onField: t.onField, batter: t.outWicket.batter,
+        reviewsLeft: reviewsLeftIn(inn.balls, t.side, inn.superOver > 0), event: t.event,
+      };
+      return;
+    }
     if (inn.done) {
       nextInningsOrResult(st);
       continue;
@@ -394,7 +431,8 @@ function advance(st: MatchState, events: BallEvent[]) {
       if (st.v >= 3) Object.assign(st.pending, bowlChoices(bowl));
       return;
     }
-    events.push(playBall(st, inn, "AI", null));
+    const ev = playBall(st, inn, "AI", null);
+    if (ev) events.push(ev);
   }
   throw new Error("Match loop guard tripped");
 }
@@ -527,7 +565,18 @@ function pickFielder(st: MatchState, inn: InningsState, rng: Rng, exclude: strin
   return rng.weighted(pool.map((id) => [id, P(st, id).r.field] as const));
 }
 
-function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatInput | BowlInput | null): BallEvent {
+/**
+ * Plays one delivery: resolves it (computeBall), then – engine v5 – the third umpire / appeals / DRS (decideV5), then
+ * applies it to the innings (applyBall). Returns null when the ball is held for the user's REVIEW decision (v5).
+ */
+function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatInput | BowlInput | null): BallEvent | null {
+  const draft = computeBall(st, inn, mode, input);
+  if (st.v >= 5 && decideV5(st, inn, draft)) return null;
+  return applyBall(st, inn, draft);
+}
+
+/** Resolves one delivery without touching the innings (the RNG draws are those of engines v1–v4, in the same order). */
+function computeBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatInput | BowlInput | null): BallDraft {
   const cfg = st.config;
   const n = inn.deliveries;
   const bowler = P(st, inn.bowler!);
@@ -536,13 +585,10 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
   const batR = ratingsFor(st, striker);
   const spin = isSpin(bowler);
   const over = Math.floor(inn.legal / 6);
-  const label = `${over}.${(inn.legal % 6) + 1}`;
   const phase = inn.superOver ? "death" : phaseOf(over, inn.maxOvers);
   const rO = rngOf(st, inn.index, n, "outcome");
   const rF = rngOf(st, inn.index, n, "field");
-  const rC = rngOf(st, inn.index, n, "comm");
   const keeper = st.xi[inn.bowlingTeam].keeper;
-  const fieldAtBall = inn.field;
 
   let d: Delivery;
   const freeHit = inn.freeHit;
@@ -552,13 +598,13 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
   let freeHitSaved = false;
   let region: string | null = null;
   let tq: number | null = null, contact: number | null = null;
-  let completedOnRunOut = 0;
   let shotPlayed: BatInput["shot"] | null = null;
   let fielding: FieldingPlay | null = null;
+  let pushed = false, declined = 0;
 
   if (st.v >= 3) {
     const o = outcomeV3(st, inn, mode, input, { bowler, bowlR, batR, spin, phase, keeper, rO, rF, freeHit });
-    ({ d, runs, extras, wicket, freeHitSaved, region, tq, contact, fielding } = o);
+    ({ d, runs, extras, wicket, freeHitSaved, region, tq, contact, fielding, pushed, declined } = o);
     shotPlayed = o.shot;
   } else if (mode === "USER_BOWL") {
     const bi = input as LegacyBowlInput;
@@ -591,8 +637,7 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
       if ((freeHit || d.extra === "nb") && kind !== "run_out") {
         freeHitSaved = true;
       } else if (kind === "run_out") {
-        completedOnRunOut = rO.chance(0.35) ? 1 : 0;
-        runs = completedOnRunOut;
+        runs = rO.chance(0.35) ? 1 : 0;
         const victim = rO.chance(0.7) ? inn.striker : inn.nonStriker;
         wicket = { kind, batter: victim, bowler: null, fielder: pickFielder(st, inn, rF, []) };
         if (runs) region = regionFor(1, direction, false, rF);
@@ -613,6 +658,23 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
     }
     if (d.extra === "nb") extras = { kind: "nb", runs: 1 };
   }
+  const bi = mode === "USER_BAT" ? (input as BatInput) : null;
+  return {
+    mode, input, delivery: d, runs, extras, wicket, freeHit, freeHitSaved, region, timingQuality: tq, contact, shot: shotPlayed,
+    field: inn.field ?? null, fielding, review: null, appeal: null, foot: bi ? bi.foot ?? "stay" : null, run: bi ? bi.run ?? "normal" : null, pushed, declined,
+  };
+}
+
+/** Applies a resolved delivery to the innings (score, strike, over / innings end) and builds its BallEvent. */
+function applyBall(st: MatchState, inn: InningsState, b: BallDraft): BallEvent {
+  const n = inn.deliveries;
+  const bowler = P(st, inn.bowler!);
+  const striker = P(st, inn.striker);
+  const over = Math.floor(inn.legal / 6);
+  const label = `${over}.${(inn.legal % 6) + 1}`;
+  const rC = rngOf(st, inn.index, n, "comm");
+  const keeper = st.xi[inn.bowlingTeam].keeper;
+  const { delivery: d, runs, extras, wicket, freeHit, freeHitSaved, region, fielding } = b;
 
   const boundary: 4 | 6 | null = !wicket && (runs === 4 || runs === 6) ? (runs as 4 | 6) : null;
   const total = runs + (extras ? extras.runs : 0);
@@ -660,7 +722,7 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
   let milestone: string | null = null;
   if (runs > 0) {
     let before = 0;
-    for (const b of inn.balls) if (b.striker === strikerBefore) before += b.runs;
+    for (const x of inn.balls) if (x.striker === strikerBefore) before += x.runs;
     const after = before + runs;
     if (before < 100 && after >= 100) milestone = `Hundred for ${striker.short}!`;
     else if (before < 50 && after >= 50) milestone = `Fifty up for ${striker.short}.`;
@@ -668,22 +730,138 @@ function playBall(st: MatchState, inn: InningsState, mode: BallMode, input: BatI
   if (inn.target !== null && inn.runs >= inn.target) milestone = (milestone ? milestone + " " : "") + "That's the winning runs!";
 
   const fielder = wicket?.fielder ? P(st, wicket.fielder).short : null;
+  const v5 = st.v >= 5
+    ? { review: b.review, appeal: b.appeal, foot: b.foot, pushed: b.pushed, declined: b.declined, reviewBatter: b.review ? P(st, b.review.batter).short : null }
+    : null;
   const commentary = commentaryLine({
     bowler: bowler.short, batter: striker.short, delivery: d, runs, extras, boundary,
     wicket: wicket ? { kind: wicket.kind, batter: P(st, wicket.batter).short, fielder, bowlerCaught: wicket.fielder === bowler.id, keeperCaught: wicket.fielder === keeper } : null,
-    region, freeHit, freeHitSaved, milestone, ...(shotPlayed ? { shot: shotPlayed } : {}),
+    region, freeHit, freeHitSaved, milestone, ...(b.shot ? { shot: b.shot } : {}),
     ...(fielding ? { fielding: { play: fielding, fielder: P(st, fielding.fielder).short } } : {}),
+    ...(v5 ? { v5 } : {}),
   }, rC);
 
   const ev: BallEvent = {
-    n, over, label, bowler: bowler.id, striker: strikerBefore, nonStriker: nonStrikerBefore, mode, delivery: d, input,
-    timingQuality: tq, contact, runs, extras, total, legal, freeHit, freeHitSaved, boundary, wicket, region, commentary,
+    n, over, label, bowler: bowler.id, striker: strikerBefore, nonStriker: nonStrikerBefore, mode: b.mode, delivery: d, input: b.input,
+    timingQuality: b.timingQuality, contact: b.contact, runs, extras, total, legal, freeHit, freeHitSaved, boundary, wicket, region, commentary,
     score: [inn.runs, inn.wickets],
   };
-  if (st.v >= 3 && fieldAtBall) ev.field = fieldAtBall;
+  if (st.v >= 3 && b.field) ev.field = b.field;
   if (st.v >= 4) ev.fielding = fielding;
+  if (st.v >= 5) {
+    ev.review = b.review;
+    ev.appeal = b.appeal;
+    if (b.mode === "USER_BAT") { ev.foot = b.foot ?? "stay"; ev.run = b.run ?? "normal"; }
+  }
   inn.balls.push(ev);
   return ev;
+}
+
+/* ------------------------------ v5: third umpire, appeals, DRS ------------------------------ */
+
+/** Close catches a bat-pad / caught-behind review can be about (plus the keeper). */
+const CLOSE_CATCH = new Set(["slip", "2nd slip", "gully", "short leg", "silly point", "the keeper"]);
+
+/** The end (0 = keeper's / striker's end, 1 = bowler's end) a batter was running to on run number `attempt` (1-based). */
+const runEnd = (isStriker: boolean, attempt: number): 0 | 1 => ((attempt % 2 === 1) === isStriker ? 1 : 0);
+
+/**
+ * v5 decisions on a resolved ball (mutates the draft): third-umpire referrals, appeals and DRS. When the decision
+ * affects the user's side and it has reviews left, the ball is held: MatchState.drs gets the hidden truth and this
+ * returns true (advance() then asks for { type: "REVIEW" }). AI sides decide at once.
+ */
+function decideV5(st: MatchState, inn: InningsState, b: BallDraft): boolean {
+  const rv = rngOf(st, inn.index, inn.deliveries, "review");
+  const d = b.delivery;
+  const spin = isSpin(P(st, inn.bowler!));
+  const keeper = st.xi[inn.bowlingTeam].keeper;
+  if (d.extra === "wd") return false;
+  const w = b.wicket;
+  // Third umpire: run outs and stumpings given out (when close), plus "not out" referrals on tight calls.
+  if (w?.kind === "run_out") {
+    const isStriker = w.batter === inn.striker;
+    b.review = thirdUmpireOut("run_out", w.batter, runEnd(isStriker, b.runs + 1), rv);
+    return false;
+  }
+  if (w?.kind === "stumped") {
+    b.review = thirdUmpireOut("stumped", w.batter, 0, rv);
+    return false;
+  }
+  if (!w && !b.extras && (b.runs === 1 || b.runs === 2) && (!b.fielding || b.pushed) && rv.chance(b.pushed ? 0.15 : 0.0035)) {
+    const isStriker = rv.chance(0.5);
+    b.review = thirdUmpireNotOut("run_out", isStriker ? inn.striker : inn.nonStriker, runEnd(isStriker, b.runs), rv);
+    return false;
+  }
+  if (!w && !b.extras && b.runs === 0 && !b.fielding && spin && !b.freeHit) {
+    const beaten = b.mode === "USER_BAT" ? (b.foot === "advance" && (b.contact ?? 1) < 0.45 ? 4 : (b.contact ?? 1) < 0.3 ? 0.6 : 0) : 1;
+    if (beaten > 0 && rv.chance(0.022 * beaten)) {
+      b.review = thirdUmpireNotOut("stumped", inn.striker, 0, rv);
+      return false;
+    }
+  }
+  // DRS: LBW and caught behind / bat-pad decisions, and turned-down appeals. None on a free hit or a no-ball.
+  if (b.freeHit || d.extra === "nb") return false;
+  let decision: "lbw" | "caught" | null = null;
+  let onField: "out" | "not_out" = "out";
+  if (w?.kind === "lbw") decision = "lbw";
+  else if (w?.kind === "caught" && b.fielding?.kind === "catch" && (b.fielding.style === "keeper" || CLOSE_CATCH.has(b.region ?? ""))) decision = "caught";
+  else if (!w && b.runs === 0 && !b.extras && !b.fielding) {
+    const beaten = b.mode === "USER_BAT" ? ((b.contact ?? 1) < 0.4 ? 1.4 : 0.25) : 1;
+    decision = appealOn(d, beaten, rv);
+    onField = "not_out";
+  }
+  if (!decision) return false;
+  const truth = decision === "lbw" ? { ...lbwTruth(onField, d, rv), edge: null } : { ...caughtTruth(onField, rv), tracking: null };
+  const side: "batting" | "fielding" = onField === "out" ? "batting" : "fielding";
+  const outWicket: Wicket = w ?? { kind: decision, batter: inn.striker, bowler: inn.bowler!, fielder: decision === "caught" ? keeper : null };
+  const team = side === "batting" ? inn.battingTeam : inn.bowlingTeam;
+  const left = reviewsLeftIn(inn.balls, side, inn.superOver > 0);
+  const user = userControls(st) && !inn.auto && team === st.config.userTeam;
+  if (onField === "not_out") b.appeal = decision;
+  if (left > 0 && user) {
+    // Held for the user: the provisional event shows the on-field decision only.
+    const tmp = clone(st);
+    const event = applyBall(tmp, tmp.innings[inn.index], clone(b));
+    st.drs = { side, decision, onField, verdict: truth.verdict, tracking: truth.tracking, edge: truth.edge, ball: b, outWicket, event };
+    return true;
+  }
+  if (left > 0 && aiReviews(side, truth.verdict, left, rv)) {
+    applyReview(st, b, { side, decision, onField, verdict: truth.verdict, tracking: truth.tracking, edge: truth.edge, outWicket }, left, false);
+  }
+  return false;
+}
+
+/** Applies a review that was taken to the draft (decision, wicket, fielding play, review record). */
+function applyReview(st: MatchState, b: BallDraft, t: Omit<ReviewTruth, "ball" | "event">, left: number, byUser: boolean) {
+  const keeper = st.xi[current(st).bowlingTeam].keeper;
+  const { result, out } = reviewResult(t.onField, t.verdict);
+  b.review = {
+    kind: "drs", by: t.side, byUser, decision: t.decision, onField: t.onField, result, tracking: t.tracking, edge: t.edge, batter: t.outWicket.batter,
+    reviewsLeft: left - (result === "upheld" ? 1 : 0),
+  };
+  b.appeal = null;
+  if (out && !b.wicket) {
+    b.wicket = { ...t.outWicket };
+    if (t.decision === "caught") {
+      b.fielding = { kind: "catch", fielder: t.outWicket.fielder ?? keeper, style: (t.outWicket.fielder ?? keeper) === keeper ? "keeper" : "regulation" };
+      b.region = "the keeper";
+    }
+  } else if (!out && b.wicket) {
+    b.wicket = null;
+    b.fielding = null;
+    b.runs = 0;
+    b.region = null;
+  }
+}
+
+/** Resolves the pending REVIEW (user's answer, or "accept" from a SIM action) and applies the ball. */
+function finishReview(st: MatchState, take: boolean): BallEvent {
+  const t = st.drs!;
+  delete st.drs;
+  const inn = current(st);
+  const b = t.ball;
+  if (take) applyReview(st, b, t, reviewsLeftIn(inn.balls, t.side, inn.superOver > 0), true);
+  return applyBall(st, inn, b);
 }
 
 interface BallCtx { bowler: Player; bowlR: Ratings; batR: Ratings; spin: boolean; phase: ReturnType<typeof phaseOf>; keeper: string; rO: Rng; rF: Rng; freeHit: boolean }
@@ -719,35 +897,43 @@ function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: Bat
   let tq: number | null = null, contact: number | null = null;
   let shot: BatInput["shot"] | null = null;
   let fielding: FieldingPlay | null = null;
+  let pushed = false, declined = 0;
 
   if (d.extra === "wd") {
     extras = { kind: "wd", runs: x.rO.chance(0.06 * (1 - x.bowlR.control / 100)) ? 5 : 1 };
-    return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot, fielding };
+    return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot, fielding, pushed, declined };
   }
   let raw: RawOutcomeV3;
   let direction: "off" | "straight" | "leg";
   let lofted = false;
   let aggr = 0;
+  let kindV5: Wicket["kind"] | undefined;
   if (mode === "USER_BAT") {
     const bi = input as BatInput;
-    const u = userBatOutcomeV3(d, bi, x.batR, x.bowlR, st.config.difficulty, x.spin, fx, ce, x.rO, st.v);
+    const u: UserBatOutcomeV5 = st.v >= 5
+      ? userBatOutcomeV5(d, bi, x.batR, x.bowlR, st.config.difficulty, x.spin, fx, ce, x.rO, rngOf(st, inn.index, n, "foot"))
+      : userBatOutcomeV3(d, bi, x.batR, x.bowlR, st.config.difficulty, x.spin, fx, ce, x.rO, st.v);
     raw = u; tq = u.tq; contact = u.contact;
+    kindV5 = u.kind;
     shot = bi.shot;
     direction = FIXED_DIRECTION[bi.shot] ?? bi.direction;
     lofted = bi.shot === "loft" || (bi.shot === "pull" && u.runs === 6);
   } else {
-    const eff = deliveryEffectV3(d, plan, x.bowlR, x.phase, x.spin, ce);
+    const eff: DeliveryEffectV3 & { stump?: number } = st.v >= 5 ? deliveryEffectV5(d, plan, x.bowlR, x.phase, x.spin, ce) : deliveryEffectV3(d, plan, x.bowlR, x.phase, x.spin, ce);
     if (mode === "USER_BOWL" && inn.lastKind === d.kind && d.kind !== "good_length" && d.kind !== "stock") eff.dq = Math.max(-1, eff.dq - 0.12);
+    if (mode === "USER_BOWL" && eff.stump) eff.wMul *= 1 + USER_STUMP_BONUS * eff.stump;
     let a = aggressionV3(inn) + (x.freeHit || d.extra === "nb" ? 0.35 : 0);
     if (st.config.userTeam && inn.battingTeam !== st.config.userTeam) a += AI_AGGRESSION_DELTA[st.config.difficulty];
     const glove = P(st, x.keeper).r.field;
     aggr = clamp(a, 0, 1);
-    raw = aiOutcomeV3(x.batR, x.bowlR, eff, aggr, fx, glove, d, clamp((inn.maxOvers - 20) / 30, 0, 1), x.rO);
+    const long = clamp((inn.maxOvers - 20) / 30, 0, 1);
+    raw = st.v >= 5 ? aiOutcomeV5(x.batR, x.bowlR, { ...eff, stump: eff.stump ?? 0 }, aggr, fx, glove, d, long, x.rO) : aiOutcomeV3(x.batR, x.bowlR, eff, aggr, fx, glove, d, long, x.rO);
     direction = x.rF.weighted<"off" | "straight" | "leg">([["off", d.line === "off" || d.line === "wide-off" ? 5 : 3], ["straight", 2], ["leg", d.line === "leg" || d.line === "middle" ? 5 : 3]]);
     lofted = raw.runs === 6;
   }
   if (raw.out) {
-    let kind: Wicket["kind"] = raw.hitWicket ? "hit_wicket" : dismissalKind(raw.hint, d, x.spin, x.rO);
+    const foot = mode === "USER_BAT" ? (input as BatInput).foot ?? "stay" : "stay";
+    let kind: Wicket["kind"] = raw.hitWicket ? "hit_wicket" : st.v >= 5 ? kindV5 ?? dismissalKindV5(raw.hint, d, x.spin, x.rO, foot) : dismissalKind(raw.hint, d, x.spin, x.rO);
     if (kind === "stumped" && d.extra === "nb") kind = "run_out";
     if ((x.freeHit || d.extra === "nb") && kind !== "run_out") {
       freeHitSaved = true;
@@ -785,7 +971,58 @@ function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: Bat
     }, fieldingCtx(st, inn, x.bowler.id), rngOf(st, inn.index, n, "fielding"));
     ({ runs, wicket, region, fielding } = fo);
   }
-  return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot, fielding };
+  if (st.v >= 5 && mode === "USER_BAT") {
+    // v5 running call (own "run" stream).
+    const rc = runCall(st, inn, (input as BatInput).run ?? "normal", { runs, wicket, region, fielding, extras, freeHitSaved }, x.bowler.id, rngOf(st, inn.index, n, "run"));
+    ({ runs, wicket, region, fielding, extras, pushed, declined } = rc);
+  }
+  return { d, runs, extras, wicket, freeHitSaved, region, tq, contact, shot, fielding, pushed, declined };
+}
+
+/** v5: chance that a pushed single / two is turned into one more run (the rest of the time it isn't on). */
+export const PUSH_ATTEMPT = 0.4;
+/** v5: run-out risk of a pushed extra run (× the nearest fielder's rating / 70, clamped 0.75–1.3 → ≈ 8–12%). */
+export const PUSH_RISK = 0.1;
+
+interface RunState { runs: number; wicket: Wicket | null; region: string | null; fielding: FieldingPlay | null; extras: BallEvent["extras"]; freeHitSaved: boolean }
+
+/**
+ * v5 running call of the user batter, applied after the fielding layer:
+ *  - none: no running – 1–3 runs (and byes / leg-byes short of the rope) become 0, run outs can't happen; boundaries stay;
+ *  - normal: as v4;
+ *  - push: on a 1 or 2 without a fumble, PUSH_ATTEMPT of the time they go for one more; each extra run attempted risks
+ *    a run out (PUSH_RISK scaled by the nearest fielder) – a real wicket, sent to the third umpire when close.
+ */
+function runCall(st: MatchState, inn: InningsState, call: RunCall, s: RunState, bowlerId: string, r: Rng): RunState & { pushed: boolean; declined: number } {
+  let { runs, wicket, fielding, extras } = s;
+  const region = s.region;
+  let pushed = false, declined = 0;
+  if (call === "none") {
+    if (wicket?.kind === "run_out") { wicket = null; declined = Math.max(1, runs); runs = 0; fielding = null; }
+    else if (!wicket && runs >= 1 && runs <= 3) {
+      declined = runs;
+      runs = 0;
+      if (fielding && (fielding.kind === "misfield" || fielding.kind === "run_out_chance" || fielding.kind === "diving_stop")) fielding = null;
+    }
+    if (extras && (extras.kind === "b" || extras.kind === "lb") && extras.runs < 4) { declined = extras.runs; extras = null; }
+    return { runs, wicket, region, fielding, extras, freeHitSaved: s.freeHitSaved, pushed, declined };
+  }
+  if (call === "push" && !wicket && (runs === 1 || runs === 2) && (!fielding || fielding.kind === "diving_stop" || fielding.kind === "dropped") && r.chance(PUSH_ATTEMPT)) {
+    const ctx = fieldingCtx(st, inn, bowlerId);
+    const near = nearestFielder(ctx, region, runs === 2, 60) ?? nearestFielder(ctx, region, runs !== 2, 90);
+    const fielder = near?.playerId ?? ctx.keeper;
+    const risk = PUSH_RISK * clamp(ctx.rating(fielder) / 70, 0.75, 1.3);
+    if (r.chance(risk)) {
+      // Short going for the extra run: the batter running to the danger end (either of them).
+      const victim = r.chance(0.5) ? inn.striker : inn.nonStriker;
+      wicket = { kind: "run_out", batter: victim, bowler: null, fielder };
+      fielding = { kind: "run_out_chance", fielder, direct: r.chance(0.4), hit: true };
+    } else {
+      runs += 1;
+      pushed = true;
+    }
+  }
+  return { runs, wicket, region, fielding, extras, freeHitSaved: s.freeHitSaved, pushed, declined };
 }
 
 /**

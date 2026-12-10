@@ -13,7 +13,7 @@
  * Load lazily (see index.ts `loadCricketScene`) so three.js never enters the main bundle.
  */
 import * as THREE from "three";
-import type { BallEvent, Delivery, Direction, Shot } from "../../../../league/engine/types";
+import type { BallEvent, Delivery, Direction, Footwork, Review, Shot } from "../../../../league/engine/types";
 import { debugReplay, debugRunup } from "../state/debug";
 import { newPose, P } from "./anim";
 import { CameraDirector, type Focus } from "./camera3d";
@@ -25,13 +25,15 @@ import { Rig, RigAssets } from "./rig3d";
 import { Stadium } from "./stadium3d";
 import { CoinProp, TrophyProps } from "./trophy3d";
 import {
-  completeContext, ctxFromTeams, PresentGate, inningsBreakScript, matchWinScript, preMatchScript, sampleCam, tossScript, trophyScript, walkoutScript, type CamPose, type PresentScript,
+  completeContext, ctxFromTeams, PresentGate, inningsBreakScript, mapClock, matchWinScript, preMatchScript, sampleCam, tossScript, trophyScript, walkoutScript, type CamPose, type PresentScript,
 } from "./presentations";
+import { drsReviewScript, overChangeScript, thirdUmpireScript } from "./moments";
+import { ReviewProps } from "./review3d";
 import { ballTexture, blobTexture, numberAtlasTexture } from "./textures";
 import { isWebGLAvailable, qualityFromDocument } from "./webgl";
 import type {
-  AutoQualityOptions, CameraChoice, CameraMode, CricketSceneOptions, DeliveryTiming, InningsBreakPresentation, Kit, MatchContext, MatchWinPresentation, OverlayKind,
-  OverlayPayload, PresentationKind, PresentResult, PreMatchOptions, RecordedSequence, ReplayOptions, ResolveOptions, SafeArea, SceneCallbacks, SceneConditions,
+  AutoQualityOptions, CameraChoice, CameraMode, CricketSceneOptions, DeliveryTiming, InningsBreakPresentation, Kit, MatchContext, MatchWinPresentation, OverChangePresentation, OverlayKind,
+  OverlayPayload, PresentationKind, PresentResult, PreMatchOptions, RecordedSequence, ReplayOptions, ResolveOptions, ReviewPresentationOptions, SafeArea, SceneCallbacks, SceneConditions,
   SceneQuality, SceneTeams, TossPresentation, TrophyPresentationOptions, WalkoutPresentation,
 } from "./types";
 import { PITCH_LEN, STUMP_GAP, STUMP_H, offSign } from "./world";
@@ -69,6 +71,10 @@ interface Presenting {
   trophy: TrophyProps | null;
   coin: CoinProp | null;
   shot: number;
+  /** v5 review graphics (tracking / UltraEdge / crease / decision). */
+  review: ReviewProps | null;
+  /** Index of the big-screen line in force (script.screens). */
+  screen: number;
 }
 
 interface StumpSet { stumps: THREE.Mesh[]; bails: THREE.Mesh[]; y: number }
@@ -168,6 +174,8 @@ export class CricketScene {
     this.director = new CameraDirector(w / h);
     this.director.reducedMotion = this.reducedMotion;
     this.director.setSafeArea(opts.safeArea ?? DEFAULT_SAFE_AREA);
+    // In the scene graph so screen-space review panels attached to it render.
+    this.scene.add(this.director.camera);
     this.league = { name: opts.leagueName ?? "Nexus Premier League", short: opts.leagueShort ?? "NPL" };
     this.stadium = new Stadium(cond, this.quality, this.league, this.teams);
     this.scene.add(this.stadium.group);
@@ -278,6 +286,7 @@ export class CricketScene {
     this.stadium.dispose();
     this.stadium = new Stadium(next, this.quality, this.league, this.teams);
     this.scene.add(this.stadium.group);
+    this.stadium.setEnd(this.stadiumEnd);
     this.stadium.setScoreText(this.pres?.script.bigScreen ?? this.scoreLine);
     this.applyAtmosphere();
     this.applyQuality();
@@ -294,14 +303,18 @@ export class CricketScene {
     this.renderer.toneMappingExposure = night ? 0.95 : c.weather === "overcast" ? 0.92 : 1.0;
   }
 
-  /** Starts a delivery (run-up → release → flight). Resolves on the release frame. */
-  playDelivery(delivery: Delivery): Promise<DeliveryTiming> {
+  /**
+   * Starts a delivery (run-up → release → flight). Resolves on the release frame. v5: `opts.foot` is the footwork the
+   * user picked for this ball (the striker moves before the shot; the event's own `foot` wins in resolve()).
+   */
+  playDelivery(delivery: Delivery, opts: { foot?: Footwork } = {}): Promise<DeliveryTiming> {
     const ctx = this.needCtx();
     this.leavePresentation();
     this.finishPending();
     this.swingRec = null;
     this.curDelivery = delivery;
-    this.startTimeline(buildTimeline({ delivery, ctx, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() }), "delivery", 0, 1);
+    this.curFoot = opts.foot;
+    this.startTimeline(buildTimeline({ delivery, ctx, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), foot: this.curFoot }), "delivery", 0, 1);
     debugRunup();
     return new Promise((res) => { this.onRelease = res; });
   }
@@ -312,7 +325,7 @@ export class CricketScene {
     this.swingRec = { at: Math.round(this.tlTime - this.tl.arrive), shot, direction };
     const d = this.currentDelivery;
     if (!d) return;
-    const t = buildTimeline({ delivery: d, ctx: this.ctx, swing: this.swingRec, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() });
+    const t = buildTimeline({ delivery: d, ctx: this.ctx, swing: this.swingRec, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), foot: this.curFoot });
     this.swapTimeline(t, "delivery");
     this.cb.onCue?.("whoosh", 0.5);
   }
@@ -322,9 +335,10 @@ export class CricketScene {
     const ctx = this.needCtx();
     this.leavePresentation();
     const inFlight = this.mode === "delivery" && this.currentDelivery && sameDelivery(this.currentDelivery, event.delivery);
-    const seq: RecordedSequence = { event, context: ctx, swing: inFlight ? this.swingRec : null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket } };
-    const t = buildTimeline({ delivery: event.delivery, ctx, event, swing: seq.swing, next: opts.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() });
+    const seq: RecordedSequence = { event, context: ctx, swing: inFlight ? this.swingRec : null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket, provisional: opts.provisional } };
+    const t = buildTimeline({ delivery: event.delivery, ctx, event, swing: seq.swing, next: opts.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), provisional: opts.provisional, foot: inFlight ? this.curFoot : undefined });
     this.seq = seq;
+    this.lastBall = { n: event.n, ctx };
     this.curDelivery = event.delivery;
     if (inFlight) this.swapTimeline(t, "sequence");
     else { this.finishPending(); this.startTimeline(t, "sequence", 0, 1); debugRunup(!!opts.ai); }
@@ -337,10 +351,11 @@ export class CricketScene {
     this.leavePresentation();
     this.finishPending();
     this.swingRec = null;
-    const seq: RecordedSequence = { event, context: ctx, swing: null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket } };
+    const seq: RecordedSequence = { event, context: ctx, swing: null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket, provisional: opts.provisional } };
     this.seq = seq;
+    this.lastBall = { n: event.n, ctx };
     this.curDelivery = event.delivery;
-    this.startTimeline(buildTimeline({ delivery: event.delivery, ctx, event, next: opts.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() }), "sequence", 0, 1);
+    this.startTimeline(buildTimeline({ delivery: event.delivery, ctx, event, next: opts.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), provisional: opts.provisional }), "sequence", 0, 1);
     debugRunup(!!opts.ai);
     return new Promise((res) => { this.onDone = res; });
   }
@@ -380,7 +395,7 @@ export class CricketScene {
     if (!seq) return Promise.resolve();
     this.leavePresentation();
     this.finishPending();
-    const t = buildTimeline({ delivery: seq.event.delivery, ctx: seq.context, event: seq.event, swing: seq.swing ?? null, next: seq.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor() });
+    const t = buildTimeline({ delivery: seq.event.delivery, ctx: seq.context, event: seq.event, swing: seq.swing ?? null, next: seq.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), provisional: seq.hints?.provisional });
     this.replayCam = opts.camera ?? null;
     this.replayEnd = Math.min(t.end, (t.outcome ?? t.arrive) + 1800);
     this.startTimeline(t, "replay", Math.max(0, t.release - 700), Math.max(0.1, Math.min(2, opts.speed ?? 0.5)));
@@ -464,6 +479,52 @@ export class CricketScene {
     return this.present(matchWinScript(o, this.reducedMotion, ctx));
   }
 
+  /**
+   * v5 end of an over (~6 s, skippable; reduced motion: a short static version): the fielders jog across to their
+   * places for the next over, the batters meet mid-pitch for a glove punch, the umpires swap roles, then a cut to the
+   * new end – the stadium turns 180° so the camera stays behind the new bowler – ending in the next ball's tableau.
+   * `o.context` is the next ball's context (default: the current one); the last resolved ball's context gives the
+   * players' old places. The UI shows its over-summary card on top (the score bug may stay: hudHidden = false).
+   */
+  overChange(o: OverChangePresentation): Promise<PresentResult> {
+    const next = o.context ?? this.ctx ?? completeContext(null, null, this.teams);
+    const ctx: MatchContext = { ...next, end: next.end ?? ((o.over % 2) as 0 | 1) };
+    this.ctx = ctx;
+    if (ctx.teams) this.teams = ctx.teams;
+    return this.present(overChangeScript(o, this.reducedMotion, ctx, this.lastBall?.ctx ?? null));
+  }
+
+  /**
+   * v5 third umpire for a run out / stumping (`event.review.kind === "third_umpire"`): slow-motion side-on replay at
+   * the crease (line highlighted), freeze as the bails come off, big screen DECISION PENDING → OUT / NOT OUT, then
+   * the celebration and walk-off (out: WICKET / WALK_OFF / NEW_BATTER overlays, from `opts.next`) or play on.
+   * Call it after resolve()/playEventStandalone() of that event (which stops at the umpire's TV signal).
+   */
+  thirdUmpire(review: Review, event: BallEvent, opts: ReviewPresentationOptions = {}): Promise<PresentResult> {
+    const ctx = opts.context ?? this.ctxForBall(event);
+    if (review.kind !== "third_umpire") return this.drsReview(review, event, opts);
+    return this.present(thirdUmpireScript(review, event, ctx, opts.next, this.reducedMotion));
+  }
+
+  /**
+   * v5 DRS review (`review.kind === "drs"`, pass the FINAL event): the reviewer's "T", a slow-motion replay, then for an
+   * LBW the ball-tracking view (path release → pitch → pad → projected to the stumps, PITCHING / IMPACT / WICKETS
+   * panels), for a catch the side-on replay with the UltraEdge panel; the decision on screen (OUT / NOT OUT /
+   * UMPIRE'S CALL) and the umpire's signal; an OUT ends with the walk-off (WICKET / WALK_OFF / NEW_BATTER overlays).
+   */
+  drsReview(review: Review, event: BallEvent, opts: ReviewPresentationOptions = {}): Promise<PresentResult> {
+    const ctx = opts.context ?? this.ctxForBall(event);
+    if (review.kind !== "drs") return this.thirdUmpire(review, event, opts);
+    return this.present(drsReviewScript(review, event, ctx, opts.next, this.reducedMotion));
+  }
+
+  /** Context of the ball `event` (the last resolved ball's when it is that ball, else the current one). */
+  private ctxForBall(event: BallEvent): MatchContext {
+    const lb = this.lastBall;
+    if (lb && lb.n === event.n && lb.ctx.striker.id === event.striker) return lb.ctx;
+    return this.ctx ?? completeContext(null, null, this.teams);
+  }
+
   /** Leaves any presentation and returns to the normal idle tableau of the current context. */
   endPresentation() { this.leavePresentation(); }
 
@@ -482,9 +543,10 @@ export class CricketScene {
     this.finishPending();
     this.assets.setKit("batting", script.kits.batting);
     this.assets.setKit("bowling", script.kits.bowling);
-    const p: Presenting = { script, t: 0, playing: true, trophy: null, coin: null, shot: -2 };
+    const p: Presenting = { script, t: 0, playing: true, trophy: null, coin: null, shot: -2, review: null, screen: -1 };
     if (script.trophy) { p.trophy = new TrophyProps(script.trophy, script.kits.batting, this.league.name, this.quality, script.reducedMotion); this.scene.add(p.trophy.group); }
     if (script.coin) { p.coin = new CoinProp(script.coin); this.scene.add(p.coin.group); }
+    if (script.review) { p.review = new ReviewProps(script.review); this.scene.add(p.review.group); this.director.camera.add(p.review.hud); }
     if (script.bigScreen) this.stadium.setScoreText(script.bigScreen);
     this.pres = p;
     this.tl = script.timeline; this.tlTime = 0; this.rate = 1; this.mode = "present";
@@ -503,12 +565,25 @@ export class CricketScene {
     if (!p || !p.playing) return;
     p.playing = false;
     if (skipped && p.t < p.script.duration) {
-      p.t = p.script.duration; this.tlTime = p.t;
+      p.t = p.script.duration; this.tlTime = mapClock(p.script.clock, p.t);
       const tl = p.script.timeline;
       while (this.ptr.cue < tl.cues.length && tl.cues[this.ptr.cue].t <= p.t) this.ptr.cue++;
       for (; this.ptr.crowd < tl.crowd.length && tl.crowd[this.ptr.crowd].t <= p.t; this.ptr.crowd++) this.crowd.level = Math.max(this.crowd.level, tl.crowd[this.ptr.crowd].level);
+      // Overlays the skip jumped over still reach the HUD (flagged), as for a skipped ball.
+      const ov = p.script.overlays ?? [];
+      for (; this.ptr.ov < ov.length; this.ptr.ov++) this.cb.onOverlay?.(ov[this.ptr.ov].kind, { ...ov[this.ptr.ov].payload, skipped: true });
+      this.applyScreens(p);
     }
     this.gate.finish(skipped);
+  }
+
+  /** Big-screen line of a presentation at its current time. */
+  private applyScreens(p: Presenting) {
+    const sc = p.script.screens;
+    if (!sc?.length) return;
+    let i = -1;
+    for (let k = 0; k < sc.length; k++) if (sc[k].t <= p.t) i = k;
+    if (i !== p.screen && i >= 0) { p.screen = i; this.stadium.setScoreText(sc[i].text, sc[i].color); }
   }
 
   private leavePresentation() {
@@ -517,9 +592,10 @@ export class CricketScene {
     this.pres = null;
     if (p.trophy) { this.scene.remove(p.trophy.group); p.trophy.dispose(); }
     if (p.coin) { this.scene.remove(p.coin.group); p.coin.dispose(); }
+    if (p.review) { this.scene.remove(p.review.group); p.review.dispose(); }
     this.assets.setKit("batting", this.teams.batting);
     this.assets.setKit("bowling", this.teams.bowling);
-    if (p.script.bigScreen) this.stadium.setScoreText(this.scoreLine);
+    if (p.script.bigScreen || p.script.screens?.length) this.stadium.setScoreText(this.scoreLine);
     this.crowd.wave = false;
     if (this.mode === "present") {
       this.mode = "idle"; this.tl = null;
@@ -601,7 +677,7 @@ export class CricketScene {
     if (p) {
       this.pres = null;
       this.gate.close(true);
-      p.trophy?.dispose(); p.coin?.dispose();
+      p.trophy?.dispose(); p.coin?.dispose(); p.review?.dispose();
     }
     this.stadium.dispose();
     for (const r of this.rigs.values()) r.dispose();
@@ -617,6 +693,15 @@ export class CricketScene {
 
   private get currentDelivery(): Delivery | null { return this.curDelivery; }
   private curDelivery: Delivery | null = null;
+  private curFoot: Footwork | undefined = undefined;
+  /** The last ball played (its context: the players' places for overChange, the reviewed ball's tableau). */
+  private lastBall: { n: number; ctx: MatchContext } | null = null;
+  /** Stadium orientation in force (change of ends). */
+  private stadiumEnd: 0 | 1 = 0;
+  private applyEnd(end: 0 | 1) {
+    if (end !== this.stadiumEnd) { this.stadiumEnd = end; this.stadium.setEnd(end); }
+    this.focus.bowlEnd = end;
+  }
 
   private needCtx(): MatchContext {
     if (!this.ctx) throw new Error("CricketScene: setMatchContext() must be called before playing a ball");
@@ -749,9 +834,12 @@ export class CricketScene {
   private advance(dt: number) {
     if (this.mode === "present" && this.pres && this.tl) {
       const p = this.pres, tl = this.tl;
-      p.t += dt; this.tlTime = p.t;
+      p.t += dt; this.tlTime = mapClock(p.script.clock, p.t);
       this.clock += dt / 1000;
       for (; this.ptr.cue < tl.cues.length && tl.cues[this.ptr.cue].t <= p.t; this.ptr.cue++) { const c = tl.cues[this.ptr.cue]; this.cb.onCue?.(c.cue, c.v); }
+      const ov = p.script.overlays ?? [];
+      for (; this.ptr.ov < ov.length && ov[this.ptr.ov].t <= p.t; this.ptr.ov++) this.emitOverlay(ov[this.ptr.ov].kind, ov[this.ptr.ov].payload);
+      this.applyScreens(p);
       for (; this.ptr.crowd < tl.crowd.length && tl.crowd[this.ptr.crowd].t <= p.t; this.ptr.crowd++) {
         const c = tl.crowd[this.ptr.crowd];
         this.crowd.level = Math.max(this.crowd.level, c.level);
@@ -825,7 +913,12 @@ export class CricketScene {
   private draw(dt: number) {
     const tl = this.tl;
     const t = this.tlTime;
-    if (tl) this.drawTimeline(tl, t, dt);
+    // Change of ends: the stadium dressing follows the ball / moment on screen.
+    const pr = this.mode === "present" ? this.pres : null;
+    const sw = pr?.script.endSwitch;
+    this.applyEnd(pr ? (sw && pr.t >= sw.at ? sw.to : pr.script.timeline.bowlEnd ?? 0) : tl?.bowlEnd ?? this.ctx?.end ?? 0);
+    const hidden = !!pr?.script.hideRigs?.some(([a, b]) => pr.t >= a && pr.t < b);
+    if (tl) this.drawTimeline(tl, t, dt, hidden);
     if (this.mode === "present" && this.pres) {
       const p = this.pres;
       if (p.trophy) {
@@ -844,6 +937,10 @@ export class CricketScene {
       p.shot = sampleCam(p.script, p.t, bc, this.camPose);
       const cp = this.camPose;
       this.director.placeDirect(this.camEye.set(cp.eye[0], cp.eye[1], cp.eye[2]), this.camLook.set(cp.look[0], cp.look[1], cp.look[2]), cp.fov, 1);
+      if (p.review) {
+        const c = this.canvas;
+        p.review.update(p.t, this.director.camera, Math.max(1, c.clientWidth || c.width), Math.max(1, c.clientHeight || c.height), this.director.getSafeArea());
+      }
     } else {
       // Broadcast lens push-in on the striker from just before release (live, replays); none with reduced motion.
       const live = tl && (this.mode === "delivery" || this.mode === "sequence" || this.mode === "replay");
@@ -855,13 +952,13 @@ export class CricketScene {
   }
 
   /** Rigs, ball, trail and stumps of a timeline at time t. */
-  private drawTimeline(tl: Timeline, t: number, dt: number) {
+  private drawTimeline(tl: Timeline, t: number, dt: number, hideAll = false) {
     const seen = new Set<string>();
     for (const tr of tl.tracks) {
       const rig = this.rigFor(tr);
       seen.add(tr.id);
       evalTrack(tr, t, this.pose, this.root);
-      rig.root.visible = !this.root.hidden && !(tr.id === "incoming" && tl.newBatter !== null && t < tl.newBatter);
+      rig.root.visible = !hideAll && !this.root.hidden && !(tr.id === "incoming" && tl.newBatter !== null && t < tl.newBatter);
       rig.blob.visible = rig.root.visible;
       if (!rig.root.visible) continue;
       rig.setPlayer(tr.player);
@@ -882,6 +979,7 @@ export class CricketScene {
       const rig = this.rigs.get(this.bs.held);
       if (rig && rig.root.visible) { rig.handWorld(this.v, (this.ikHints.get(this.bs.held) ?? 0) > 1.5); this.bp[0] = this.v.x; this.bp[1] = this.v.y; this.bp[2] = this.v.z; }
     }
+    if (hideAll) this.bs.visible = false;
     this.ball.visible = this.bs.visible;
     this.ball.position.set(this.bp[0], this.bp[1], this.bp[2]);
     const flying = this.bs.visible && !this.bs.held && tl.ball[this.bs.seg]?.k === "fly";

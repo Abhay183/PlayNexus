@@ -66,6 +66,8 @@ async function count<T>(fn: () => Promise<T>): Promise<{ n: number; queries: num
   counting = true;
   try {
     const value = await fn();
+    // Prisma emits "query" log events asynchronously: let the last ones arrive before counting (else rare undercounts).
+    await new Promise((r) => setTimeout(r, 20));
     return { n: log.length - ops + waves, queries: log.length, value, log };
   } finally {
     counting = false;

@@ -50,6 +50,7 @@ export function sceneContextFor(st: MatchState, inn: InningsState, ev?: BallEven
       striker: sp(striker, strikerId), nonStriker: sp(idx.player(nonId), nonId), bowler: sp(bowler, bowlerId), keeper: sp(idx.player(xi.keeper), xi.keeper),
       fielders: placed.slice(0, 9).map((f) => ({ ...sp(idx.player(f.playerId), f.playerId), spot: lefty ? { ...f.spot, x: -f.spot.x } : f.spot })),
       bowlerType: bowler && spinTypes.has(bowler.bowl) ? "spin" : "pace", handedness: lefty ? "L" : "R", field: preset, teams: teamsFor(st, inn),
+      end: (over % 2) as 0 | 1, over,
     };
   }
   return {
@@ -62,5 +63,7 @@ export function sceneContextFor(st: MatchState, inn: InningsState, ev?: BallEven
     handedness: lefty ? "L" : "R",
     field: preset,
     teams: teamsFor(st, inn),
+    end: (over % 2) as 0 | 1,
+    over,
   };
 }

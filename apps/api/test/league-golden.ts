@@ -15,6 +15,9 @@ export const GOLDEN_FILE_V3 = join(__dirname, "fixtures/league-golden-v3plus.jso
 const sha = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
 const SHOTS3 = ["defend", "ground", "loft", "drive", "cut", "pull", "sweep"] as const;
+/** Engine v5 batting extras (only sent to v5+ matches, so older goldens are unchanged). */
+const FEET = ["stay", "advance", "back", "across"] as const;
+const RUNS = ["normal", "push", "none"] as const;
 
 function userMatch(engine: number, overs: Overs, difficulty: Difficulty, i: number, modern = false): MatchState {
   const home = TEAM_IDS[i % 10], away = TEAM_IDS[(i + 4) % 10];
@@ -28,7 +31,8 @@ function userMatch(engine: number, overs: Overs, difficulty: Difficulty, i: numb
     else if (p.kind === "DECIDE") a = { type: "DECIDE", choice: i % 2 ? "bat" : "bowl" };
     else if (p.kind === "XI") a = { type: "XI", players: suggestXI(DEFAULT_ROSTER, home).players };
     else if (p.kind === "BOWLER") a = { type: "BOWLER", playerId: p.eligible[k % p.eligible.length] };
-    else if (p.kind === "BAT") a = { type: "BAT", input: { shot: modern ? SHOTS3[k % 7] : (["defend", "ground", "loft"] as const)[k % 3], direction: (["off", "straight", "leg"] as const)[(k * 7) % 3], timing: ((k * 53) % 300) - 150 } };
+    else if (p.kind === "BAT") a = { type: "BAT", input: { shot: modern ? SHOTS3[k % 7] : (["defend", "ground", "loft"] as const)[k % 3], direction: (["off", "straight", "leg"] as const)[(k * 7) % 3], timing: ((k * 53) % 300) - 150, ...(engine >= 5 ? { foot: FEET[k % 4], run: RUNS[(k * 3) % 5 % 3] } : {}) } };
+    else if (p.kind === "REVIEW") a = { type: "REVIEW", take: k % 3 !== 0 };
     else if (modern && p.lengths) a = { type: "BOWL", input: { length: p.lengths[k % p.lengths.length], line: (["off", "middle", "leg", "wide-off"] as const)[k % 4], pace: p.paces![(k * 5) % p.paces!.length], variation: p.variations![(k * 3) % p.variations!.length], accuracy: ((k * 13) % 11) / 10 } };
     else a = { type: "BOWL", input: { delivery: p.options[k % p.options.length], line: (["off", "middle", "leg", "wide-off"] as const)[k % 4], accuracy: ((k * 13) % 11) / 10 } };
     const r = applyAction(st, a);

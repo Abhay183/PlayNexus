@@ -2,8 +2,9 @@
  * Full scorecards derived from the ball log (MIRRORED – see types.ts).
  */
 import { oversString } from "./match";
+import { reviewsLeftIn } from "./review";
 import { indexRoster } from "./roster";
-import type { DismissalKind, InningsState, MatchResult, MatchState, Player, Roster, TossState } from "./types";
+import type { BallEvent, DismissalKind, InningsState, MatchResult, MatchState, Player, Roster, TossState } from "./types";
 
 export interface BattingLine {
   playerId: string;
@@ -71,7 +72,12 @@ export interface InningsCard {
   /** Over-by-over runs (worm / Manhattan). */
   overByOver: OverSummary[];
   fielding: Record<string, FieldingLine>;
+  /** v5 only (absent for older engines): DRS reviews per side and third-umpire referrals in this innings. */
+  reviews?: { batting: ReviewCount; fielding: ReviewCount; thirdUmpire: { out: number; notOut: number } };
 }
+
+/** v5: DRS use of one side in an innings (`left` = unsuccessful reviews still available). */
+export interface ReviewCount { taken: number; overturned: number; umpiresCall: number; lost: number; left: number }
 
 export interface Scorecard {
   matchId: string;
@@ -203,12 +209,109 @@ export function inningsCard(inn: InningsState, keeper: string, roster: Roster): 
   for (const bl of bat.values()) bl.sr = bl.balls ? r2((bl.runs * 100) / bl.balls) : 0;
   extras.total = extras.wides + extras.noBalls + extras.byes + extras.legByes;
 
-  return {
+  const card: InningsCard = {
     index: inn.index, superOver: inn.superOver, battingTeam: inn.battingTeam, bowlingTeam: inn.bowlingTeam,
     runs: inn.runs, wickets: inn.wickets, legal: inn.legal, overs: oversString(inn.legal), maxOvers: inn.maxOvers,
     allOut: inn.wickets >= inn.maxWickets, target: inn.target,
     batting: [...bat.values()], didNotBat: inn.order.slice(inn.next), bowling: [...bowl.values()],
     extras, fallOfWickets: fow, partnerships: parts, overByOver: [...overs.values()].sort((a, b) => a.over - b.over), fielding,
+  };
+  // v5 events carry a `review` key (null when nothing went upstairs); older engines never get this block.
+  if (inn.balls.some((b) => "review" in b)) card.reviews = reviewCounts(inn);
+  return card;
+}
+
+function reviewCounts(inn: InningsState): NonNullable<InningsCard["reviews"]> {
+  const side = (s: "batting" | "fielding"): ReviewCount => {
+    const c: ReviewCount = { taken: 0, overturned: 0, umpiresCall: 0, lost: 0, left: reviewsLeftIn(inn.balls, s, inn.superOver > 0) };
+    for (const b of inn.balls) {
+      const r = b.review;
+      if (r?.kind !== "drs" || r.by !== s) continue;
+      c.taken++;
+      if (r.result === "overturned") c.overturned++;
+      else if (r.result === "umpires_call") c.umpiresCall++;
+      else c.lost++;
+    }
+    return c;
+  };
+  const tv = { out: 0, notOut: 0 };
+  for (const b of inn.balls) if (b.review?.kind === "third_umpire") { if (b.review.out) tv.out++; else tv.notOut++; }
+  return { batting: side("batting"), fielding: side("fielding"), thirdUmpire: tv };
+}
+
+/** End-of-over summary (v5 UI card) – see overSummary. */
+export interface OverCard {
+  /** 1-based over number (the over that just ended). */
+  over: number;
+  /** Runs conceded in the over (incl. extras) and wickets that fell in it. */
+  runs: number;
+  wickets: number;
+  /** Every delivery of the over, extras included, in order. */
+  balls: BallEvent[];
+  /** Innings score after the over. */
+  score: [number, number];
+  /** Current run rate after the over (2 dp). */
+  crr: number;
+  /** Required run rate for the rest of a chase (2 dp), null when not chasing or already decided. */
+  rrr: number | null;
+  /** The two batters at the crease after the over (striker first) with their runs / balls so far; [] after the last wicket. */
+  batters: { id: string; runs: number; balls: number }[];
+  /** The bowler of the over with his figures so far. */
+  bowler: { id: string; overs: string; runs: number; wickets: number };
+  /** Current partnership after the over (legal balls). */
+  partnership: { runs: number; balls: number };
+  /** First-innings projection at the current rate (main innings only), null otherwise. */
+  projected: number | null;
+}
+
+/**
+ * Pure end-of-over summary for over `overIndex` (0-based) of an innings, from the ball log only – works for the over
+ * that just ended and for any earlier one. Null when that over has no deliveries.
+ */
+export function overSummary(inn: InningsState, overIndex: number): OverCard | null {
+  const lastIdx = inn.balls.reduce((acc, b, i) => (b.over === overIndex ? i : acc), -1);
+  if (lastIdx < 0) return null;
+  const upto = inn.balls.slice(0, lastIdx + 1);
+  const balls = upto.filter((b) => b.over === overIndex);
+  const last = upto[upto.length - 1];
+  const legal = upto.filter((b) => b.legal).length;
+  const [r, w] = last.score;
+  const bowlerId = balls[0].bowler;
+  let bRuns = 0, bWkts = 0, bBalls = 0;
+  const bat = new Map<string, { runs: number; balls: number }>();
+  let pRuns = 0, pBalls = 0;
+  for (const b of upto) {
+    if (b.bowler === bowlerId) {
+      bRuns += b.runs + (b.extras && (b.extras.kind === "wd" || b.extras.kind === "nb") ? b.extras.runs : 0);
+      if (b.legal) bBalls++;
+      if (b.wicket?.bowler) bWkts++;
+    }
+    if (b.extras?.kind !== "wd") {
+      const s = bat.get(b.striker) ?? { runs: 0, balls: 0 };
+      s.runs += b.runs;
+      s.balls += 1;
+      bat.set(b.striker, s);
+    }
+    pRuns += b.total;
+    if (b.legal) pBalls++;
+    if (b.wicket) { pRuns = 0; pBalls = 0; }
+  }
+  // Who is in after the over: the next delivery's pair, or the innings' current pair after its last ball.
+  const next = inn.balls[lastIdx + 1];
+  const pair = next ? [next.striker, next.nonStriker] : [inn.striker, inn.nonStriker];
+  const batters = pair.filter((id) => id).map((id) => ({ id, ...(bat.get(id) ?? { runs: 0, balls: 0 }) }));
+  const maxBalls = inn.maxOvers * 6;
+  const left = maxBalls - legal;
+  const rrr = inn.target !== null && r < inn.target && left > 0 && w < inn.maxWickets ? r2(((inn.target - r) * 6) / left) : null;
+  const crr = legal ? r2((r * 6) / legal) : 0;
+  return {
+    over: overIndex + 1,
+    runs: balls.reduce((s, b) => s + b.total, 0),
+    wickets: balls.filter((b) => b.wicket).length,
+    balls, score: [r, w], crr, rrr, batters,
+    bowler: { id: bowlerId, overs: oversString(bBalls), runs: bRuns, wickets: bWkts },
+    partnership: { runs: pRuns, balls: pBalls },
+    projected: inn.target === null && inn.superOver === 0 && legal > 0 ? Math.round(r + ((r * 6) / legal) * (left / 6)) : null,
   };
 }
 

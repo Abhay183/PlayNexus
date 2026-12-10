@@ -7,7 +7,7 @@ import {
   aggregateStats, AI_AGGRESSION_DELTA, AI_RATING_DELTA, applyAction, buildScorecard, computeAwards, computeTable, conditionsFor, createMatch, DEFAULT_POINTS_RULE,
   DIFFICULTIES, tuningFor, ENGINE_VERSION, FIELD_PRESETS, finalFixture, generateFixtures, isConditions, leaders, MAX_OVERS, MAX_OVERSEAS, MAX_SUPER_OVERS,
   maxOutfielders, maxOversPerBowler, MIN_BOWLING_OPTIONS, MIN_OVERS, OVERS_PRESETS, parseBatInput, PITCHES, PRESET_OUT, validatePointsRule, WEATHERS, type Conditions,
-  type PointsRule, parseBowlInput, phaseOf, playoffStart, qualifier2, redactState, simulateMatch, subRoster, SUPPORTED_ENGINE_VERSIONS, TIMING_CLAMP_MS,
+  type PointsRule, parseBowlInput, REVIEWS_PER_INNINGS, REVIEWS_PER_SUPER_OVER, phaseOf, playoffStart, qualifier2, redactState, simulateMatch, subRoster, SUPPORTED_ENGINE_VERSIONS, TIMING_CLAMP_MS,
   userBallCount, leagueGamesPerTeam, competitionFinish, competitionStageLabel, COMPETITION_LIMITS, progressCompetition, type CompetitionStructure, type PlayedFixture, type BallEvent, type Difficulty, type Fixture, type MatchAction, type MatchConfig, type MatchResult, type MatchState, type Overs,
   type PlayerSeasonStats, type Roster, type Scorecard, type SeasonLength, type TableRow,
 } from "./engine";
@@ -119,6 +119,8 @@ export class LeagueService {
         pointsRule: DEFAULT_POINTS_RULE, tieRules: TIE_RULES, timingClampMs: TIMING_CLAMP_MS,
         difficulty: Object.fromEntries(DIFFICULTIES.map((d) => [d, { ...tuningFor(d, ENGINE_VERSION), aiRatingDelta: AI_RATING_DELTA[d], aiAggression: AI_AGGRESSION_DELTA[d] }])),
         maxActiveSeasons: MAX_ACTIVE_SEASONS, minBallIntervalMs: MIN_BALL_INTERVAL_MS,
+        /** Engine v5 DRS allowance (unsuccessful reviews per team per innings; umpire's call keeps the review). */
+        reviews: { perInnings: REVIEWS_PER_INNINGS, perSuperOver: REVIEWS_PER_SUPER_OVER },
         tournaments: { maxActive: MAX_ACTIVE_TOURNAMENTS, limits: COMPETITION_LIMITS, xpTitlePerTeam: XP_TOURNAMENT_TITLE_PER_TEAM },
         xp: { match: XP_MATCH, winBonus: XP_MATCH_WIN_BONUS, title: XP_TITLE, minBallsForXp: MIN_BALLS_FOR_XP },
       },
@@ -571,7 +573,8 @@ export class LeagueService {
     const overKey = p0 && (p0.kind === "BAT" || p0.kind === "BOWL") ? `${p0.innings}:${p0.over}` : null;
     for (const a of actions) {
       const p = state.pending;
-      // An /over submission never spills into the next over or innings; extra inputs are ignored.
+      // An /over submission never spills into the next over or innings, and stops at a v5 REVIEW (the user must answer
+      // it – the AI never does); extra inputs are ignored.
       if (overKey && balls > 0 && (!p || (p.kind !== "BAT" && p.kind !== "BOWL") || `${p.innings}:${p.over}` !== overKey)) break;
       const r = applyAction(state, a);
       if (!r.ok) {
@@ -580,6 +583,7 @@ export class LeagueService {
       }
       state = r.state;
       events.push(...r.events);
+      // Only deliveries count for the per-ball interval: REVIEW / toss / XI / bowler / field / SIM answers are exempt.
       if (a.type === "BAT" || a.type === "BOWL") balls++;
     }
     const now = new Date();
@@ -649,6 +653,7 @@ export class LeagueService {
   /** Builds BAT/BOWL actions from raw inputs according to what the match is waiting for, stopping at the end of the over. */
   static overActions(st: MatchState, inputs: unknown[]): MatchAction[] | { error: string } {
     const p = st.pending;
+    if (p?.kind === "REVIEW") return { error: "Answer the review first (take it or accept the decision)" };
     if (!p || (p.kind !== "BAT" && p.kind !== "BOWL")) return { error: "Not expecting a ball now" };
     const out: MatchAction[] = [];
     for (const raw of inputs) {

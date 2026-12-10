@@ -85,6 +85,11 @@ export class BowlerDto extends ActMetaDto {
   @IsString() @Length(1, 64) playerId: string;
 }
 
+/** Engine v5: answer to a pending REVIEW – take the review (true) or accept the on-field decision (false). */
+export class ReviewDto extends ActMetaDto {
+  @IsBoolean() take: boolean;
+}
+
 /** `input` is validated strictly by the engine (exact keys, types, ranges). */
 export class BallDto extends ActMetaDto {
   @IsObject() input: Record<string, unknown>;
