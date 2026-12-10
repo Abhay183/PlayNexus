@@ -13,7 +13,7 @@ import { CLIPS, clipMark, type Gait, GAIT_SPEED } from "./anim";
 import { clamp, dist2, hash32, mulberry, type V2, type V3, yawTo } from "./math";
 import { arcMs, type BallSample, type BallSeg, flyTimeAtDistance, flyTo, planDelivery, rollTimeFraction, rollTo, sampleBall, type DeliveryPlan } from "./physics";
 import {
-  type BallAt, type CatchStyle, DIVE_FWD, DIVE_SIDE, type DivePlan, eventFielding, type FieldingPlay, isV4Fielding, LEAP, planBeatenDive, planDivingStop, SPRINT, sprintAccelFrac, sprintDist, sprintMs,
+  type BallAt, type CatchStyle, chaseShortfall, DIVE_FWD, DIVE_SIDE, diveSpan, type DivePlan, EFFORT, eventFielding, type FieldingPlay, isV4Fielding, LEAP, planBeatenDive, planDivingStop, SPRINT, sprintAccelFrac, sprintDist, sprintMs,
 } from "./fielding";
 import type { CameraMode, MatchContext, OverlayKind, OverlayPayload, SceneCue, ScenePlayer } from "./types";
 import {
@@ -571,7 +571,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
       const tCross = A + (tStop - A) * 0.9;
       const ch = nearestFielder(fs, stop[0], stop[1]);
       tl.chaser = ch.id;
-      b.move(ch.id, A + 250, [stop[0] * 0.92, stop[1] * 0.92], "sprint", { clip: "slide" });
+      tl.play = chaseToRope(ch.id, [stop[0] * 0.97, stop[1] * 0.97], tCross, stop);
       tl.outcome = tCross; cue(tCross, "boundary", 0.7);
       ump(tCross + 400, "sigWide");
       overlay(tCross + 400, "WIDE", { runs: xs });
@@ -592,7 +592,14 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const dirB: V2 = [extra === "lb" ? -off * 0.7 : fine * 0.35, extra === "lb" ? -0.7 : -1];
     const nn = Math.hypot(dirB[0], dirB[1]); dirB[0] /= nn; dirB[1] /= nn;
     let t0 = A;
-    if (extra === "lb") { playShot("pull", -1); cue(A, "pad", 0.5); } else { playShot("leave", 0); b.lunge("keeper", A + 60, "diveRight", [H.keeper[0] - off * 1.2, H.keeper[1]], 400, yawFace(0), { flip: off > 0 }); t0 = A; }
+    if (extra === "lb") { playShot("pull", -1); cue(A, "pad", 0.5); } else {
+      playShot("leave", 0);
+      // The keeper only dives when it is getting away from him (a four, or a ball well wide of him); a quick single
+      // bye is a fumble on his feet.
+      if (xs >= 4 || Math.abs(arrive[0]) > 0.7) b.lunge("keeper", A + 60, "diveRight", [H.keeper[0] - off * 1.2, H.keeper[1]], 400, yawFace(0), { flip: off > 0 });
+      else b.play("keeper", A - 280, "fumble", yawFace(0));
+      t0 = A;
+    }
     const L = xs >= 4 ? distToRing(arrive[0], arrive[1], dirB[0], dirB[1], BOARD_R - 0.8) : 22 + xs * 9;
     const stop: V2 = [arrive[0] + dirB[0] * L, arrive[1] + dirB[1] * L];
     const v0 = xs >= 4 ? 24 : 15;
@@ -602,7 +609,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     if (xs >= 4) {
       const ropeD = distToRing(arrive[0], arrive[1], dirB[0], dirB[1]);
       const tCross = tStop - (tStop - t0) * (1 - rollTimeFraction(ropeD / L, 0.2));
-      b.move(ch.id, A + 250, [stop[0] * 0.93, stop[1] * 0.93], "sprint", { clip: "slide" });
+      tl.play = chaseToRope(ch.id, [stop[0] * 0.97, stop[1] * 0.97], tCross, stop);
       tl.outcome = tCross;
       cue(tCross, "four", 0.8);
       ump(tCross + 400, extra === "b" ? "sigBye" : "sigLegBye");
@@ -709,7 +716,10 @@ export function buildTimeline(inp: BuildInput): Timeline {
     tl.contact = A;
     playShot(autoShot(), shotAim());
     cue(A, "bat", 0.9);
-    const dd = dir ?? [0, 1];
+    // A four along the ground finds a gap: within the region's sector, aim where the fielders have least chance (a
+    // dive is then only on when the gap really is narrow). A misfield, or a dive the commentary calls, keeps the line.
+    const keepLine = fpE?.kind === "misfield" || /\bdives\b/.test(ev?.commentary ?? "");
+    const dd: V2 = dir ? (keepLine ? dir : gapAim(dir)) : [0, 1];
     const L = distToRing(contactPt[0], contactPt[1], dd[0], dd[1], BOARD_R - 0.8);
     const ropeD = distToRing(contactPt[0], contactPt[1], dd[0], dd[1]);
     const stop: V2 = [contactPt[0] + dd[0] * L, contactPt[1] + dd[1] * L];
@@ -723,14 +733,23 @@ export function buildTimeline(inp: BuildInput): Timeline {
       const tStop = groundHit(stop, 30, 0.25, A);
       tCross = crossTime(A, tStop);
       const tHop = ball[ball.length - 1].t0;
-      const named = fpE?.kind === "beaten" ? actorOf(fpE.fielder) : null;
-      // v1–v3: derive the chase; v4 with no play = nobody got near it (no close dive).
+      const namedRaw = fpE?.kind === "beaten" ? actorOf(fpE.fielder) : null;
+      const named = namedRaw && namedRaw.startsWith("f") ? namedRaw : null;
+      // v1–v3: derive the chase; v4 with no play = nobody got near it.
       const notable = fpE ? fpE.kind === "beaten" : !v4;
-      const margin = 0.22 + rnd() * 0.36;
+      // The effort follows the physics: a fielder only dives when the ball is genuinely within a dive's reach (the
+      // commentary may call the dive, widening that a little, or say he could only watch, ruling it out).
+      const said = ev?.commentary ?? "";
+      const called = /\bdives\b/.test(said), onlyWatch = /\bonly watch\b/.test(said);
+      const diveLimit = onlyWatch ? -Infinity : called ? EFFORT.diveGapCalled : EFFORT.diveGap;
       let best: { id: ActorId; p: DivePlan; late: boolean } | null = null;
       if (notable) {
-        const cands = named && named.startsWith("f") ? fs.filter((f) => f.id === named) : fs;
+        const cands = named ? fs.filter((f) => f.id === named) : fs;
         for (const f of cands) {
+          const s = chaseShortfall(f.home, ballAt, earliest, tHop, tCross - 100);
+          if (s.gap > diveLimit) continue;
+          // Hands at full stretch miss by the real gap (never less than a believable fingertip miss).
+          const margin = Math.max(s.gap, 0.18) + rnd() * 0.18;
           const p = planBeatenDive(f.home, ballAt, earliest, tHop, tCross - 100, margin);
           if (!p) continue;
           // Prefer a fielder who reacts at once (a big wait would mean he could have stopped it).
@@ -743,9 +762,8 @@ export function buildTimeline(inp: BuildInput): Timeline {
         beatenDive(best.id, best.p, stop);
         tl.play = "beaten-dive";
       } else {
-        chaser = named && named.startsWith("f") ? named : fastestTo(crossPt, tCross);
-        chaseToRope(chaser, crossPt, tCross, stop);
-        tl.play = "chase-slide";
+        chaser = named ?? fastestTo(crossPt, tCross);
+        tl.play = chaseToRope(chaser, crossPt, tCross, stop, !onlyWatch);
       }
       if (!tl.fielding && notable) { tl.fielding = { kind: "beaten", fielder: playerOf(chaser) }; tl.fieldingSource = "derived"; }
       backUp(stop, A + 450, [chaser], 12);
@@ -762,7 +780,8 @@ export function buildTimeline(inp: BuildInput): Timeline {
     if (!inp.reducedMotion) {
       const effT = tl.effort ? tl.effort.t : tCross;
       cam(A + 250, "ball", "ball", false);
-      cam(clamp(effT - 1300, A + 450, A + 900), "chase", chaser);
+      // Nobody near it: stay with the ball racing to the boards instead of cutting to a fielder who is not involved.
+      if (tl.play !== "watch-four") cam(clamp(effT - 1300, A + 450, A + 900), "chase", chaser);
       cam(tCross + 1100, "celebration", "striker");
     } else cam(tCross - 200, "overview", "ball");
     end = tCross + 2300;
@@ -1139,15 +1158,72 @@ export function buildTimeline(inp: BuildInput): Timeline {
     tl.effort = { actor: id, t: p.tPass, hands: [p.hands[0], p.hands[1], 0.15], ball: [p.ball[0], p.ball[1], p.ball[2]], margin: p.margin };
   }
 
-  /** Nobody can get close: the chaser sprints flat out for the rope and slides as it crosses, metres short. */
-  function chaseToRope(id: ActorId, C: V2, tCross: number, stop: V2) {
+  /**
+   * Direction (within ±14° of `base`, i.e. the same region) that a hard-hit ground ball beats the field by the most:
+   * for each fielder, the closest his hands can get at full stretch (sprint from reaction + forward dive) to the ball
+   * on its way to the rope. A little randomness keeps fours from all splitting the same two fielders.
+   */
+  function gapAim(base: V2): V2 {
+    const span = diveSpan(DIVE_FWD), v0 = 30, e = 0.25;
+    let best: V2 = base, bestScore = -Infinity;
+    for (let deg = -14; deg <= 14; deg += 2) {
+      const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+      const u: V2 = [base[0] * c - base[1] * sn, base[0] * sn + base[1] * c];
+      const ropeD = distToRing(contactPt[0], contactPt[1], u[0], u[1]);
+      const hopD = Math.min(ropeD * 0.18, 6), Lr = Math.max(1, ropeD - hopD);
+      const decel = (v0 * v0 * (1 - e * e)) / (2 * Lr);
+      let score = Infinity;
+      for (const f of fs) {
+        for (let sAlong = hopD; sAlong <= ropeD; sAlong += 1.5) {
+          const sr = sAlong - hopD;
+          const t = A + 150 + (1000 * (v0 - Math.sqrt(Math.max(0, v0 * v0 - 2 * decel * sr)))) / decel;
+          const x = contactPt[0] + u[0] * sAlong, y = contactPt[1] + u[1] * sAlong;
+          const g = dist2(f.home[0], f.home[1], x, y) - sprintDist(t - DIVE_FWD.mark - earliest) - span;
+          if (g < score) score = g;
+        }
+      }
+      score += rnd() * 1.2 - Math.abs(deg) * 0.02;
+      if (score > bestScore) { bestScore = score; best = u; }
+    }
+    return best;
+  }
+
+  /**
+   * No dive is on: the chaser's effort matches how close he can really get when it crosses the rope.
+   *  - he arrives with the ball (within a slide's reach): flat-out sprint and a slide at the rope – "chase-slide";
+   *  - he is a few metres short: sprints, sees it is gone, eases up and watches it hit the boards – "chase-ease";
+   *  - hopelessly far (a ring fielder as it races past): a couple of steps and he watches it go – "watch-four".
+   */
+  function chaseToRope(id: ActorId, C: V2, tCross: number, stop: V2, allowSlide = true): string {
     const h = b.where(id);
     const D = dist2(h[0], h[1], C[0], C[1]);
     const ux = (C[0] - h[0]) / Math.max(D, 1e-3), uy = (C[1] - h[1]) / Math.max(D, 1e-3);
+    // How far short he is at the moment it crosses if he goes flat out at once (the slide covers ~2.8 m).
+    const short = D - 1.2 - sprintDist(tCross - earliest);
+    ballAt(tCross, tmpV);
+    const ballX = tmpV[0], ballY = tmpV[1], ballZ = tmpV[2];
+    if (short > EFFORT.noChase || D < 3) {
+      const P: V2 = [h[0] + ux * Math.min(2.5, D * 0.5), h[1] + uy * Math.min(2.5, D * 0.5)];
+      b.move(id, earliest + 60, P, "jog", { ms: 900, clip: "watch", ease: "dec", face: at(stop[0], stop[1]) });
+      tl.effort = { actor: id, t: tCross, hands: [P[0], P[1], 1], ball: [ballX, ballY, ballZ], margin: Math.hypot(ballX - P[0], ballY - P[1]) };
+      return "watch-four";
+    }
+    if (!allowSlide || short > EFFORT.slideGap) {
+      // Flat out until it is clearly gone (earlier the further behind he is), then pulls up over a few strides.
+      const tGive = Math.max(earliest + 700, tCross - 450 - clamp((short - EFFORT.slideGap) * 45, 0, 1000));
+      const run = Math.max(0, Math.min(D - 3.5, sprintDist(tGive - earliest)));
+      const P: V2 = [h[0] + ux * run, h[1] + uy * run];
+      const tArr = b.sprint(id, earliest, P, { clip: "ready" });
+      const ease = Math.min(3.2, Math.max(0.8, D - run - 1.5));
+      const Q: V2 = [P[0] + ux * ease, P[1] + uy * ease];
+      b.move(id, tArr, Q, "jog", { ms: 950, clip: "watch", ease: "dec", face: at(stop[0], stop[1]) });
+      tl.effort = { actor: id, t: tCross, hands: [Q[0], Q[1], 1], ball: [ballX, ballY, ballZ], margin: Math.hypot(ballX - Q[0], ballY - Q[1]) };
+      return "chase-ease";
+    }
     const run = Math.min(D - 1.2, sprintDist(tCross - 300 - earliest));
     if (run < 1.5) {
       b.move(id, earliest, [h[0] + ux * 1.5, h[1] + uy * 1.5], "jog", { ms: 700, clip: "watch", face: at(stop[0], stop[1]) });
-      return;
+      return "watch-four";
     }
     const P: V2 = [h[0] + ux * run, h[1] + uy * run];
     const tArr = b.sprint(id, Math.max(earliest, tCross - 300 - sprintMs(run)), P);
@@ -1159,6 +1235,7 @@ export function buildTimeline(inp: BuildInput): Timeline {
     ballAt(tCross, tmpV);
     const hx = slideTo[0] + ux * 0.6, hy = slideTo[1] + uy * 0.6;
     tl.effort = { actor: id, t: tCross, hands: [hx, hy, 0.15], ball: [tmpV[0], tmpV[1], tmpV[2]], margin: Math.hypot(tmpV[0] - hx, tmpV[1] - hy) };
+    return "chase-slide";
   }
 
   /** Four off a misfield: straight at a ring fielder, through his hands, he turns and chases it to the rope. */
@@ -1297,9 +1374,9 @@ export function buildTimeline(inp: BuildInput): Timeline {
     if (!v4) {
       // v1–v3: add the effort the old events could not describe (cosmetic; the result is unchanged).
       const r = rnd();
-      if (n === 0) return r < 0.4 ? divingStop(0, null, dd0) : ringStop(dd0);
+      if (n === 0) return r < 0.16 ? divingStop(0, null, dd0) : ringStop(dd0);
       if (n === 1 && r < 0.18) return routine(n, dd0, { direct: rnd() < 0.65, fielder: null });
-      if (n === 1 && r < 0.3) return divingStop(1, null, dd0);
+      if (n === 1 && r < 0.24) return divingStop(1, null, dd0);
     }
     return n === 0 ? ringStop(dd0) : routine(n, dd0, null);
   }
@@ -1324,7 +1401,8 @@ export function buildTimeline(inp: BuildInput): Timeline {
     const r = runBetween(n, A + 380, null, 1.4, 0, diver);
     // Deep twos / threes: a sliding pick-up at the end of the sprint (slide continues the run).
     const hD = dist2(ch.home[0], ch.home[1], stop[0], stop[1]);
-    const slide = n >= 2 && hD > 4 && rnd() < 0.7;
+    // Only after a long, hard run (cutting it off before the rope); otherwise a normal pick-up on the move.
+    const slide = n >= 2 && hD > 10 && rnd() < 0.45;
     const pre: V2 = slide ? [stop[0] - ((stop[0] - ch.home[0]) / hD) * 1.8, stop[1] - ((stop[1] - ch.home[1]) / hD) * 1.8] : stop;
     const tArr = b.sprint(ch.id, slide ? Math.max(earliest, tStop - 380 - sprintMs(hD - 1.8)) : earliest, pre, { clip: "ready" });
     let tPick: number;

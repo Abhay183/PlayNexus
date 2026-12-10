@@ -185,6 +185,30 @@ export function planBeatenDive(from: V2, ball: BallAt, earliest: number, tLo: nu
   return null;
 }
 
+/**
+ * Honest reach: the fielder reacts at `earliest`, sprints flat out and (if it helps) dives forward. Returns the
+ * smallest gap (m) between his hands at full stretch and the ball on the ground over [tLo, tHi], and when it occurs.
+ * gap ≤ 0 means he could get a hand to it; a gap of a few metres means a dive would be pointless.
+ */
+export function chaseShortfall(from: V2, ball: BallAt, earliest: number, tLo: number, tHi: number, step = 20): { gap: number; t: number } {
+  const span = diveSpan(DIVE_FWD);
+  const p: V3 = [0, 0, 0];
+  let best = { gap: Infinity, t: tHi };
+  for (let t = Math.max(tLo, earliest + DIVE_FWD.mark); t <= tHi; t += step) {
+    ball(t, p);
+    if (p[2] > 0.7) continue;
+    const gap = Math.hypot(p[0] - from[0], p[1] - from[1]) - sprintDist(t - DIVE_FWD.mark - earliest) - span;
+    if (gap < best.gap) best = { gap, t };
+  }
+  return best;
+}
+
+/**
+ * When a fielder commits to a full-length dive on a four: only when the ball is genuinely within a dive's reach.
+ * Gaps (m) at full stretch; past these he chases (and slides only if he arrives at the rope with the ball).
+ */
+export const EFFORT = { diveGap: 0.6, diveGapCalled: 1.8, slideGap: 2.4, noChase: 28 } as const;
+
 export interface StopPlan {
   /** The ball reaches the hands at this time. */
   tStop: number;

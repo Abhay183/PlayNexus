@@ -17,7 +17,7 @@ export const SAMPLE_KEYS: { key: string; label: string }[] = [
   { key: "runs-3", label: "3 runs" }, { key: "four", label: "Four" }, { key: "six", label: "Six" }, { key: "wide", label: "Wide" }, { key: "noball", label: "No-ball" },
   { key: "byes", label: "Byes" }, { key: "leg-byes", label: "Leg-byes" }, { key: "bowled", label: "Bowled" }, { key: "caught-deep", label: "Caught (deep)" },
   { key: "caught-dive", label: "Caught (diving)" }, { key: "caught", label: "Caught (infield)" }, { key: "caught-keeper", label: "Caught behind" },
-  { key: "caught-bowler", label: "Caught & bowled" }, { key: "lbw", label: "LBW" }, { key: "stumped", label: "Stumped" }, { key: "run-out", label: "Run out" }, { key: "hit-wicket", label: "Hit wicket" },
+  { key: "caught-bowler", label: "Caught & bowled" }, { key: "four-chase", label: "Four (chased, eases up)" }, { key: "four-watch", label: "Four (no chance, watches)" }, { key: "lbw", label: "LBW" }, { key: "stumped", label: "Stumped" }, { key: "run-out", label: "Run out" }, { key: "hit-wicket", label: "Hit wicket" },
 ];
 
 /** Engine v4 fielding plays (real engine events carrying `BallEvent.fielding`) – one sample of each. */
@@ -50,11 +50,16 @@ export function findSamples(maxMatches = 60, roster: Roster = DEFAULT_ROSTER, wi
         const ctx = sceneContextFor(st, inn, ev);
         if (!ctx) continue;
         let key: string;
+        let pk: string | null = null;
         if (ev.extras?.kind === "nb") key = "noball";
         else if (ev.extras?.kind === "wd") key = "wide";
-        else key = buildTimeline({ delivery: ev.delivery, ctx, event: ev }).kind;
+        else {
+          const tl = buildTimeline({ delivery: ev.delivery, ctx, event: ev });
+          key = tl.kind;
+          if (key === "four") pk = tl.play === "chase-ease" ? "four-chase" : tl.play === "watch-four" ? "four-watch" : null;
+        }
         const fk = withFielding ? fieldingKey(ev) : null;
-        for (const kk of [key, fk]) {
+        for (const kk of [key, fk, pk]) {
           if (!kk || found.has(kk) || !keys.some((s) => s.key === kk)) continue;
           const nx = inn.balls[k + 1];
           const next = nx ? sceneContextFor(st, inn, nx) : null;

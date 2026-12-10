@@ -12,6 +12,9 @@ import { mulberry, type V3 } from "./math";
 import { planDelivery, sampleBall } from "./physics";
 import { DIVE_FWD, DIVE_SIDE, diveSpan, eventFielding, type FieldingPlay, isFieldingPlay, planBeatenDive, planDivingStop, runEase, SPRINT, sprintDist, sprintMs, withFielding } from "./fielding";
 import { FIELDING_KEYS, findSamples, type SampleBall } from "./samples";
+import { sceneContextFor } from "./context";
+import { DEFAULT_ROSTER } from "../../../../league/engine/data";
+import { simulateMatch } from "../../../../league/engine/match";
 import { BOUNDARY_R, CONTACT_Y, PITCH_LEN, flightMs, fromCentre } from "./world";
 
 const allSamples: SampleBall[] = findSamples(100, undefined, true);
@@ -395,10 +398,12 @@ test("intercept maths: a planned beaten dive ends a hand-width short at full str
   assert.ok(st.slack >= 0 && st.start >= 190, "a ring fielder 2.2 m from the line gets there in time");
 });
 
-test("four: the chasing fielder dives and the ball beats his hands by a small margin at full stretch (v4 + derived)", () => {
+test("four: when the chasing fielder dives, the ball beats his hands by a small margin at full stretch (v4 + derived)", () => {
+  let dived = 0;
   for (const s of [fpByKey("fp-beaten"), legacy(byKey("four"))]) {
     const tl = full(s);
-    assert.equal(tl.play, "beaten-dive", s.key);
+    if (tl.play !== "beaten-dive") continue;
+    dived++;
     const e = tl.effort!;
     assert.ok(e.margin >= 0.15 && e.margin <= 0.7, `${s.key}: margin ${e.margin.toFixed(2)} m`);
     // The ball is where the plan says, and the gap is measured at that moment.
@@ -416,6 +421,38 @@ test("four: the chasing fielder dives and the ball beats his hands by a small ma
     const run = tl.tracks.find((x) => x.id === e.actor)!.actions.find((a) => a.ease === "run");
     if (run) assert.ok(run.m0 - tl.arrive < 900, `${s.key}: reacted ${Math.round(run.m0 - tl.arrive)} ms after contact`);
   }
+  assert.ok(dived >= 1, "at least one sample four is close enough for a dive");
+});
+
+test("four: effort matches the chance – dives only when it is within reach, never held back, no needless dives or slides", () => {
+  const teams = DEFAULT_ROSTER.teams.map((t) => t.id);
+  const plays: Record<string, number> = {};
+  let fours = 0;
+  for (const engine of [3, 4]) for (let i = 0; i < 3; i++) {
+    const st = simulateMatch({ matchId: `effort-${i}`, seed: `effort-${i}`, overs: 20, difficulty: "NORMAL", home: teams[i % teams.length], away: teams[(i + 3) % teams.length], roster: DEFAULT_ROSTER, engine });
+    for (const inn of st.innings) for (const ev of inn.balls) {
+      if (ev.boundary !== 4) continue;
+      const ctx = sceneContextFor(st, inn, ev);
+      if (!ctx) continue;
+      const tl = buildTimeline({ delivery: ev.delivery, ctx, event: ev });
+      fours++;
+      plays[tl.play] = (plays[tl.play] ?? 0) + 1;
+      const grounded = tl.tracks.filter((t) => t.id.startsWith("f") && t.actions.some((a) => a.clip === "diveFwd" || a.clip === "slide"));
+      if (tl.play === "beaten-dive") {
+        assert.deepEqual(grounded.map((t) => t.id), [tl.effort!.actor], "only the chaser dives");
+        const run = tl.tracks.find((t) => t.id === tl.effort!.actor)!.actions.find((a) => a.ease === "run");
+        if (run) assert.ok(run.m0 - tl.arrive - SPRINT.react < 400, `dive not held back (${Math.round(run.m0 - tl.arrive)} ms)`);
+      } else if (tl.play === "chase-slide") {
+        assert.ok(grounded.length === 1 && tl.effort!.margin < 6, `slides only when he gets there with it (${tl.effort!.margin.toFixed(1)} m)`);
+      } else {
+        assert.equal(grounded.length, 0, `${tl.play}: nobody dives or slides when it is out of reach`);
+      }
+    }
+  }
+  const onGround = ((plays["beaten-dive"] ?? 0) + (plays["chase-slide"] ?? 0)) / fours;
+  assert.ok(fours > 40, `enough fours (${fours})`);
+  assert.ok(onGround < 0.5, `most fours are chased, not dived at (${(onGround * 100).toFixed(0)}% on the ground: ${JSON.stringify(plays)})`);
+  assert.ok((plays["chase-ease"] ?? 0) + (plays["watch-four"] ?? 0) > 0 && (plays["beaten-dive"] ?? 0) > 0, JSON.stringify(plays));
 });
 
 test("saves get there in time: diving stop (hands meet the ball) and the boundary save (never crosses the rope)", () => {
