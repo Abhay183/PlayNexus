@@ -3,6 +3,8 @@ import { useEffect, useState, type RefObject } from "react";
 import type { GameDetail } from "@/lib/types";
 import { formatNumber } from "@/lib/format";
 import { KeyList } from "@/components/ui/kbd";
+import { ControlsTable } from "@/components/games/game-guide";
+import { guideFor } from "@/lib/game-guides";
 
 const MIN_SIDE = 250;
 
@@ -26,20 +28,23 @@ export function SidePanels({ stageRef, aspect, game, score, best, difficulty }: 
   }, [stageRef, aspect]);
   if (side < MIN_SIDE) return null;
   const w = Math.min(side - 48, 320);
+  const guide = guideFor(game.slug);
   const panel = "pointer-events-auto rounded-md border border-line bg-card p-4 animate-fade";
   return (
     <>
       <aside className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2" style={{ left: (side - w) / 2, width: w }} aria-label="Controls">
         <div className={panel}>
           <h3 className="mb-3 font-display text-lg font-semibold">Controls</h3>
-          <dl className="space-y-2.5 text-sm">
-            {game.controls.map((c) => (
-              <div key={c.action}>
-                <dt className="mb-1 text-xs text-muted">{c.action}</dt>
-                <dd><KeyList keys={c.keys} /></dd>
-              </div>
-            ))}
-          </dl>
+          {guide ? <div className="max-h-[60vh] overflow-y-auto"><ControlsTable controls={guide.controls} compact /></div> : (
+            <dl className="space-y-2.5 text-sm">
+              {game.controls.map((c) => (
+                <div key={c.action}>
+                  <dt className="mb-1 text-xs text-muted">{c.action}</dt>
+                  <dd><KeyList keys={c.keys} /></dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </div>
       </aside>
       <aside className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2" style={{ right: (side - w) / 2, width: w }} aria-label="Run info">

@@ -8,7 +8,8 @@ import type { GameCard, GameDetail } from "@/lib/types";
 import { difficultyLabel, formatNumber, siteUrl } from "@/lib/format";
 import { LinkButton } from "@/components/ui/button";
 import { StatBlock, StatGroup } from "@/components/ui/primitives";
-import { KeyList } from "@/components/ui/kbd";
+import { ControlsTable, GameGuideFull, PlainControls } from "@/components/games/game-guide";
+import { guideFor } from "@/lib/game-guides";
 import { GameThumb } from "@/components/games/game-card";
 import { GameRail } from "@/components/games/game-rail";
 import { FavoriteToggle, ReportGame, ShareButton } from "@/components/games/game-actions";
@@ -44,6 +45,8 @@ export async function generateMetadata({ params }: PageProps<"/games/[slug]">): 
   };
 }
 
+const H2 = "mb-4 font-display text-[1.75rem] font-semibold leading-none";
+
 export default async function GameDetailPage({ params }: PageProps<"/games/[slug]">) {
   const { slug } = await params;
   const g = await getGame(slug);
@@ -68,6 +71,14 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
   const s = g.stats;
   const modes = [g.singlePlayer && "Single player", g.multiplayer && "Online multiplayer"].filter(Boolean).join(" and ");
   const inputs = [g.supportsKeyboard && "keyboard", g.supportsTouch && "touch screens"].filter(Boolean).join(" and ");
+  const guide = guideFor(g.slug);
+  const facts: [string, string][] = [
+    ["Genre", g.categories.map((c) => c.name).join(", ") || "–"],
+    ["Difficulty", difficultyLabel[g.difficulty]],
+    ["Players", modes || "–"],
+    ["Works with", inputs ? inputs[0].toUpperCase() + inputs.slice(1) : "–"],
+    ["Price", "Free, in your browser"],
+  ];
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
@@ -99,7 +110,7 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
             <span aria-hidden>·</span><span>{difficultyLabel[g.difficulty]}</span>
             {g.multiplayer && <><span aria-hidden>·</span><span>Plays online</span></>}
           </p>
-          <p className="mt-4 leading-relaxed text-fg/90">{g.description}</p>
+          <p className="mt-4 text-[1.0625rem] leading-relaxed text-fg/90">{g.shortDescription}</p>
           <div className="mt-6 flex flex-wrap gap-2">
             {g.singlePlayer && <LinkButton href={`/play/${g.slug}`} size="lg"><Play size={18} fill="currentColor" aria-hidden /> Play</LinkButton>}
             {g.multiplayer && <LinkButton href={`/multiplayer?game=${g.slug}`} size="lg" variant={g.singlePlayer ? "secondary" : "primary"}><Users size={18} aria-hidden /> Play online</LinkButton>}
@@ -107,7 +118,6 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
             <ShareButton title={g.title} />
           </div>
           <PersonalBest slug={g.slug} />
-          <p className="mt-5 text-sm text-muted">{modes}.{inputs && ` Works with ${inputs}.`}</p>
         </div>
       </div>
 
@@ -122,29 +132,53 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
         <p className="border-b border-line py-6 text-sm text-muted">Nobody has played this one yet, so there are no numbers to show.</p>
       )}
 
-      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-10">
-        <div className="min-w-0 space-y-12">
-          <section aria-labelledby="how-to-play">
-            <h2 id="how-to-play" className="mb-3 font-display text-[1.75rem] font-semibold leading-none">How to play</h2>
-            <p className="leading-relaxed text-fg/90">{g.instructions}</p>
-            {g.controls.length > 0 && (
-              <dl className="mt-5 border-t border-line">
-                {g.controls.map((c) => (
-                  <div key={c.action} className="flex items-center justify-between gap-4 border-b border-line py-2.5 text-sm">
-                    <dt className="text-muted">{c.action}</dt>
-                    <dd className="text-right"><KeyList keys={c.keys} /></dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </section>
-          <Reviews slug={g.slug} />
-          <ReportGame slug={g.slug} />
-        </div>
-        <section id="leaderboard" aria-labelledby="lb-h" className="min-w-0 scroll-mt-24">
-          <h2 id="lb-h" className="mb-3 font-display text-[1.75rem] font-semibold leading-none">Leaderboard</h2>
-          <LeaderboardTable source={g.slug} compact />
+      <nav aria-label="On this page" className="sticky top-16 z-10 -mx-4 overflow-x-auto border-b border-line bg-bg/95 px-4 backdrop-blur-sm sm:mx-0 sm:px-0">
+        <ul className="flex gap-6 whitespace-nowrap text-sm">
+          {[["about", "About"], ["how-to-play", "How to play"], ["controls", "Controls"], ["leaderboard", "Leaderboard"], ["reviews-section", "Reviews"]].map(([id, label]) => (
+            <li key={id}><a href={`#${id}`} className="inline-flex min-h-11 items-center text-muted transition-colors hover:text-fg">{label}</a></li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className="space-y-14 pt-10">
+        <section id="about" aria-labelledby="about-h" className="scroll-mt-32">
+          <h2 id="about-h" className={H2}>About this game</h2>
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <p className="max-w-prose leading-relaxed text-fg/90">{g.description}</p>
+            <dl className="h-fit divide-y divide-line rounded-md border border-line bg-card text-sm">
+              {facts.map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 px-4 py-2.5">
+                  <dt className="text-muted">{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </section>
+
+        <section id="how-to-play" aria-labelledby="how-h" className="scroll-mt-32">
+          <h2 id="how-h" className={H2}>How to play</h2>
+          {guide ? <GameGuideFull guide={guide} /> : <p className="max-w-prose leading-relaxed text-fg/90">{g.instructions}</p>}
+        </section>
+
+        {(guide?.controls.length || g.controls.length > 0) && (
+          <section id="controls" aria-labelledby="controls-h" className="scroll-mt-32">
+            <h2 id="controls-h" className={H2}>Controls</h2>
+            <p className="-mt-2 mb-4 text-sm text-muted">{inputs ? `Works with ${inputs}.` : null}{g.singlePlayer ? " On phones, Play opens the game full screen." : ""}</p>
+            {guide ? <ControlsTable controls={guide.controls} /> : <PlainControls controls={g.controls} />}
+          </section>
+        )}
+
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+          <section id="leaderboard" aria-labelledby="lb-h" className="min-w-0 scroll-mt-32">
+            <h2 id="lb-h" className={H2}>Leaderboard</h2>
+            <LeaderboardTable source={g.slug} compact />
+          </section>
+          <div id="reviews-section" className="min-w-0 scroll-mt-32 space-y-12">
+            <Reviews slug={g.slug} />
+            <ReportGame slug={g.slug} />
+          </div>
+        </div>
       </div>
 
       {similar.length > 0 && <div className="mt-14"><GameRail title="If you like this one" games={similar.filter((x) => x.slug !== g.slug)} /></div>}

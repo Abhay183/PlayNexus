@@ -8,6 +8,8 @@ import type { FinishResult, GameDetail } from "@/lib/types";
 import type { Difficulty, GameResult } from "@/games/types";
 import { playSfx } from "@/games/engine/sound";
 import { Kbd, KeyList } from "@/components/ui/kbd";
+import { GameGuideCompact } from "@/components/games/game-guide";
+import { guideFor } from "@/lib/game-guides";
 
 const sfx = (fn: () => void, effect: "click" | "select" = "click") => () => { playSfx(effect); fn(); };
 export const fmtTime = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
@@ -34,6 +36,8 @@ function Backdrop({ src }: { src: string | null }) {
 }
 
 export function HowToPlay({ game }: { game: GameDetail }) {
+  const guide = guideFor(game.slug);
+  if (guide) return <GameGuideCompact guide={guide} />;
   return (
     <div className="space-y-4 text-left">
       <p className="text-sm leading-relaxed text-fg/80">{game.instructions}</p>
@@ -97,7 +101,7 @@ export function StartScreen({ game, best, difficulty, setDifficulty, hasDifficul
                 )}
               </>
             ) : (
-              <div className="mt-4 max-h-[42dvh] overflow-y-auto pr-1 scrollbar-thin"><HowToPlay game={game} /></div>
+              <div className="mt-4 max-h-[42dvh] overflow-y-auto overscroll-contain border-b border-line pb-4 pr-1 scrollbar-thin"><HowToPlay game={game} /></div>
             )}
             <button onClick={sfx(onStart, "select")}
               className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded bg-accent py-3 font-display text-xl font-bold text-accent-ink transition-colors duration-150 hover:bg-[#ffc233] [@media(max-height:500px)]:mt-4">
@@ -147,7 +151,7 @@ export function PauseScreen({ game, score, elapsed, onResume, onRestart, exitHre
           <p className="text-right text-sm text-muted">Score <b className="font-display text-xl text-fg tabular-nums">{formatNumber(score)}</b><span className="mx-2 text-subtle">·</span>Time <b className="font-display text-xl text-fg tabular-nums">{fmtTime(elapsed)}</b></p>
         </div>
         {help ? (
-          <div className="mt-5"><HowToPlay game={game} /><button onClick={sfx(() => setHelp(false))} className="mt-4 min-h-11 text-sm font-medium text-fg underline-offset-4 hover:underline">Back</button></div>
+          <div className="mt-5"><div className="max-h-[50dvh] overflow-y-auto pr-1 scrollbar-thin"><HowToPlay game={game} /></div><button onClick={sfx(() => setHelp(false))} className="mt-4 min-h-11 text-sm font-medium text-fg underline-offset-4 hover:underline">Back</button></div>
         ) : (
           <div className="mt-5 space-y-2">
             <MenuButton primary onClick={sfx(onResume, "select")} autoFocus icon={<Play size={18} fill="currentColor" strokeWidth={1.75} />} label="Resume" hint="P" />

@@ -5,11 +5,14 @@ import { cn, formatNumber } from "@/lib/format";
 import type { GameCard, GameDetail, Leaderboard } from "@/lib/types";
 import { Avatar } from "@/components/ui/primitives";
 import { KeyList } from "@/components/ui/kbd";
+import { ControlsTable } from "@/components/games/game-guide";
+import { guideFor } from "@/lib/game-guides";
 
 const panel = "rounded-md border border-line bg-card p-4";
 const heading = "font-display text-xl font-semibold leading-tight";
 
 export function PlaySidebar({ game, board, similar }: { game: GameDetail; board: Leaderboard | null; similar: GameCard[] }) {
+  const guide = guideFor(game.slug);
   return (
     <aside className="grid content-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <section className={panel}>
@@ -55,17 +58,20 @@ export function PlaySidebar({ game, board, similar }: { game: GameDetail; board:
         <p className="mt-2 text-xs text-subtle">Updates about every 30 seconds.</p>
       </section>
 
-      {game.controls.length > 0 && (
+      {(guide?.controls.length || game.controls.length > 0) && (
         <section className={panel}>
           <h2 className={cn(heading, "mb-3")}>Controls</h2>
-          <dl className="space-y-2">
-            {game.controls.map((c) => (
-              <div key={c.action} className="flex items-start justify-between gap-3">
-                <dt className="pt-0.5 text-xs text-muted">{c.action}</dt>
-                <dd className="text-right"><KeyList keys={c.keys} /></dd>
-              </div>
-            ))}
-          </dl>
+          {guide ? <ControlsTable controls={guide.controls} compact /> : (
+            <dl className="space-y-2">
+              {game.controls.map((c) => (
+                <div key={c.action} className="flex items-start justify-between gap-3">
+                  <dt className="pt-0.5 text-xs text-muted">{c.action}</dt>
+                  <dd className="text-right"><KeyList keys={c.keys} /></dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <Link href={`/games/${game.slug}#how-to-play`} className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-muted transition-colors hover:text-fg">Full guide and scoring <ChevronRight className="h-4 w-4" aria-hidden /></Link>
         </section>
       )}
 

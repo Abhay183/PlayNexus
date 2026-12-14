@@ -457,10 +457,10 @@ function HudCell({ label, children, className, tone }: { label: string; children
 function HelpLayer({ game, onClose }: { game: GameDetail; onClose: () => void }) {
   return (
     <Layer>
-      <div className="w-full max-w-lg animate-zoom rounded-md border border-line bg-card p-5 shadow-float sm:p-6">
+      <div className="flex max-h-[min(42rem,calc(100dvh-2rem))] w-full max-w-lg animate-zoom flex-col rounded-md border border-line bg-card p-5 shadow-float sm:p-6">
         <h2 className="mb-4 font-display text-2xl font-semibold">How to play {game.title}</h2>
-        <HowToPlay game={game} />
-        <Button className="mt-6 w-full" onClick={() => { playSfx("click"); onClose(); }} autoFocus>Got it</Button>
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain border-b border-line px-1 pb-4 scrollbar-thin"><HowToPlay game={game} /></div>
+        <Button className="mt-4 w-full" onClick={() => { playSfx("click"); onClose(); }} autoFocus>Got it</Button>
       </div>
     </Layer>
   );
