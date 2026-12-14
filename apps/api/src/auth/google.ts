@@ -40,13 +40,20 @@ export function safeNext(next: unknown): string {
 }
 
 /** Exchange the code for tokens and return the verified identity. Throws on anything unexpected. */
-export async function exchangeCode(cfg: GoogleConfig, code: string, verifier: string, fetchImpl: typeof fetch = fetch): Promise<GoogleProfile> {
-  const res = await fetchImpl(GOOGLE_TOKEN_URL, {
+/**
+ * The parts of fetch used here, typed locally: the Vercel build type-checks against a global `Response`
+ * without ok/status/json (same reason as scripts/lib/cricsheet/source.ts).
+ */
+interface TokenResponse { ok: boolean; status: number; json(): Promise<unknown> }
+export type FetchLike = (url: string, init: { method: "POST"; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<unknown>;
+
+export async function exchangeCode(cfg: GoogleConfig, code: string, verifier: string, fetchImpl: FetchLike = fetch as unknown as FetchLike): Promise<GoogleProfile> {
+  const res = (await fetchImpl(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ code, client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: cfg.redirectUri, grant_type: "authorization_code", code_verifier: verifier }),
+    body: new URLSearchParams({ code, client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: cfg.redirectUri, grant_type: "authorization_code", code_verifier: verifier }).toString(),
     signal: AbortSignal.timeout(10_000),
-  });
+  })) as TokenResponse;
   if (!res.ok) throw new Error(`Google token endpoint returned ${res.status}`);
   const body = (await res.json()) as { id_token?: unknown };
   if (typeof body.id_token !== "string") throw new Error("No id_token in Google response");

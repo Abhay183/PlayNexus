@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { AuthService, NO_PASSWORD } from "../src/auth/auth.service";
-import { authUrl, decodeJwtPayload, exchangeCode, safeNext, usernameBase, verifyClaims } from "../src/auth/google";
+import { authUrl, decodeJwtPayload, exchangeCode, safeNext, usernameBase, verifyClaims, type FetchLike } from "../src/auth/google";
 
 const CFG = { clientId: "client-123.apps.googleusercontent.com", clientSecret: "secret", redirectUri: "http://localhost:3000/api/auth/google/callback" };
 const now = 1_800_000_000;
@@ -49,14 +49,14 @@ describe("google: authorization URL", () => {
 describe("google: code exchange", () => {
   it("posts the code + verifier and returns the verified profile", async () => {
     let body = "";
-    const fake = (async (_url: string, init: RequestInit) => { body = String(init.body); return new Response(JSON.stringify({ id_token: jwtOf(claims({ exp: Math.floor(Date.now() / 1000) + 300 })) }), { status: 200 }); }) as unknown as typeof fetch;
+    const fake: FetchLike = (async (_url: string, init: { body: string }) => { body = init.body; return { ok: true, status: 200, json: async () => ({ id_token: jwtOf(claims({ exp: Math.floor(Date.now() / 1000) + 300 })) }) }; });
     const p = await exchangeCode(CFG, "code-1", "ver-1", fake);
     assert.equal(p.sub, "g-1");
     const sent = new URLSearchParams(body);
     assert.equal(sent.get("code"), "code-1"); assert.equal(sent.get("code_verifier"), "ver-1"); assert.equal(sent.get("grant_type"), "authorization_code");
   });
   it("fails on a non-200 response", async () => {
-    const fake = (async () => new Response("{}", { status: 400 })) as unknown as typeof fetch;
+    const fake: FetchLike = async () => ({ ok: false, status: 400, json: async () => ({}) });
     await assert.rejects(exchangeCode(CFG, "c", "v", fake), /400/);
   });
 });
