@@ -16,12 +16,10 @@ export const REVALIDATE = {
   catalogue: 120,
   /** Category list (changes only when an admin edits categories or games). */
   categories: 300,
-  /** Historical IPL data: only changes when an admin runs a Cricsheet import. */
-  history: 86_400,
 } as const;
 
 /** Cache tags, so a future admin hook can call `revalidateTag()` instead of waiting for expiry. */
-export const TAGS = { games: "games", categories: "categories", leaderboards: "leaderboards", community: "community", history: "history" } as const;
+export const TAGS = { games: "games", categories: "categories", leaderboards: "leaderboards", community: "community" } as const;
 
 /**
  * Called when the API is unreachable or errors. If this render is a prerender (`next build` or a background
@@ -41,20 +39,5 @@ export async function publicGet<T>(path: string, revalidate: number, tags: strin
     if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
     await bailOutOfStaticOnOutage();
     return null;
-  }
-}
-
-/**
- * Historical IPL data (Cricsheet). It changes only when an admin runs an import, so it is kept in the data cache for
- * a day (tag "history"). 404/400 → null; other errors throw (error boundary) – after aborting any prerender, so an
- * outage is never cached.
- */
-export async function histGet<T>(path: string): Promise<T | null> {
-  try {
-    return await api<T>(`/history${path}`, { revalidate: REVALIDATE.history, tags: [TAGS.history] });
-  } catch (e) {
-    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
-    await bailOutOfStaticOnOutage();
-    throw e;
   }
 }

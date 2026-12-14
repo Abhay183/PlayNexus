@@ -14,7 +14,7 @@ function Pad({ k, label, children, className, large }: { k: string; label: strin
     <button
       type="button"
       aria-label={label}
-      className={cn("grid touch-none select-none place-items-center rounded-2xl border border-white/15 bg-white/10 text-white backdrop-blur active:bg-violet/60", large && "[&_svg]:h-7 [&_svg]:w-7", className ?? (large ? "h-[76px] w-[76px]" : "h-[56px] w-[56px]"))}
+      className={cn("grid touch-none select-none place-items-center rounded-md border border-line-strong bg-[#161616]/80 text-fg active:border-accent active:bg-accent active:text-accent-ink", large && "[&_svg]:h-7 [&_svg]:w-7", className ?? (large ? "h-[76px] w-[76px]" : "h-[56px] w-[56px]"))}
       onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); send("keydown", k); }}
       onPointerUp={() => send("keyup", k)}
       onPointerCancel={() => send("keyup", k)}
@@ -36,7 +36,7 @@ export function TouchControls({ mode }: { mode: GameClientMeta["touchControls"] 
 function Controls({ dpad, action }: { dpad: boolean; action: boolean }) {
   const large = useEffectivePreferences().largeTouch;
   return (
-    <div data-touch-controls={large ? "large" : "normal"} className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex items-end justify-between px-3">
+    <div data-touch-controls={large ? "large" : "normal"} className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex items-end justify-between px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-5">
       <div className="pointer-events-auto">
         {dpad ? (
           <div className={cn("grid grid-cols-3 grid-rows-3", large ? "gap-1.5" : "gap-1")}>

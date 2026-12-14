@@ -383,7 +383,7 @@ async function cachedDownload(url: string): Promise<{ path: string; sha: string;
 
 /** Cricsheet id -> men's international teams played for (T20I + ODI), with the latest match date per team. */
 async function loadInternationals(): Promise<{ byId: Map<string, Map<string, string>>; files: { url: string; sha: string; matches: number }[] }> {
-  const { readZip } = await import("../src/cricket-history/zip");
+  const { readZip } = await import("./lib/cricsheet/zip");
   const byId = new Map<string, Map<string, string>>();
   const files: { url: string; sha: string; matches: number }[] = [];
   for (const url of INTL_URLS) {
@@ -419,7 +419,7 @@ const emptyStats = (): SeasonStats => ({ m: 0, batInn: 0, runs: 0, balls: 0, out
  * wides/no-balls; runs conceded = bat runs + wides + no-balls; bowler wickets = bowler-credited kinds only.
  */
 async function loadOtherT20(need: Set<string>) {
-  const { readZip } = await import("../src/cricket-history/zip");
+  const { readZip } = await import("./lib/cricsheet/zip");
   const stats = new Map<string, Map<number, SeasonStats>>();
   const comps = new Map<string, Set<string>>();
   const files: { url: string; sha: string; matches: number }[] = [];

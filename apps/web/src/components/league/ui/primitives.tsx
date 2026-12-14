@@ -12,18 +12,17 @@ import { Crest } from "../team";
 /** "← League hub" style back link used at the top of every league page. */
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg pr-2 text-sm font-medium text-muted transition-colors hover:text-fg">
+    <Link href={href} className="inline-flex min-h-9 items-center gap-1.5 rounded pr-2 text-sm font-medium text-muted transition-colors hover:text-fg pointer-coarse:min-h-11">
       <ArrowLeft className="h-4 w-4" aria-hidden /> {children}
     </Link>
   );
 }
 
-/** Section heading with a short accent bar; optional right-hand action (link / button). */
+/** Section heading (display font, no decoration); optional right-hand action (link / button). */
 export function SectionTitle({ children, action, id, className }: { children: ReactNode; action?: ReactNode; id?: string; className?: string }) {
   return (
     <div className={cn("mb-3 flex items-end justify-between gap-3", className)}>
-      <h2 id={id} className="flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
-        <span aria-hidden className="h-4 w-1 rounded-full bg-gradient-to-b from-violet to-cyan" />
+      <h2 id={id} className="font-display text-[1.375rem] font-semibold leading-none">
         {children}
       </h2>
       {action}
@@ -33,16 +32,15 @@ export function SectionTitle({ children, action, id, className }: { children: Re
 
 export type CompetitionStatus = "ACTIVE" | "COMPLETED" | "ABANDONED";
 
-/** Status pill: In progress (live dot) / Completed / Abandoned. */
+/** Status label: In progress / Completed / Abandoned (flat badge). */
 export function StatusChip({ status, className }: { status: CompetitionStatus; className?: string }) {
   const map = {
-    ACTIVE: { text: "In progress", cls: "border-cyan/30 bg-cyan/10 text-cyan", dot: "bg-cyan" },
-    COMPLETED: { text: "Completed", cls: "border-success/30 bg-success/10 text-success", dot: "bg-success" },
-    ABANDONED: { text: "Abandoned", cls: "border-line bg-white/5 text-muted", dot: "bg-muted" },
+    ACTIVE: { text: "In progress", cls: "bg-accent-soft text-accent" },
+    COMPLETED: { text: "Completed", cls: "bg-success/15 text-success" },
+    ABANDONED: { text: "Abandoned", cls: "bg-white/[0.06] text-muted" },
   }[status];
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-bold uppercase tracking-wider", map.cls, className)}>
-      <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", map.dot, status === "ACTIVE" && "motion-safe:animate-pulse")} />
+    <span className={cn("inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded px-2 text-xs font-semibold", map.cls, className)}>
       {map.text}
     </span>
   );
@@ -53,14 +51,14 @@ export interface StatItem { label: string; short?: string; value: ReactNode; hin
 /** One row of compact stat tiles (tabular numerals); phones use the short labels so all tiles stay on one row. */
 export function StatStrip({ items, className }: { items: StatItem[]; className?: string }) {
   return (
-    <dl className={cn("grid auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:flex-wrap sm:gap-2", className)}>
+    <dl className={cn("grid auto-cols-fr grid-flow-col divide-x divide-line border-y border-line sm:flex sm:flex-wrap sm:border-y-0 sm:divide-x-0 sm:gap-x-8", className)}>
       {items.map((it) => (
-        <div key={it.label} className="min-w-0 rounded-xl border border-white/[0.07] bg-black/20 px-2 py-2 sm:min-w-[6.5rem] sm:px-3">
-          <dt className="truncate text-[10px] font-bold uppercase tracking-wider text-muted sm:tracking-widest" title={it.hint ?? it.label}>
+        <div key={it.label} className="min-w-0 px-2 py-2.5 first:pl-0 sm:px-0 sm:py-0">
+          <dt className="truncate text-xs font-medium uppercase tracking-wide text-subtle" title={it.hint ?? it.label}>
             {it.short ? <><span className="sm:hidden">{it.short}</span><span className="hidden sm:inline">{it.label}</span></> : it.label}
           </dt>
-          <dd className={cn("mt-1 whitespace-nowrap font-gaming text-lg font-bold leading-none tabular-nums sm:text-xl",
-            it.tone === "success" ? "text-success" : it.tone === "danger" ? "text-danger" : it.tone === "accent" ? "text-violet-soft" : "text-fg")}>{it.value}</dd>
+          <dd className={cn("mt-1 whitespace-nowrap font-display text-xl font-semibold leading-none tabular-nums sm:text-[1.75rem]",
+            it.tone === "success" ? "text-success" : it.tone === "danger" ? "text-danger" : it.tone === "accent" ? "text-accent" : "text-fg")}>{it.value}</dd>
         </div>
       ))}
     </dl>
@@ -68,32 +66,31 @@ export function StatStrip({ items, className }: { items: StatItem[]; className?:
 }
 
 /**
- * Page hero for a season / tournament: team-colour wash + accent bar, crest, eyebrow, title, status, actions,
+ * Page header for a season / tournament: crest, competition name, team name in its own colour, status, actions,
  * then free content (meta line, progress, stat strip) full-width underneath so nothing is squeezed on phones.
+ * The team colour is shown as a thin rule on the left (real data), not as a wash.
  */
 export function CompetitionHero({ teamId, ink, eyebrow, title, titleColor, subtitle, status, actions, children }: {
   teamId: string; ink: string; eyebrow: ReactNode; title: ReactNode; titleColor?: string; subtitle?: ReactNode; status?: CompetitionStatus; actions?: ReactNode; children?: ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-line" style={{ background: `radial-gradient(120% 140% at 0% 0%, ${ink}2e, transparent 55%), linear-gradient(180deg, #121830, #0E1322)` }}>
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: `linear-gradient(180deg, ${ink}, ${ink}33)` }} />
-      <div aria-hidden className="pointer-events-none absolute -right-10 -top-8 hidden opacity-[0.07] sm:block"><Crest teamId={teamId} size={220} /></div>
-      <div className="relative space-y-4 p-4 sm:p-6">
+    <section className="border-b border-line pb-5">
+      <div className="space-y-5 border-l-[3px] pl-4 sm:pl-5" style={{ borderLeftColor: ink }}>
         <div className="flex items-start gap-3 sm:gap-5">
-          <Crest teamId={teamId} size={56} className="drop-shadow-[0_8px_16px_rgba(0,0,0,0.5)] sm:hidden" />
-          <Crest teamId={teamId} size={76} className="hidden drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] sm:block" />
+          <Crest teamId={teamId} size={52} className="sm:hidden" />
+          <Crest teamId={teamId} size={72} className="hidden sm:block" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">{eyebrow}</p>
+              <p className="text-sm font-medium text-muted">{eyebrow}</p>
               {status && <StatusChip status={status} />}
             </div>
-            <h1 className="mt-1 break-words font-display text-2xl font-bold leading-tight tracking-tight sm:text-[2rem]" style={titleColor ? { color: titleColor } : undefined}>{title}</h1>
-            {subtitle && <div className="mt-1 text-sm text-muted">{subtitle}</div>}
+            <h1 className="mt-1 break-words font-display text-[2.25rem] font-bold leading-none sm:text-5xl" style={titleColor ? { color: titleColor } : undefined}>{title}</h1>
+            {subtitle && <div className="mt-2 text-sm text-muted">{subtitle}</div>}
           </div>
           {actions && <div className="hidden shrink-0 items-center gap-1 sm:flex">{actions}</div>}
         </div>
         {children}
-        {actions && <div className="flex flex-wrap gap-1 border-t border-white/[0.06] pt-3 sm:hidden">{actions}</div>}
+        {actions && <div className="flex flex-wrap gap-1 sm:hidden">{actions}</div>}
       </div>
     </section>
   );
@@ -105,7 +102,7 @@ export function ProgressLine({ done, total, label = "matches" }: { done: number;
   return (
     <div className="flex items-center gap-3">
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08] sm:max-w-md" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={`${done} of ${total} ${label} played`}>
-        <div className="h-full rounded-full bg-gradient-to-r from-violet to-cyan" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
       </div>
       <span className="shrink-0 text-xs tabular-nums text-muted"><b className="font-semibold text-fg">{done}</b>/{total} {label}</span>
     </div>
@@ -132,10 +129,10 @@ export function LeagueTabs<T extends string>({ tabs, active, onChange, label }: 
           const on = t.id === active;
           return (
             <button key={t.id} role="tab" type="button" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)}
-              className={cn("relative inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet/60 rounded-t-lg",
+              className={cn("relative inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-t-lg",
                 on ? "text-fg" : "text-muted hover:text-fg")}>
               {t.icon}{t.label}
-              <span aria-hidden className={cn("absolute inset-x-2 -bottom-px h-0.5 rounded-full transition-opacity", on ? "bg-gradient-to-r from-violet to-cyan opacity-100" : "opacity-0")} />
+              <span aria-hidden className={cn("absolute inset-x-2 -bottom-px h-0.5 transition-opacity duration-150", on ? "bg-accent opacity-100" : "opacity-0")} />
             </button>
           );
         })}
@@ -152,11 +149,11 @@ export function WizardSteps({ steps, step, onStep, canGo = () => true }: { steps
         const done = i < step, on = i === step;
         return (
           <li key={s} className="flex min-w-0 items-center gap-2">
-            {i > 0 && <span aria-hidden className={cn("h-px w-4 shrink-0 sm:w-8", done || on ? "bg-violet/60" : "bg-line")} />}
+            {i > 0 && <span aria-hidden className={cn("h-px w-4 shrink-0 sm:w-8", done || on ? "bg-accent-soft" : "bg-line")} />}
             <button type="button" onClick={() => onStep(i)} disabled={!on && !canGo(i)} aria-current={on ? "step" : undefined}
-              className={cn("inline-flex min-h-9 items-center gap-2 rounded-full pr-1 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "text-fg" : done ? "text-fg/80 hover:text-fg" : "text-muted hover:text-fg")}>
+              className={cn("inline-flex min-h-9 items-center gap-2 rounded pr-1 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "text-fg" : done ? "text-fg/80 hover:text-fg" : "text-muted hover:text-fg")}>
               <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-bold tabular-nums",
-                on ? "border-violet bg-violet text-white shadow-[0_0_0_4px_rgb(128_92_255/0.2)]" : done ? "border-success/50 bg-success/15 text-success" : "border-line bg-bg-2 text-muted")}>
+                on ? "border-accent bg-accent text-accent-ink" : done ? "border-success/50 bg-success/15 text-success" : "border-line bg-bg-2 text-muted")}>
                 {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
               </span>
               <span className={cn("whitespace-nowrap", !on && "hidden md:inline")}>{s}</span>
@@ -173,9 +170,9 @@ export function PageTitle({ back, eyebrow, title, description }: { back?: ReactN
   return (
     <div>
       {back && <div className="mb-2">{back}</div>}
-      {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-cyan">{eyebrow}</p>}
-      <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
-      {description && <p className="mt-2 max-w-2xl text-sm text-muted sm:text-base">{description}</p>}
+      {eyebrow && <p className="mb-1 text-sm font-medium text-accent">{eyebrow}</p>}
+      <h1 className="font-display text-[2.25rem] font-bold leading-none sm:text-5xl">{title}</h1>
+      {description && <p className="mt-3 max-w-2xl text-muted">{description}</p>}
     </div>
   );
 }

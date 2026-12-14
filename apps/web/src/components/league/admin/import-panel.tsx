@@ -85,18 +85,18 @@ export function ImportPanel({ onClose }: { onClose: () => void }) {
   const fileInput = (slot: Slot, label: string, accept: string, hint?: string) => (
     <Field key={slot} label={label} htmlFor={`imp-${slot}`} hint={files[slot] ? `${files[slot]!.file.name} · ${(files[slot]!.file.size / 1024).toFixed(1)} KB` : hint}>
       <input id={`imp-${slot}`} type="file" accept={accept} onChange={(e) => pick(slot, e.target.files?.[0])}
-        className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-line file:bg-card file:px-3 file:py-2 file:text-sm file:font-semibold file:text-fg hover:file:border-violet/40" />
+        className="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-2 file:text-sm file:font-semibold file:text-fg hover:file:border-accent/50" />
     </Field>
   );
 
   return (
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-bold">Import into a new draft</h2>
-        <div role="radiogroup" aria-label="Import format" className="inline-flex rounded-lg border border-line p-0.5 text-sm">
+        <h2 className="font-display text-xl font-semibold">Import into a new draft</h2>
+        <div role="radiogroup" aria-label="Import format" className="inline-flex rounded-md border border-line p-0.5 text-sm">
           {(["csv", "json"] as const).map((f) => (
             <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => { setFormat(f); setFiles({}); setErr(null); }}
-              className={cn("rounded-md px-3 py-1.5 font-semibold", format === f ? "bg-violet/20 text-fg" : "text-muted hover:text-fg")}>{f.toUpperCase()}</button>
+              className={cn("rounded-md px-3 py-1.5 font-semibold", format === f ? "bg-accent-soft text-fg" : "text-muted hover:text-fg")}>{f.toUpperCase()}</button>
           ))}
         </div>
       </div>

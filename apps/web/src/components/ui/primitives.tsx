@@ -1,55 +1,95 @@
+import Link from "next/link";
 import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/format";
 import { Mascot, type MascotPose, type MascotTone } from "./mascot";
 
-export function Badge({ children, tone = "default", className }: { children: ReactNode; tone?: "default" | "violet" | "cyan" | "success" | "warning" | "danger"; className?: string }) {
-  const tones = {
-    default: "bg-white/5 text-muted border-line",
-    violet: "bg-violet/15 text-violet-soft border-violet/30",
-    cyan: "bg-cyan/10 text-cyan border-cyan/25",
-    success: "bg-success/10 text-success border-success/25",
-    warning: "bg-warning/10 text-warning border-warning/25",
-    danger: "bg-danger/10 text-danger border-danger/25",
-  };
-  return <span className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium", tones[tone], className)}>{children}</span>;
+/* ------------------------------------------------------------------ Badge */
+
+/** neutral | accent | success | danger (+ info/warning). "default", "violet" and "cyan" are legacy aliases. */
+export type BadgeTone = "neutral" | "accent" | "success" | "danger" | "info" | "warning" | "default" | "violet" | "cyan";
+const BADGE: Record<BadgeTone, string> = {
+  neutral: "bg-white/[0.06] text-fg/80",
+  default: "bg-white/[0.06] text-fg/80",
+  accent: "bg-accent text-accent-ink",
+  violet: "bg-accent-soft text-accent",
+  warning: "bg-accent-soft text-accent",
+  success: "bg-success/15 text-success",
+  danger: "bg-danger/15 text-danger",
+  info: "bg-info/15 text-info",
+  cyan: "bg-info/15 text-info",
+};
+export function Badge({ children, tone = "neutral", className }: { children: ReactNode; tone?: BadgeTone; className?: string }) {
+  return <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold leading-4 tabular-nums [&_svg]:h-3 [&_svg]:w-3", BADGE[tone], className)}>{children}</span>;
 }
+
+/* ------------------------------------------------------------------ Skeleton */
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("skeleton rounded-lg", className)} aria-hidden />;
+  return <div className={cn("skeleton rounded", className)} aria-hidden />;
 }
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("rounded-[var(--radius-card)] border border-line bg-card/80", className)}>{children}</div>;
-}
+/* ------------------------------------------------------------------ Card */
 
-export function EmptyState({ icon, title, description, action, mascot, tone }: { icon?: ReactNode; title: string; description?: string; action?: ReactNode; mascot?: MascotPose; tone?: MascotTone }) {
+/** Flat panel. `interactive` adds the standard hover (stronger border + lighter fill, no lift). */
+export function Card({ children, className, interactive = false }: { children: ReactNode; className?: string; interactive?: boolean }) {
   return (
-    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-[var(--radius-card)] border border-white/[0.07] bg-[radial-gradient(60%_80%_at_50%_0%,rgb(128_92_255/0.10),transparent_70%)] bg-bg-2/50 px-6 py-10 text-center">
-      {mascot ? <Mascot pose={mascot} tone={tone} size={112} className="mb-3" />
-        : icon && <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-violet/10 text-violet-soft">{icon}</div>}
-      <h3 className="font-display text-lg font-semibold">{title}</h3>
+    <div className={cn("rounded-md border border-line bg-card", interactive && "transition-colors duration-150 ease-out hover:border-line-strong hover:bg-card-hover", className)}>
+      {children}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ EmptyState */
+
+/** Empty / error placeholder. Pass `mascot` to show Nexo (preferred where Nexo already appears). */
+export function EmptyState({ icon, title, description, action, mascot, tone, className, compact = false }: {
+  icon?: ReactNode; title: string; description?: string; action?: ReactNode; mascot?: MascotPose; tone?: MascotTone; className?: string; compact?: boolean;
+}) {
+  return (
+    <div className={cn("flex flex-col items-center justify-center rounded-md border border-line bg-bg-2 text-center", compact ? "px-4 py-6" : "px-6 py-10", className)}>
+      {mascot ? <Mascot pose={mascot} tone={tone} size={compact ? 80 : 104} className="mb-3" float={false} />
+        : icon && <div className="mb-3 text-muted [&_svg]:h-6 [&_svg]:w-6" aria-hidden>{icon}</div>}
+      <h3 className="font-display text-xl font-semibold">{title}</h3>
       {description && <p className="mt-1 max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
 
-export function SectionHeader({ title, subtitle, action, icon }: { title: string; subtitle?: string; action?: ReactNode; icon?: ReactNode }) {
+/* ------------------------------------------------------------------ SectionHeader */
+
+/**
+ * Section title with an optional count and a link or action on the right. No eyebrow, no icon tile.
+ * `icon` is accepted for backwards compatibility and drawn small and muted – prefer leaving it out.
+ */
+export function SectionHeader({ title, subtitle, action, icon, count, href, linkLabel = "See all", as: H = "h2", id, className }: {
+  title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: ReactNode; count?: number | string;
+  href?: string; linkLabel?: string; as?: "h2" | "h3"; id?: string; className?: string;
+}) {
   return (
-    <div className="mb-4 flex items-end justify-between gap-4">
-      <div>
-        <h2 className="flex items-center gap-3 font-display text-xl font-bold tracking-tight sm:text-2xl">
-          {icon && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet/30 to-cyan/15 text-violet-soft ring-1 ring-inset ring-violet/30 [&_svg]:h-[18px] [&_svg]:w-[18px]">{icon}</span>}
-          {title}
-        </h2>
-        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+    <div className={cn("mb-4 flex items-end justify-between gap-4", className)}>
+      <div className="min-w-0">
+        <H id={id} className="flex items-baseline gap-2.5 font-display text-[1.75rem] font-semibold leading-none">
+          {icon && <span className="self-center text-subtle [&_svg]:h-[18px] [&_svg]:w-[18px]" aria-hidden>{icon}</span>}
+          <span className="min-w-0">{title}</span>
+          {count !== undefined && <span className="font-sans text-sm font-medium tabular-nums text-subtle">{count}</span>}
+        </H>
+        {subtitle && <p className="mt-1.5 text-sm text-muted">{subtitle}</p>}
       </div>
-      {action}
+      {(action || href) && (
+        <div className="flex shrink-0 items-center gap-2">
+          {action}
+          {href && <Link href={href} className="text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-accent hover:underline pointer-coarse:py-2">{linkLabel}</Link>}
+        </div>
+      )}
     </div>
   );
 }
 
-const fieldBase = "w-full rounded-lg border border-line bg-bg-2 px-3 text-sm text-fg placeholder:text-muted/60 transition-colors focus:border-violet focus:outline-none focus:ring-2 focus:ring-violet/30 disabled:opacity-60";
+/* ------------------------------------------------------------------ Form fields */
+
+const fieldBase =
+  "w-full rounded border border-line-strong bg-bg-2 px-3 text-sm text-fg placeholder:text-subtle transition-colors duration-150 hover:border-[#4a4a4a] focus:border-accent focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60 aria-invalid:border-danger";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
   return <input ref={ref} className={cn(fieldBase, "h-11", className)} {...p} />;
@@ -60,13 +100,52 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...p }, ref) {
-  return <select ref={ref} className={cn(fieldBase, "h-10 pr-8", className)} {...p}>{children}</select>;
+  // Chevron is a background image (.pn-select in globals.css) so the element stays a plain <select>.
+  return <select ref={ref} className={cn(fieldBase, "pn-select h-10 appearance-none pr-9 pointer-coarse:h-11", className)} {...p}>{children}</select>;
 });
+
+/** Checkbox with label. Pass the usual input props (checked, onChange, name…). */
+export const Checkbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: ReactNode; description?: ReactNode }>(
+  function Checkbox({ label, description, className, id, ...p }, ref) {
+    return (
+      <label htmlFor={id} className={cn("flex cursor-pointer items-start gap-3 py-1 text-sm", p.disabled && "cursor-not-allowed opacity-60", className)}>
+        <input ref={ref} id={id} type="checkbox" className="mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer rounded-sm border border-line-strong bg-bg-2 accent-[#ffb000]" {...p} />
+        <span>
+          <span className="font-medium text-fg">{label}</span>
+          {description && <span className="mt-0.5 block text-xs text-muted">{description}</span>}
+        </span>
+      </label>
+    );
+  },
+);
+
+/** On/off switch (role="switch"). Controlled: pass checked + onChange(next). */
+export function Switch({ checked, onChange, label, description, disabled, id, className }: {
+  checked: boolean; onChange: (next: boolean) => void; label: ReactNode; description?: ReactNode; disabled?: boolean; id?: string; className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center justify-between gap-4 py-1", className)}>
+      <span className="min-w-0 text-sm">
+        <span id={id ? `${id}-label` : undefined} className="font-medium text-fg">{label}</span>
+        {description && <span className="mt-0.5 block text-xs text-muted">{description}</span>}
+      </span>
+      <button
+        type="button" role="switch" id={id} aria-checked={checked} aria-labelledby={id ? `${id}-label` : undefined} disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cn("relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-150 ease-out disabled:opacity-50 pointer-coarse:my-2.5",
+          checked ? "border-accent bg-accent" : "border-line-strong bg-bg-2 hover:border-[#4a4a4a]")}
+      >
+        {!id && <span className="sr-only">{label}</span>}
+        <span className={cn("absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full transition-[left,background-color] duration-150 ease-out", checked ? "left-[22px] bg-accent-ink" : "left-[3px] bg-muted")} aria-hidden />
+      </button>
+    </div>
+  );
+}
 
 export function Field({ label, error, hint, children, htmlFor }: { label: string; error?: string | null; hint?: string; children: ReactNode; htmlFor: string }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-fg/90">{label}</label>
+      <label htmlFor={htmlFor} className="block text-sm font-medium text-fg">{label}</label>
       {children}
       {error ? <p className="text-xs text-danger" role="alert">{error}</p> : hint ? <p className="text-xs text-muted">{hint}</p> : null}
     </div>
@@ -74,30 +153,54 @@ export function Field({ label, error, hint, children, htmlFor }: { label: string
 }
 
 export function Alert({ tone = "danger", children }: { tone?: "danger" | "success" | "info"; children: ReactNode }) {
-  const tones = { danger: "border-danger/30 bg-danger/10 text-danger", success: "border-success/30 bg-success/10 text-success", info: "border-cyan/30 bg-cyan/10 text-cyan" };
-  return <div role={tone === "danger" ? "alert" : "status"} className={cn("rounded-lg border px-3 py-2.5 text-sm", tones[tone])}>{children}</div>;
+  const tones = { danger: "border-l-danger text-fg", success: "border-l-success text-fg", info: "border-l-info text-fg" };
+  return <div role={tone === "danger" ? "alert" : "status"} className={cn("rounded border border-line border-l-[3px] bg-bg-2 px-3 py-2.5 text-sm", tones[tone])}>{children}</div>;
 }
 
+/* ------------------------------------------------------------------ Avatar */
+
+// Flat, deterministic fallback colours (no gradients) so a list of initials isn't one colour.
+const AVATAR_BG = ["#3a3226", "#2a3340", "#33292f", "#2b3a30", "#3b2d24", "#2f2f3b"];
 export function Avatar({ src, name, size = 36, className }: { src?: string | null; name: string; size?: number; className?: string }) {
   const initials = name.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" width={size} height={size} className={cn("shrink-0 rounded-full object-cover ring-1 ring-line", className)} style={{ width: size, height: size }} />
+    <img src={src} alt="" width={size} height={size} className={cn("shrink-0 rounded-full object-cover", className)} style={{ width: size, height: size }} />
   ) : (
     <span
       aria-hidden
-      className={cn("grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet to-cyan font-display font-bold text-white ring-1 ring-line", className)}
-      style={{ width: size, height: size, fontSize: size * 0.38 }}
+      className={cn("grid shrink-0 place-items-center rounded-full font-sans font-semibold text-fg/90", className)}
+      style={{ width: size, height: size, fontSize: Math.max(10, size * 0.36), backgroundColor: AVATAR_BG[h % AVATAR_BG.length] }}
     >
       {initials}
     </span>
   );
 }
 
-export function ProgressBar({ value, className }: { value: number; className?: string }) {
+/* ------------------------------------------------------------------ Progress + stats */
+
+export function ProgressBar({ value, className, label }: { value: number; className?: string; label?: string }) {
   return (
-    <div className={cn("h-2 overflow-hidden rounded-full bg-white/5", className)} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
-      <div className="h-full rounded-full bg-gradient-to-r from-violet to-cyan transition-[width] duration-500" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
+    <div className={cn("h-1.5 overflow-hidden rounded-full bg-white/[0.08]", className)} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
+      <div className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
     </div>
   );
+}
+
+/** A number with a label. `accent` colours the value amber – use for the one key figure in a group. */
+export function StatBlock({ label, value, hint, accent = false, className }: { label: ReactNode; value: ReactNode; hint?: ReactNode; accent?: boolean; className?: string }) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <dt className="text-xs font-medium uppercase tracking-wide text-subtle">{label}</dt>
+      <dd className={cn("mt-1 font-display text-[2.25rem] font-semibold leading-none tabular-nums", accent ? "text-accent" : "text-fg")}>{value}</dd>
+      {hint && <dd className="mt-1 text-xs text-muted">{hint}</dd>}
+    </div>
+  );
+}
+
+/** Wrapper for a row of StatBlocks (renders a <dl>). */
+export function StatGroup({ children, className }: { children: ReactNode; className?: string }) {
+  return <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4", className)}>{children}</dl>;
 }

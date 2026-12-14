@@ -8,7 +8,7 @@ import { TEAMS as BUILT_IN_TEAMS, type Team } from "@/league/engine";
 import { cn } from "@/lib/format";
 import { useMaybeLeague } from "./league-data";
 
-const CARD_BG = "#171D2E";
+const CARD_BG = "#1b1b1b";
 
 function lum(hex: string) {
   const n = parseInt(hex.slice(1), 16);
@@ -25,7 +25,7 @@ export function contrast(a: string, b: string) {
 
 /** A team colour that reads on dark cards (≥ 4.5:1 for text): primary, else accent, else secondary. */
 export function teamInk(team: Team | undefined): string {
-  if (!team) return "#F7F8FC";
+  if (!team) return "#f2efe9";
   const { primary, accent, secondary } = team.colors;
   for (const c of [primary, accent, secondary]) if (contrast(c, CARD_BG) >= 4.5) return c;
   // None reads well: lighten the best candidate towards white until it reaches 4.5:1.
@@ -41,7 +41,7 @@ function lighten(hex: string, f: number) {
 
 /** A team colour for non-text marks (bars, borders) – ≥ 3:1 on dark cards. */
 export function teamMark(team: Team | undefined): string {
-  if (!team) return "#805CFF";
+  if (!team) return "#ffb000";
   const { primary, accent, secondary } = team.colors;
   for (const c of [primary, accent, secondary]) if (contrast(c, CARD_BG) >= 3) return c;
   return teamInk(team);
@@ -126,9 +126,9 @@ export function Crest({ teamId, team, size = 48, className, title }: { teamId?: 
       {emblem ? (
         <g transform="translate(14 8) scale(0.72)"><path d={emblem} fill={ink} fillOpacity={0.92} stroke={ink} strokeOpacity={0.92} strokeWidth={t.id === "kites" ? 3 : 0} strokeLinecap="round" /></g>
       ) : (
-        <text x="50" y="62" textAnchor="middle" fontFamily="var(--font-rajdhani), var(--font-jakarta), sans-serif" fontWeight={800} fontSize={34} letterSpacing={1} fill={ink} fillOpacity={0.92}>{monogram(t.name)}</text>
+        <text x="50" y="62" textAnchor="middle" fontFamily="var(--font-barlow), sans-serif" fontWeight={700} fontSize={34} letterSpacing={1} fill={ink} fillOpacity={0.92}>{monogram(t.name)}</text>
       )}
-      <text x="50" y="92" textAnchor="middle" fontFamily="var(--font-rajdhani), var(--font-jakarta), sans-serif" fontWeight={800} fontSize={17} letterSpacing={1.5} fill={ink}>{t.short}</text>
+      <text x="50" y="92" textAnchor="middle" fontFamily="var(--font-barlow), sans-serif" fontWeight={700} fontSize={17} letterSpacing={1.5} fill={ink}>{t.short}</text>
     </svg>
   );
 }

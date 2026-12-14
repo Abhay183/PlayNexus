@@ -73,22 +73,22 @@ export function LeagueDataOverview() {
             <Card className="p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-success">Live now</p>
-                  <h2 className="font-display text-xl font-bold">{published.name}</h2>
+                  <p className="text-sm font-semibold text-success">Live now</p>
+                  <h2 className="font-display text-[1.375rem] font-semibold leading-tight">{published.name}</h2>
                   <p className="text-sm text-muted">League: <span className="text-fg">{published.leagueName}</span> · version {published.version} · published {fmt(published.publishedAt)}</p>
                 </div>
-                <Link href={`/admin/league/${published.id}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-sm text-muted hover:bg-white/5 hover:text-fg"><Eye size={14} /> View</Link>
+                <Link href={`/admin/league/${published.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm text-muted hover:bg-white/5 hover:text-fg"><Eye size={14} /> View</Link>
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[["Teams", published.counts.teams], ["Players", published.counts.players], ["Overseas players", published.counts.overseas], ["Seasons using it", published.seasons]].map(([k, v]) => (
-                  <div key={k} className="rounded-xl border border-line bg-bg-2/60 p-3"><dt className="text-xs text-muted">{k}</dt><dd className="font-gaming text-2xl font-bold tabular-nums">{v}</dd></div>
+                  <div key={k} className="min-w-0"><dt className="text-xs font-medium uppercase tracking-wide text-subtle">{k}</dt><dd className="mt-1 font-display text-[1.75rem] font-semibold leading-none tabular-nums">{v}</dd></div>
                 ))}
               </dl>
             </Card>
           )}
 
           <section>
-            <h2 className="mb-2 font-display text-lg font-bold">Versions</h2>
+            <h2 className="mb-2 font-display text-xl font-semibold">Versions</h2>
             <Card className="overflow-x-auto">
               <table className="w-full min-w-[820px] text-sm">
                 <thead><tr className="border-b border-line text-left text-xs text-muted">
@@ -112,7 +112,7 @@ export function LeagueDataOverview() {
                         <td className="p-3 text-muted">{fmt(d.status === "DRAFT" ? d.updatedAt : d.publishedAt ?? d.updatedAt)}</td>
                         <td className="p-3">
                           <div className="flex flex-wrap justify-end gap-1.5">
-                            <Link href={`/admin/league/${d.id}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:bg-white/5 hover:text-fg">{d.status === "DRAFT" ? <><Pencil size={14} /> Edit</> : <><Eye size={14} /> View</>}</Link>
+                            <Link href={`/admin/league/${d.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted hover:bg-white/5 hover:text-fg">{d.status === "DRAFT" ? <><Pencil size={14} /> Edit</> : <><Eye size={14} /> View</>}</Link>
                             <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(d, "draft")}><CopyPlus size={14} /> New draft</Button>
                             {d.status !== "PUBLISHED" && <Button size="sm" disabled={busy || (d.status === "DRAFT" && d.errors > 0)} title={d.errors > 0 ? "Fix validation errors first" : undefined} onClick={() => run(d, "publish")}>{d.status === "ARCHIVED" ? "Re-publish" : "Publish"}</Button>}
                             {d.status === "DRAFT" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(d, "archive")}>Archive</Button>}

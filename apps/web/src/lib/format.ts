@@ -1,3 +1,7 @@
+import { extendTailwindMerge } from "tailwind-merge";
+
+/** tailwind-merge that knows our custom theme scales (globals.css @theme): `text-hero` is a size, not a colour. */
+const twMerge = extendTailwindMerge({ extend: { theme: { text: ["hero"] } } });
 export const formatNumber = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K` : String(n);
 
@@ -20,8 +24,9 @@ export function timeAgo(iso: string | Date) {
 
 export const difficultyLabel = { EASY: "Easy", NORMAL: "Medium", HARD: "Hard" } as const;
 
+/** Joins class names; later Tailwind classes win over conflicting earlier ones (e.g. a caller's `h-11` beats a default `h-10`). */
 export function cn(...parts: (string | false | null | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
+  return twMerge(parts.filter(Boolean).join(" "));
 }
 
 export const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";

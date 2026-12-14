@@ -1,11 +1,12 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift } from "lucide-react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
+import { cn } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 
-export function DailyRewardCard() {
+/** Daily login reward (signed-in only). Renders nothing for guests or while loading. */
+export function DailyRewardCard({ className }: { className?: string }) {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const { data } = useQuery({
@@ -23,12 +24,13 @@ export function DailyRewardCard() {
   });
   if (!me || !data) return null;
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-violet/30 bg-gradient-to-r from-violet/15 to-cyan/5 p-4">
-      <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-violet/20 text-violet-soft"><Gift size={22} /></div>
+    <div className={cn("flex items-center gap-4 rounded-md border border-line bg-card px-4 py-3", !data.claimedToday && "border-l-[3px] border-l-accent", className)}>
       <div className="min-w-0 flex-1">
-        <p className="font-display font-semibold">{data.claimedToday ? "Daily reward claimed" : "Your daily reward is ready"}</p>
+        <p className="font-semibold">{data.claimedToday ? "Today's reward is claimed" : `Today's reward: ${data.reward} XP`}</p>
         <p className="text-sm text-muted">
-          {data.claimedToday ? `Come back tomorrow to keep your ${data.streak}-day streak.` : `Claim +${data.reward} XP${data.streak ? ` · ${data.streak}-day streak` : ""}`}
+          {data.claimedToday
+            ? data.streak > 1 ? `${data.streak} days in a row. Come back tomorrow to keep it going.` : "Come back tomorrow for the next one."
+            : data.streak ? `You're on a ${data.streak}-day streak.` : "Claim it once a day to build a streak."}
         </p>
       </div>
       {!data.claimedToday && <Button size="sm" onClick={() => claim.mutate()} loading={claim.isPending}>Claim</Button>}

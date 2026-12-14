@@ -6,9 +6,11 @@ import { Bell, MessageCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSocket } from "@/lib/socket";
 
-const iconLink = "relative grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg";
+/** Shared look for the header's icon buttons/links (40px, 44px on touch). */
+export const headerIconClass = "relative grid h-10 w-10 place-items-center rounded text-muted transition-colors duration-150 hover:bg-white/[0.06] hover:text-fg pointer-coarse:h-11 pointer-coarse:w-11";
+const iconLink = headerIconClass;
 const badge = (n: number) => n > 0 && (
-  <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{n > 99 ? "99+" : n}</span>
+  <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold tabular-nums text-accent-ink" aria-hidden>{n > 99 ? "99+" : n}</span>
 );
 
 /**

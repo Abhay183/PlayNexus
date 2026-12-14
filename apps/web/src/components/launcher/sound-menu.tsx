@@ -23,14 +23,14 @@ export function SoundMenu({ className }: { className?: string }) {
   const Icon = s.muted || s.volume === 0 ? VolumeX : s.volume < 0.5 ? Volume1 : Volume2;
   return (
     <div ref={ref} className={cn("relative", className)}>
-      <button className="launcher-btn" data-tip={open ? undefined : "Sound (M)"} aria-label="Sound settings" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button className="launcher-btn max-sm:!h-11 max-sm:!w-11" data-tip={open ? undefined : "Sound (M)"} aria-label="Sound settings" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon size={18} />
       </button>
       {open && (
-        <div role="dialog" aria-label="Sound settings" className="absolute right-0 top-full z-50 mt-2 w-64 animate-zoom rounded-2xl border border-white/10 bg-[#141a2c]/95 p-4 shadow-2xl backdrop-blur-xl">
+        <div role="dialog" aria-label="Sound settings" className="absolute right-0 top-full z-50 mt-2 w-64 animate-zoom rounded-md border border-line bg-card p-4 shadow-float">
           <AudioMixer compact />
           <p className="mt-3 text-[11px] leading-snug text-muted">All sounds are generated live in your browser. Press <b>M</b> to mute.</p>
-          <Link href="/preferences" target="_blank" rel="noopener" className="mt-3 flex items-center justify-between rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-violet-soft transition-colors hover:border-violet/50 hover:text-fg">
+          <Link href="/preferences" target="_blank" rel="noopener" className="mt-3 flex items-center justify-between rounded border border-line px-3 py-2 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-card-hover">
             <span className="flex items-center gap-1.5"><SlidersHorizontal size={13} /> More settings</span><ExternalLink size={12} aria-hidden /><span className="sr-only">(opens in a new tab)</span>
           </Link>
         </div>

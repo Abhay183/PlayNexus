@@ -17,7 +17,7 @@ import { BatDock, directionOrder, DIR_SHORT, lineOrder, PHONE_BAR_HIDES, PhoneBa
 import type { ReactNode } from "react";
 import { collapseOnPhone, DockAction, GroupLabel, PickSummary, PlanSummary, Segmented } from "./match-ui";
 
-const seg = (on: boolean) => cn("rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors touch-manipulation disabled:opacity-40", on ? "bg-violet text-white" : "bg-bg-2 text-muted hover:text-fg");
+const seg = (on: boolean) => cn("rounded-md px-2 py-1.5 text-xs font-semibold transition-colors touch-manipulation disabled:opacity-40", on ? "bg-accent text-accent-ink" : "bg-bg-2 text-muted hover:text-fg");
 
 /* ------------------------------------------------------------------ batting */
 
@@ -46,9 +46,9 @@ export function AutoShotToggle({ on, onChange, disabled }: { on: boolean; onChan
       <span className="min-w-0 truncate text-[11px] text-muted">{on ? "The right stroke is played for the ball." : "You choose the exact stroke."}</span>
       <button
         type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)} data-testid="auto-shot-toggle" title="Auto shot (M)"
-        className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-bg/60 px-2 text-[11px] font-bold text-fg touch-manipulation disabled:opacity-40 max-sm:h-11"
+        className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-line bg-bg/60 px-2 text-[11px] font-bold text-fg touch-manipulation disabled:opacity-40 max-sm:h-11"
       >
-        <span className={cn("relative h-4 w-7 rounded-full transition-colors", on ? "bg-violet" : "bg-white/20")} aria-hidden>
+        <span className={cn("relative h-4 w-7 rounded-full transition-colors", on ? "bg-accent" : "bg-white/20")} aria-hidden>
           <span className={cn("absolute top-0.5 h-3 w-3 rounded-full bg-white transition-[left]", on ? "left-3.5" : "left-0.5")} />
         </span>
         Auto shot
@@ -76,7 +76,7 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
   const sent = phase === "sent";
   // `phone`: the copy in the fixed phone bar (its own test ids so automation can target either).
   const intentGrid = (phone: boolean) => (
-    <div role={incoming ? "group" : "radiogroup"} aria-label={incoming ? "Swing with an intent" : "Batting intent"} className="grid grid-cols-4 gap-1.5 rounded-xl border border-line bg-bg/60 p-1">
+    <div role={incoming ? "group" : "radiogroup"} aria-label={incoming ? "Swing with an intent" : "Batting intent"} className="grid grid-cols-4 gap-1.5 rounded-md border border-line bg-bg/60 p-1">
       {BAT_INTENTS.map((it, i) => {
         const on = intent === it;
         return (
@@ -88,11 +88,11 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
             onPointerDown={incoming ? (e) => { e.preventDefault(); onIntentSwing(it); } : undefined}
             onClick={incoming ? undefined : () => onIntent(it)}
             className={cn(
-              "flex h-14 min-w-0 select-none flex-col items-center justify-center rounded-lg px-0.5 font-display text-[13px] font-bold leading-tight transition-colors touch-manipulation disabled:opacity-40 sm:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:h-11",
+              "flex h-14 min-w-0 select-none flex-col items-center justify-center rounded-md px-0.5 font-display text-[13px] font-bold leading-tight transition-colors touch-manipulation disabled:opacity-40 sm:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:h-11",
               phone && "h-16 text-[15px]",
               incoming
-                ? on ? "bg-warning text-[#2A1A00] shadow-[0_8px_20px_-8px_rgb(255_181_71/0.95)]" : "bg-warning/20 text-warning active:bg-warning active:text-[#2A1A00]"
-                : on ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/[0.05] hover:text-fg",
+                ? on ? "bg-warning text-[#2A1A00]" : "bg-warning/20 text-warning active:bg-warning active:text-[#2A1A00]"
+                : on ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/[0.05] hover:text-fg",
             )}
           >
             {INTENT_LABELS[it]}
@@ -147,8 +147,8 @@ export interface ShotNote { text: string; good: boolean }
 export function ShotNoteChip({ n }: { n: (ShotNote & { id: number }) | null }) {
   if (!n) return null;
   return (
-    <span key={n.id} data-testid="shot-chip" className={cn("pn-rise pointer-events-none inline-flex h-7 max-w-[min(92vw,320px)] items-center gap-1.5 truncate whitespace-nowrap rounded-full border bg-[#070a14]/85 px-3 text-xs font-bold backdrop-blur-md", n.good ? "border-success/50 text-success" : "border-warning/50 text-warning")}>
-      <span className="text-[9px] uppercase tracking-[0.18em] text-white/55">Shot</span><span className="truncate">{n.text}</span>
+    <span key={n.id} data-testid="shot-chip" className={cn("pn-rise pointer-events-none inline-flex h-7 max-w-[min(92vw,320px)] items-center gap-1.5 truncate whitespace-nowrap rounded border bg-[#111111]/85 px-3 text-xs font-bold", n.good ? "border-success/50 text-success" : "border-warning/50 text-warning")}>
+      <span className="text-[9px] uppercase tracking-wide text-white/55">Shot</span><span className="truncate">{n.text}</span>
     </span>
   );
 }
@@ -166,16 +166,16 @@ export function LengthCue({ d }: { d: Pick<Delivery, "length" | "line"> }) {
   const fullToss = d.length === "full_toss";
   const text = fullToss ? "Full toss" : CUE_ZONES.find((z) => z.id === d.length)?.label ?? d.length;
   return (
-    <div className="pointer-events-none absolute left-2 top-[40%] z-20 flex items-center gap-2 rounded-xl border border-white/10 bg-[#070a14]/70 p-1.5 pr-2.5 backdrop-blur-md sm:left-3 sm:top-16" data-testid="length-cue" role="status" aria-label={`Length: ${text}`}>
+    <div className="pointer-events-none absolute left-2 top-[40%] z-20 flex items-center gap-2 rounded-md border border-white/10 bg-[#111111]/85 p-1.5 pr-2.5 sm:left-3 sm:top-16" data-testid="length-cue" role="status" aria-label={`Length: ${text}`}>
       <div className="flex w-5 flex-col overflow-hidden rounded-[3px] border border-white/15 bg-[#c9b98a]/25" aria-hidden>
         {CUE_ZONES.map((z) => (
-          <div key={z.id} style={{ height: z.h }} className={cn("border-b border-white/10 last:border-b-0", !fullToss && z.id === d.length && "bg-cyan shadow-[0_0_10px_rgb(0_212_255/0.9)]")} />
+          <div key={z.id} style={{ height: z.h }} className={cn("border-b border-white/10 last:border-b-0", !fullToss && z.id === d.length && "bg-info")} />
         ))}
         <div className={cn("h-1.5", fullToss ? "bg-warning" : "bg-white/40")} />
       </div>
       <div className="leading-tight">
-        <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/55">Pitching</div>
-        <div className={cn("text-[13px] font-bold", fullToss ? "text-warning" : "text-cyan")}>{text}</div>
+        <div className="text-[9px] font-bold uppercase tracking-wide text-white/55">Pitching</div>
+        <div className={cn("text-[13px] font-bold", fullToss ? "text-warning" : "text-info")}>{text}</div>
       </div>
     </div>
   );
@@ -193,10 +193,10 @@ export function TimingGuide({ arriveAt, releaseAt }: { arriveAt: number; release
   const p = Math.max(0, Math.min(1, (now - releaseAt) / Math.max(1, arriveAt - releaseAt)));
   const inWindow = Math.abs(now - arriveAt) <= 130;
   return (
-    <div className="pointer-events-none absolute left-1/2 top-16 z-20 w-[min(360px,80%)] -translate-x-1/2 rounded-xl border border-white/10 bg-[#070a14]/75 p-2 backdrop-blur-md" role="presentation">
+    <div className="pointer-events-none absolute left-1/2 top-16 z-20 w-[min(360px,80%)] -translate-x-1/2 rounded-md border border-white/10 bg-[#111111]/85 p-2" role="presentation">
       <div className="mb-1 text-center text-[10px] font-semibold text-fg/90">Beginner guide – swing when the bar is full</div>
       <div className="relative h-2.5 overflow-hidden rounded-full bg-white/15">
-        <div className={cn("absolute inset-y-0 left-0 rounded-full", inWindow ? "bg-success" : "bg-cyan")} style={{ width: `${p * 100}%` }} />
+        <div className={cn("absolute inset-y-0 left-0 rounded-full", inWindow ? "bg-success" : "bg-info")} style={{ width: `${p * 100}%` }} />
       </div>
     </div>
   );
@@ -312,7 +312,7 @@ export function FieldPanel({ inn, overs, editable, busy, leftHanded, onSet }: {
   const f = fieldNow(inn, overs);
   const [open, setOpen] = useState(editable);
   return (
-    <div className="rounded-xl border border-line bg-bg-2/60 p-2">
+    <div className="rounded-md border border-line bg-bg-2 p-2">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 text-left text-sm">
         <span><span className="text-muted">{editable ? "Your field" : "Their field"}:</span> <b>{FIELD_LABELS[f.preset]}</b> <span className="text-xs text-muted">· {f.out} out{f.clamped ? ` (restricted to ${f.maxOut})` : ""}</span></span>
         <span className="text-[11px] text-muted">{open ? "Hide" : "Show"}{editable && <span className="hidden lg:inline"> · G cycles</span>}</span>
@@ -343,15 +343,15 @@ export function ConditionsChip({ c, inn }: { c: Conditions; inn?: InningsState |
   return (
     <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-muted" title={`${PITCH_NOTES[c.pitch]} ${WEATHER_NOTES[c.weather]}`}>
       <Icon className="h-3 w-3" aria-hidden /> {conditionsLabel(c)}
-      {dew && <span className="ml-1 inline-flex items-center gap-0.5 rounded bg-cyan/20 px-1 font-bold text-cyan"><Droplets className="h-3 w-3" aria-hidden /> Dew</span>}
+      {dew && <span className="ml-1 inline-flex items-center gap-0.5 rounded bg-info/15 px-1 font-bold text-info"><Droplets className="h-3 w-3" aria-hidden /> Dew</span>}
     </span>
   );
 }
 
 export function ConditionsCard({ c }: { c: Conditions }) {
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-line bg-card/70 p-3 text-left text-sm">
-      <div className="mb-1 flex items-center gap-2 font-semibold">{c.night ? <Moon className="h-4 w-4 text-cyan" /> : <Sun className="h-4 w-4 text-warning" />} Conditions: {conditionsLabel(c)}</div>
+    <div className="mx-auto max-w-lg rounded-md border border-line bg-card p-3 text-left text-sm">
+      <div className="mb-1 flex items-center gap-2 font-semibold">{c.night ? <Moon className="h-4 w-4 text-info" /> : <Sun className="h-4 w-4 text-warning" />} Conditions: {conditionsLabel(c)}</div>
       <ul className="space-y-0.5 text-[12px] text-muted">
         <li>{PITCH_NOTES[c.pitch]}</li>
         <li>{WEATHER_NOTES[c.weather]}{c.weather === "humid" && !c.night ? " (No dew in a day match.)" : ""}</li>

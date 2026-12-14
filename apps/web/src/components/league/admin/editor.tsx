@@ -25,7 +25,7 @@ export function DatasetEditor({ id }: { id: string }) {
   const q = useQuery({ queryKey: ["admin", "league", "dataset", id], queryFn: () => adminLeagueApi.get(id) });
   if (q.isLoading) return <div className="space-y-4"><Skeleton className="h-24" /><Skeleton className="h-96" /></div>;
   if (q.error || !q.data) {
-    return <EmptyState mascot="lost" title="Dataset not found" description={q.error ? errorText(q.error) : undefined} action={<Link href="/admin/league" className="text-sm font-semibold text-violet-soft hover:underline">Back to league data</Link>} />;
+    return <EmptyState mascot="lost" title="Dataset not found" description={q.error ? errorText(q.error) : undefined} action={<Link href="/admin/league" className="text-sm font-semibold text-accent hover:underline">Back to league data</Link>} />;
   }
   // Remount the form when the status changes (e.g. after publish). Not on every save: the form already
   // holds the saved data, and remounting would drop the "Draft saved" confirmation.
@@ -112,7 +112,7 @@ function EditorForm({ initial, msg, setMsg }: { initial: DatasetDetail; msg: Msg
       <Link href="/admin/league" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> All versions</Link>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-2xl font-bold sm:text-3xl">v{initial.version} · {initial.name}</h1><DatasetStatusBadge status={initial.status} /></div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-[2.25rem] font-bold leading-none">v{initial.version} · {initial.name}</h1><DatasetStatusBadge status={initial.status} /></div>
           <p className="mt-1 text-sm text-muted">
             {initial.seasons} season{initial.seasons === 1 ? "" : "s"} use this version{initial.createdBy ? ` · created by ${initial.createdBy}` : ""}
             {readOnly ? " · read-only (published and archived versions never change)" : dirty ? " · unsaved changes" : ""}
@@ -144,7 +144,7 @@ function EditorForm({ initial, msg, setMsg }: { initial: DatasetDetail; msg: Msg
           <div role="tablist" aria-label="Dataset sections" className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">
             {TABS.map((t) => (
               <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} id={`tab-${t.id}`} onClick={() => setTab(t.id)}
-                className={cn("-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-semibold", tab === t.id ? "border-violet text-fg" : "border-transparent text-muted hover:text-fg")}>
+                className={cn("-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-semibold", tab === t.id ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg")}>
                 {t.label}{t.id === "teams" ? ` (${data.teams.length})` : t.id === "squads" ? ` (${data.players.length})` : ""}
               </button>
             ))}

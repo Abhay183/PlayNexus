@@ -1,45 +1,43 @@
 import { cn } from "@/lib/format";
 import type { StandingRow, TournamentMatch } from "@/lib/tournaments";
-import { Avatar, Card } from "@/components/ui/primitives";
+import { Avatar } from "@/components/ui/primitives";
+import { Table, Td, Th } from "@/components/ui/table";
 import { MatchCard } from "./bracket";
 
 export function StandingsTable({ rows, viewerId, done }: { rows: StandingRow[]; viewerId?: string; done: boolean }) {
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[520px] text-sm">
-        <caption className="sr-only">Round-robin standings</caption>
-        <thead>
-          <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
-            <th scope="col" className="w-12 p-3 font-medium">#</th>
-            <th scope="col" className="p-3 font-medium">Player</th>
-            <th scope="col" className="p-3 text-right font-medium" title="Played">P</th>
-            <th scope="col" className="p-3 text-right font-medium" title="Wins">W</th>
-            <th scope="col" className="p-3 text-right font-medium" title="Draws">D</th>
-            <th scope="col" className="p-3 text-right font-medium" title="Losses">L</th>
-            <th scope="col" className="p-3 text-right font-medium">Pts</th>
+    <Table caption="Round-robin standings">
+      <thead>
+        <tr>
+          <Th className="w-12">#</Th>
+          <Th>Player</Th>
+          <Th numeric title="Played">P</Th>
+          <Th numeric title="Wins">W</Th>
+          <Th numeric title="Draws">D</Th>
+          <Th numeric title="Losses">L</Th>
+          <Th numeric>Pts</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.user?.id ?? r.rank} className={cn(r.user?.id === viewerId && "bg-accent-soft")}>
+            <Td className={cn("font-display text-lg font-semibold tabular-nums", done && r.rank === 1 ? "text-accent" : "text-subtle")}>{r.rank}</Td>
+            <Td className="w-full max-w-0">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Avatar src={r.user?.avatarUrl} name={r.user?.displayName ?? "?"} size={26} />
+                <span className="truncate font-medium">{r.user?.displayName ?? "Unknown player"}</span>
+                {r.user?.id === viewerId && <span className="shrink-0 text-xs text-muted">you</span>}
+              </span>
+            </Td>
+            <Td numeric>{r.played}</Td>
+            <Td numeric>{r.wins}</Td>
+            <Td numeric>{r.draws}</Td>
+            <Td numeric>{r.losses}</Td>
+            <Td numeric className="font-semibold">{r.points}</Td>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.user?.id ?? r.rank} className={cn("border-b border-line/60 last:border-0", r.user?.id === viewerId && "bg-cyan/5")}>
-              <td className={cn("p-3 font-display font-bold tabular-nums", done && r.rank === 1 ? "text-warning" : "text-muted")}>{r.rank}</td>
-              <td className="p-3">
-                <span className="flex items-center gap-2.5">
-                  <Avatar src={r.user?.avatarUrl} name={r.user?.displayName ?? "?"} size={26} />
-                  <span className="truncate font-medium">{r.user?.displayName ?? "Unknown player"}</span>
-                  {r.user?.id === viewerId && <span className="text-xs font-semibold text-cyan">(you)</span>}
-                </span>
-              </td>
-              <td className="p-3 text-right tabular-nums">{r.played}</td>
-              <td className="p-3 text-right tabular-nums">{r.wins}</td>
-              <td className="p-3 text-right tabular-nums">{r.draws}</td>
-              <td className="p-3 text-right tabular-nums">{r.losses}</td>
-              <td className="p-3 text-right font-display font-bold tabular-nums">{r.points}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -50,7 +48,7 @@ export function Fixtures({ matches, viewerId, slug, canPlay }: { matches: Tourna
     <div className="space-y-5">
       {rounds.map((r) => (
         <section key={r} aria-label={`Round ${r}`}>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Round {r}</h3>
+          <h3 className="mb-2 text-sm font-semibold text-muted">Round {r}</h3>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {matches.filter((m) => m.round === r).map((m) => <li key={m.id}><MatchCard m={m} viewerId={viewerId} slug={slug} canPlay={canPlay} /></li>)}
           </ul>

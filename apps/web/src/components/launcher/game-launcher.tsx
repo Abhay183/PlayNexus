@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, BookOpen, Clock, Maximize, Minimize, Pause, Play, RotateCcw, Smartphone, Trophy } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Maximize, Minimize, Pause, Play, RotateCcw, Smartphone } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { cn, difficultyLabel, formatNumber } from "@/lib/format";
@@ -14,7 +14,6 @@ import { getClientMeta, getLoader } from "@/games/registry";
 import { audioSettings, createSound, GAME_THEMES, music, playSfx } from "@/games/engine/sound";
 import { Button, LinkButton } from "@/components/ui/button";
 import { preferences } from "@/lib/preferences";
-import { useEffectivePreferences } from "@/lib/preferences-hooks";
 import { recentLocal } from "@/lib/preferences-recent";
 import { TouchControls } from "./touch-controls";
 import { SoundMenu } from "./sound-menu";
@@ -26,6 +25,24 @@ type Phase = "loading" | "error" | "ready" | "countdown" | "playing" | "paused" 
 /** Turn-based / thinking games start instantly; action games get a 3-2-1 countdown. */
 const NO_COUNTDOWN = new Set(["merge-2048", "minesweeper", "memory-match", "sudoku", "tic-tac-toe", "chess", "mini-golf", "chroma-clash"]);
 const localBestKey = (slug: string) => `pn:best:${slug}`;
+
+/**
+ * Full screen has two implementations:
+ *  - "native": the element Fullscreen API (desktop, Android, iPad).
+ *  - "css": an immersive fallback for browsers without element fullscreen (iPhone Safari) or when the
+ *    request is refused – the shell is pinned over the page (fixed, 100dvh), site chrome is hidden and
+ *    the page stops scrolling. Esc, the exit button and the browser's back gesture leave it.
+ */
+type FsMode = "off" | "native" | "css";
+type FsDocument = Document & { webkitFullscreenElement?: Element | null; webkitFullscreenEnabled?: boolean; webkitExitFullscreen?: () => void };
+type FsElement = HTMLElement & { webkitRequestFullscreen?: () => void };
+type LockableOrientation = ScreenOrientation & { lock?: (o: "landscape") => Promise<void>; unlock?: () => void };
+const fsElement = () => document.fullscreenElement ?? (document as FsDocument).webkitFullscreenElement ?? null;
+const IMMERSIVE_CSS = `html[data-game-immersive],html[data-game-immersive] body{overflow:hidden!important;overscroll-behavior:none}
+html[data-game-immersive] body>:is(header,footer,nav,a[href="#main"]){display:none!important}`;
+
+/** Toolbar icon button: 44px touch target on phones, 40px with a pointer. */
+const TBTN = "launcher-btn max-sm:!h-11 max-sm:!w-11";
 
 export function GameLauncher({ game }: { game: GameDetail }) {
   const meta: GameClientMeta | undefined = getClientMeta(game.moduleKey);
@@ -55,13 +72,15 @@ export function GameLauncher({ game }: { game: GameDetail }) {
     return Number(localStorage.getItem(localBestKey(game.slug))) || null;
   });
   const [difficulty, setDifficulty] = useState<Difficulty>("NORMAL");
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fsMode, setFsModeState] = useState<FsMode>("off");
+  const fsRef = useRef<FsMode>("off");
+  const setFsMode = useCallback((m: FsMode) => { fsRef.current = m; setFsModeState(m); }, []);
+  const fullscreen = fsMode !== "off";
   const [showHelp, setShowHelp] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [confetti, setConfetti] = useState<ConfettiPiece[]>([]);
   const [loadError, setLoadError] = useState<string | null>(loader ? null : "This game is not available on this version of PlayNexus.");
   const [isTouch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
-  const prefs = useEffectivePreferences();
 
   const phaseAt = useRef(0);
   const setPhase = useCallback((p: Phase) => { phaseRef.current = p; phaseAt.current = performance.now(); setPhaseState(p); }, []);
@@ -162,17 +181,48 @@ export function GameLauncher({ game }: { game: GameDetail }) {
     }, 650);
   }, [game.moduleKey, game.slug, game.title, game.thumbnailUrl, game.accentColor, setPhase, startSession, theme]);
 
-  /** Bring the game to the player: align it under the header, and on phones go fullscreen (landscape for wide games). */
-  const enterImmersive = () => {
-    const shell = shellRef.current;
-    if (!shell || document.fullscreenElement) return;
-    const wide = (meta?.aspect ?? 1) > 1 && !meta?.fluid;
-    if (isTouch && window.innerWidth < 900) {
-      shell.requestFullscreen?.()
-        .then(() => (wide ? (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape") : undefined))
-        .catch(() => { /* iOS Safari / denied: fall back to in-page layout */ });
+  const wide = (meta?.aspect ?? 1) > 1 && !meta?.fluid;
+
+  const lockLandscape = useCallback(() => {
+    if (!isTouch || !wide) return;
+    const o = screen.orientation as LockableOrientation | undefined;
+    try { o?.lock?.("landscape").catch(() => { /* not allowed (desktop, iOS) */ }); } catch { /* not supported */ }
+  }, [isTouch, wide]);
+
+  /** Enter full screen: the real API when the browser has it, else the CSS immersive mode. Call from a user gesture. */
+  const enterFullscreen = useCallback(() => {
+    const shell = shellRef.current as FsElement | null;
+    if (!shell || fsRef.current !== "off") return;
+    const d = document as FsDocument;
+    const enabled = d.fullscreenEnabled ?? d.webkitFullscreenEnabled ?? false;
+    if (enabled && shell.requestFullscreen) {
+      shell.requestFullscreen({ navigationUI: "hide" }).then(lockLandscape, () => { if (fsRef.current === "off") setFsMode("css"); });
       return;
     }
+    if (enabled && shell.webkitRequestFullscreen) {
+      try { shell.webkitRequestFullscreen(); return; } catch { /* fall through */ }
+    }
+    setFsMode("css");
+  }, [lockLandscape, setFsMode]);
+
+  const exitFullscreen = useCallback(() => {
+    if (fsRef.current === "native") {
+      const d = document as FsDocument;
+      if (d.exitFullscreen) d.exitFullscreen().catch(() => {});
+      else d.webkitExitFullscreen?.();
+    } else if (fsRef.current === "css") {
+      setFsMode("off");
+      pauseRef.current();
+      // Drop the history entry pushed on entry, so Back afterwards leaves the page as expected.
+      if ((window.history.state as { pnImmersive?: boolean } | null)?.pnImmersive) window.history.back();
+    }
+  }, [setFsMode]);
+
+  /** Bring the game to the player: phones/tablets go full screen, desktops scroll the game under the header. */
+  const enterImmersive = () => {
+    const shell = shellRef.current;
+    if (!shell || fsRef.current !== "off") return;
+    if (isTouch && window.innerWidth < 900) return enterFullscreen();
     const top = shell.getBoundingClientRect().top + window.scrollY - 72;
     if (Math.abs(top - window.scrollY) > 8) window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   };
@@ -237,8 +287,8 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   }, [setPhase, theme]);
 
   /* ---------- keyboard shortcuts & auto-pause ---------- */
-  const actions = useRef({ begin, replay, pause, resume });
-  useEffect(() => { actions.current = { begin, replay, pause, resume }; pauseRef.current = pause; });
+  const actions = useRef({ begin, replay, pause, resume, exitFullscreen });
+  useEffect(() => { actions.current = { begin, replay, pause, resume, exitFullscreen }; pauseRef.current = pause; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -247,7 +297,10 @@ export function GameLauncher({ game }: { game: GameDetail }) {
       const a = actions.current;
       // A key that finished the run (e.g. Enter on the last answer) must not also skip the results screen.
       const justEnded = p === "over" && (e.repeat || performance.now() - phaseAt.current < 800);
-      if (e.key === "Escape" || e.key === "p" || e.key === "P") {
+      if (e.key === "Escape" && fsRef.current === "css") {
+        // Same as the browser's own full screen: Esc leaves it (and pauses a running game).
+        e.preventDefault(); a.exitFullscreen();
+      } else if (e.key === "Escape" || e.key === "p" || e.key === "P") {
         if (p === "playing") { e.preventDefault(); a.pause(); }
         else if (p === "paused") { e.preventDefault(); a.resume(); }
       } else if ((e.key === "m" || e.key === "M") && !e.ctrlKey && !e.metaKey) {
@@ -267,110 +320,113 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   }, []);
 
   useEffect(() => {
-    const onFs = () => setFullscreen(document.fullscreenElement === shellRef.current);
+    const onFs = () => {
+      if (shellRef.current && fsElement() === shellRef.current) return setFsMode("native");
+      if (fsRef.current !== "native") return;
+      setFsMode("off");
+      try { (screen.orientation as LockableOrientation | undefined)?.unlock?.(); } catch { /* not supported */ }
+      pauseRef.current(); // the layout just jumped under the player: don't keep the run going unattended
+    };
     document.addEventListener("fullscreenchange", onFs);
-    return () => document.removeEventListener("fullscreenchange", onFs);
-  }, []);
+    document.addEventListener("webkitfullscreenchange", onFs);
+    return () => { document.removeEventListener("fullscreenchange", onFs); document.removeEventListener("webkitfullscreenchange", onFs); };
+  }, [setFsMode]);
 
-  const toggleFullscreen = async () => {
+  /* CSS immersive mode: lock page scroll, hide site chrome, and let Back (or an edge swipe) leave it. */
+  useEffect(() => {
+    if (fsMode !== "css") return;
+    const root = document.documentElement;
+    root.dataset.gameImmersive = "";
+    if (!(window.history.state as { pnImmersive?: boolean } | null)?.pnImmersive) window.history.pushState({ pnImmersive: true }, "");
+    const onPop = () => { if (fsRef.current === "css") { setFsMode("off"); pauseRef.current(); } };
+    window.addEventListener("popstate", onPop);
+    return () => { delete root.dataset.gameImmersive; window.removeEventListener("popstate", onPop); };
+  }, [fsMode, setFsMode]);
+
+  const toggleFullscreen = () => {
     playSfx("click");
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await shellRef.current?.requestFullscreen();
-    } catch { /* not supported (e.g. iOS Safari) */ }
+    if (fsRef.current === "off") enterFullscreen(); else exitFullscreen();
   };
 
   /* ---------- layout ---------- */
   const aspect = meta?.aspect ?? 16 / 9;
-  // Explicit height (not flex-grow): fill the viewport below the header, but never taller than the
-  // game's aspect needs at the current width (cqw = container width), so wide games don't letterbox.
-  // Fill the viewport below the site header (~65px) and the launcher toolbar (~57px).
+  // In the page: fill the viewport below the site header (~65px) and the launcher toolbar (~57px), but
+  // never taller than a fixed-aspect game needs at the current width (cqw = container width), so wide
+  // games don't sit in a tall letterbox. Full screen: the stage takes whatever the toolbar leaves.
   const fit = "max(360px, calc(100dvh - 140px))";
-  const stageHeight = aspect > 1 && !meta?.fluid ? `max(340px, min(${fit}, calc(100cqw / ${aspect})))` : fit;
+  const stageHeight = wide ? `max(340px, min(${fit}, calc(100cqw / ${aspect})))` : fit;
   const live = phase === "playing";
-  const accent = game.accentColor || "#805CFF";
 
   return (
-    <div ref={shellRef} className={cn("@container relative flex flex-col overflow-hidden bg-[#070914]", fullscreen ? "h-screen w-screen" : "rounded-3xl border border-white/10 shadow-[0_24px_80px_-30px_rgb(0_0_0/0.9)]")}
-      style={fullscreen ? undefined : { boxShadow: `0 0 0 1px ${accent}22, 0 30px 90px -40px ${accent}66` }}>
+    <div ref={shellRef} data-fullscreen={fsMode} className={cn("@container flex flex-col overflow-hidden bg-[#0b0b0b]",
+      fullscreen
+        ? "fixed inset-0 z-[1000] h-dvh w-full pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+        : "relative rounded-md border border-line")}>
+      {fsMode === "css" && <style>{IMMERSIVE_CSS}</style>}
       {/* Toolbar */}
-      <div className="relative z-40 flex items-center gap-1.5 border-b border-white/[0.07] bg-[#0b0f1e]/95 px-2 py-2 backdrop-blur sm:gap-2 sm:px-3">
-        <Link href={`/games/${game.slug}`} onClick={() => playSfx("click")} className="launcher-btn" data-tip-align="start" data-tip="Back to game page" aria-label="Exit game"><ArrowLeft size={18} /></Link>
+      <div className="relative z-40 flex items-center gap-1 border-b border-line bg-bg-2 px-1.5 py-1.5 sm:gap-2 sm:px-3 [@media(max-height:500px)]:py-1">
+        <Link href={`/games/${game.slug}`} onClick={() => playSfx("click")} className={TBTN} data-tip-align="start" data-tip="Back to game page" aria-label="Exit game"><ArrowLeft size={18} strokeWidth={1.75} /></Link>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {game.thumbnailUrl && <Image src={game.thumbnailUrl} alt="" width={48} height={32} unoptimized className="hidden h-8 w-12 shrink-0 rounded-md object-cover ring-1 ring-white/10 sm:block" />}
+          {game.thumbnailUrl && <Image src={game.thumbnailUrl} alt="" width={48} height={30} unoptimized className="hidden h-[30px] w-12 shrink-0 rounded object-cover sm:block" />}
           <div className="min-w-0">
-            <p className="truncate font-display text-sm font-semibold leading-tight sm:text-base">{game.title}</p>
-            <p className="hidden truncate text-[11px] text-muted sm:block">
+            {/* spans, not <p>: the global `p { text-wrap: pretty }` would override truncate's nowrap */}
+            <span className="block truncate font-display text-base font-semibold leading-tight sm:text-lg">{game.title}</span>
+            <span className="truncate text-xs text-muted max-sm:!hidden sm:block">
               {live || phase === "paused" ? <>{meta?.hasDifficulty ? `${difficultyLabel[difficulty]} · ` : ""}{phase === "paused" ? "Paused" : "Playing"}</> : game.category?.name ?? "Game"}
-            </p>
+            </span>
           </div>
         </div>
 
         {/* HUD */}
-        <div className="flex items-center rounded-xl border border-white/[0.07] bg-black/30 font-gaming" aria-live="polite">
-          <div className="px-3 py-1 text-center">
-            <p className="text-[10px] font-sans font-medium uppercase leading-none tracking-wider text-muted">Score</p>
-            <b key={score} className="inline-block animate-pop text-lg leading-tight tabular-nums">{formatNumber(score)}</b>
-          </div>
-          <div className="hidden border-l border-white/[0.07] px-3 py-1 text-center sm:block">
-            <p className="flex items-center justify-center gap-1 text-[10px] font-sans font-medium uppercase leading-none tracking-wider text-muted"><Trophy size={10} /> Best</p>
-            <b className="text-lg leading-tight text-warning tabular-nums">{best !== null ? formatNumber(best) : "—"}</b>
-          </div>
-          <div className="hidden border-l border-white/[0.07] px-3 py-1 text-center md:block">
-            <p className="flex items-center justify-center gap-1 text-[10px] font-sans font-medium uppercase leading-none tracking-wider text-muted"><Clock size={10} /> Time</p>
-            <b className="text-lg leading-tight tabular-nums">{fmtTime(elapsed)}</b>
-          </div>
-        </div>
+        <dl className="flex items-stretch divide-x divide-line rounded border border-line bg-bg" aria-live="polite">
+          <HudCell label="Score"><span key={score} className="inline-block animate-pop">{formatNumber(score)}</span></HudCell>
+          <HudCell label="Best" className="hidden sm:block" tone="text-accent">{best !== null ? formatNumber(best) : "–"}</HudCell>
+          <HudCell label="Time" className="hidden md:block">{fmtTime(elapsed)}</HudCell>
+        </dl>
 
         <div className="flex items-center">
           {live ? (
-            <button className="launcher-btn" onClick={pause} data-tip="Pause (Esc)" aria-label="Pause"><Pause size={18} /></button>
+            <button className={TBTN} onClick={pause} data-tip="Pause (P)" aria-label="Pause"><Pause size={18} strokeWidth={1.75} /></button>
           ) : (
-            <button className="launcher-btn" onClick={() => { playSfx("select"); if (phase === "paused") resume(); else if (phase === "ready") begin(); else if (phase === "over") replay(); }}
-              disabled={phase === "loading" || phase === "error" || phase === "countdown"} data-tip={phase === "paused" ? "Resume (Esc)" : "Play (Enter)"} aria-label={phase === "paused" ? "Resume" : "Play"}><Play size={18} /></button>
+            <button className={TBTN} onClick={() => { playSfx("select"); if (phase === "paused") resume(); else if (phase === "ready") begin(); else if (phase === "over") replay(); }}
+              disabled={phase === "loading" || phase === "error" || phase === "countdown"} data-tip={phase === "paused" ? "Resume (P)" : "Play (Enter)"} aria-label={phase === "paused" ? "Resume" : "Play"}><Play size={18} strokeWidth={1.75} /></button>
           )}
-          <button className="launcher-btn" onClick={() => { playSfx("click"); if (phase === "ready") begin(); else replay(); }}
-            disabled={phase === "loading" || phase === "error" || phase === "countdown"} data-tip="Restart (R)" aria-label="Restart"><RotateCcw size={17} /></button>
+          <button className={cn(TBTN, "max-[359px]:!hidden")} onClick={() => { playSfx("click"); if (phase === "ready") begin(); else replay(); }}
+            disabled={phase === "loading" || phase === "error" || phase === "countdown"} data-tip="Restart (R)" aria-label="Restart"><RotateCcw size={17} strokeWidth={1.75} /></button>
           <SoundMenu />
-          <button className="launcher-btn hidden sm:grid" onClick={() => { playSfx("click"); if (phaseRef.current === "playing") pause(); setShowHelp(true); }} data-tip="How to play" aria-label="How to play"><BookOpen size={18} /></button>
-          <button className="launcher-btn" onClick={toggleFullscreen} data-tip-align="end" data-tip={fullscreen ? "Exit fullscreen" : "Fullscreen"} aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}>{fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>
+          <button className={cn(TBTN, "max-sm:!hidden")} onClick={() => { playSfx("click"); if (phaseRef.current === "playing") pause(); setShowHelp(true); }} data-tip="How to play" aria-label="How to play"><BookOpen size={18} strokeWidth={1.75} /></button>
+          <button className={cn(TBTN, fullscreen && "!text-accent")} onClick={toggleFullscreen} data-tip-align="end" data-tip={fullscreen ? "Exit full screen (Esc)" : "Full screen"} aria-label={fullscreen ? "Exit full screen" : "Full screen"} aria-pressed={fullscreen}>
+            {fullscreen ? <Minimize size={18} strokeWidth={1.75} /> : <Maximize size={18} strokeWidth={1.75} />}
+          </button>
         </div>
       </div>
 
       {/* Stage */}
-      <div data-game-stage className={cn("relative w-full transition-[min-height] duration-300", fullscreen && "min-h-0 flex-1", !live && phase !== "countdown" && !fullscreen && "@max-2xl:min-h-[580px]")} style={fullscreen ? undefined : { height: stageHeight }}>
-        <div className="pointer-events-none absolute inset-0" aria-hidden
-          style={{ background: `radial-gradient(70% 60% at 50% 50%, ${accent}14, transparent 70%), linear-gradient(rgb(255 255 255/0.025) 1px, transparent 1px) 0 0/32px 32px, linear-gradient(90deg, rgb(255 255 255/0.025) 1px, transparent 1px) 0 0/32px 32px` }} />
-        {game.thumbnailUrl && !prefs.lowBandwidth && !prefs.reducedEffects && (
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-            <Image src={game.thumbnailUrl} alt="" fill unoptimized className="scale-125 object-cover opacity-35 blur-3xl" />
-            <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_50%_50%,transparent,#070914_95%)]" />
-          </div>
-        )}
+      <div data-game-stage className={cn("relative w-full", fullscreen && "min-h-0 flex-1", !live && phase !== "countdown" && !fullscreen && "@max-2xl:min-h-[580px]")} style={fullscreen ? undefined : { height: stageHeight }}>
         <div ref={stageRef} className="absolute inset-0" />
         {(live || phase === "paused") && aspect < 1.25 && (
-          <SidePanels stageRef={stageRef} aspect={aspect} game={game} score={score} best={best} accent={accent}
+          <SidePanels stageRef={stageRef} aspect={aspect} game={game} score={score} best={best}
             difficulty={meta?.hasDifficulty ? difficultyLabel[difficulty] : "Standard"} />
         )}
-        {isTouch && live && (meta?.aspect ?? 1) > 1 && !meta?.fluid && (
-          <p className="pointer-events-none absolute inset-x-0 top-3 z-20 mx-auto hidden w-max max-w-[90%] animate-[fade_.3s_ease-out_both,fadeout_.6s_ease-in_5s_forwards] items-center gap-2 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-xs font-medium backdrop-blur portrait:flex">
-            <Smartphone size={14} className="rotate-90 text-cyan" /> Rotate your phone to landscape for the full view
+        {isTouch && live && wide && (
+          <p className="pointer-events-none absolute inset-x-0 top-3 z-20 mx-auto hidden w-max max-w-[90%] animate-[fade_.16s_ease-out_both,fadeout_.4s_ease-in_6s_forwards] items-center gap-2 rounded border border-line-strong bg-bg/90 px-3 py-2 text-sm portrait:flex">
+            <Smartphone size={16} strokeWidth={1.75} className="rotate-90 text-accent" /> Turn your phone sideways for a bigger view
           </p>
         )}
         {isTouch && meta && live && <TouchControls mode={meta.touchControls} />}
 
         {phase === "loading" && (
           <Layer>
-            <div className="flex flex-col items-center gap-4 text-muted" role="status">
-              <span className="relative h-14 w-14"><span className="absolute inset-0 animate-spin rounded-full border-[3px] border-violet/20 border-t-violet" /><span className="absolute inset-2 animate-spin rounded-full border-[3px] border-cyan/20 border-b-cyan [animation-direction:reverse]" /></span>
+            <div className="flex flex-col items-center gap-3 text-muted" role="status">
+              <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-line-strong border-t-accent" />
               <span className="text-sm">Loading {game.title}…</span>
             </div>
           </Layer>
         )}
         {phase === "error" && (
           <Layer>
-            <div className="max-w-sm animate-zoom rounded-3xl border border-white/10 bg-[#0d1222]/90 p-6 text-center">
-              <AlertTriangle className="mx-auto mb-3 text-danger" size={36} />
+            <div className="max-w-sm animate-zoom rounded-md border border-line bg-card p-6 text-center">
+              <AlertTriangle className="mx-auto mb-3 text-danger" size={28} strokeWidth={1.75} />
               <p className="mb-5">{loadError}</p>
               <div className="flex justify-center gap-2"><Button onClick={load}>Try again</Button><LinkButton href="/games" variant="secondary">Browse games</LinkButton></div>
             </div>
@@ -389,11 +445,20 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   );
 }
 
+function HudCell({ label, children, className, tone }: { label: string; children: React.ReactNode; className?: string; tone?: string }) {
+  return (
+    <div className={cn("min-w-[3.5rem] px-2.5 py-0.5 text-center sm:px-3", className)}>
+      <dt className="text-[10px] font-semibold uppercase leading-none tracking-wide text-muted">{label}</dt>
+      <dd className={cn("font-display text-lg font-semibold leading-tight tabular-nums", tone)}>{children}</dd>
+    </div>
+  );
+}
+
 function HelpLayer({ game, onClose }: { game: GameDetail; onClose: () => void }) {
   return (
     <Layer>
-      <div className="w-full max-w-lg animate-zoom rounded-3xl border border-white/10 bg-[#0d1222]/92 p-6 shadow-2xl">
-        <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-bold"><BookOpen size={20} className="text-violet-soft" /> How to play {game.title}</h2>
+      <div className="w-full max-w-lg animate-zoom rounded-md border border-line bg-card p-5 shadow-float sm:p-6">
+        <h2 className="mb-4 font-display text-2xl font-semibold">How to play {game.title}</h2>
         <HowToPlay game={game} />
         <Button className="mt-6 w-full" onClick={() => { playSfx("click"); onClose(); }} autoFocus>Got it</Button>
       </div>

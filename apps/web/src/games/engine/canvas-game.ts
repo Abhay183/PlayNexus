@@ -93,7 +93,15 @@ export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
         const dpr = pixelRatioFor(ctx.quality, window.devicePixelRatio);
         canvas.style.width = `${cssW}px`;
         canvas.style.height = `${cssH}px`;
-        canvas.style.marginTop = `${Math.max(0, Math.floor((rect.height - cssH) / 2))}px`;
+        // Portrait touch screens: the on-screen pad overlays the bottom of the stage – centre the board in the space
+        // above it (when it fits there) instead of in the whole stage, so there's no dead band at the top.
+        let room = rect.height;
+        const pad = rect.height > rect.width ? ctx.container.closest("[data-game-stage]")?.querySelector<HTMLElement>("[data-touch-controls]") : null;
+        if (pad) {
+          const padTop = pad.getBoundingClientRect().top - rect.top;
+          if (padTop > 0 && padTop - 8 >= cssH) room = padTop - 8;
+        }
+        canvas.style.marginTop = `${Math.max(0, Math.floor((room - cssH) / 2))}px`;
         canvas.width = Math.floor(cssW * dpr);
         canvas.height = Math.floor(cssH * dpr);
         g.setTransform(canvas.width / spec.width, 0, 0, canvas.height / spec.height, 0, 0);
@@ -164,6 +172,20 @@ export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
       canvas.addEventListener("pointercancel", onUp);
       const ro = new ResizeObserver(fit);
       ro.observe(ctx.container);
+      // Re-centre when the touch pad mounts / unmounts (it doesn't change the container's size).
+      const stageEl = ctx.container.closest("[data-game-stage]");
+      const mo = stageEl ? new MutationObserver(fit) : null;
+      if (stageEl) mo!.observe(stageEl, { childList: true });
+      // Re-render the backing store when the pixel ratio changes at the same CSS size (browser zoom,
+      // moving the window to another screen) so the canvas stays crisp.
+      let dprQuery: MediaQueryList | null = null;
+      const watchDpr = () => {
+        dprQuery?.removeEventListener("change", onDpr);
+        dprQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`) ?? null;
+        dprQuery?.addEventListener("change", onDpr);
+      };
+      const onDpr = () => { fit(); watchDpr(); };
+      watchDpr();
       fit();
       raf = requestAnimationFrame((t) => { last = t; frame(t); });
 
@@ -183,6 +205,8 @@ export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
         destroy() {
           cancelAnimationFrame(raf);
           ro.disconnect();
+          mo?.disconnect();
+          dprQuery?.removeEventListener("change", onDpr);
           window.removeEventListener("keydown", onKeyDown);
           window.removeEventListener("keyup", onKeyUp);
           window.removeEventListener("blur", onBlur);

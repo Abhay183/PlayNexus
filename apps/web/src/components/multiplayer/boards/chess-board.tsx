@@ -82,13 +82,13 @@ export function ChessBoard({ view, mySeat, canMove, onMove }: BoardProps<ChessVi
           key={sq} type="button" onClick={() => click(sq)}
           aria-label={`${FILES[file]}${rank + 1}${piece ? `, ${piece >> 3 ? "black" : "white"} ${PIECE_NAME[piece & 7]}` : ""}`}
           className={cn(
-            "relative aspect-square outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan",
+            "relative aspect-square outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
             light ? "bg-[#c9cdea]" : "bg-[#5b6198]",
             canMove && (movable.has(sq) || target) ? "cursor-pointer" : "cursor-default",
           )}
         >
           {isLast && <span className="absolute inset-0 bg-[#ffd166]/45" />}
-          {selected === sq && <span className="absolute inset-0 bg-cyan/45" />}
+          {selected === sq && <span className="absolute inset-0 bg-accent/45" />}
           {view.kingInCheck === sq && <span className="absolute inset-0 bg-[radial-gradient(circle,#ff4d6d_0%,#ff4d6d99_40%,transparent_75%)]" />}
           {piece !== 0 && <ChessPiece code={piece} className="relative" />}
           {target && (piece
@@ -103,17 +103,17 @@ export function ChessBoard({ view, mySeat, canMove, onMove }: BoardProps<ChessVi
 
   return (
     <div className="relative mx-auto w-full max-w-[560px]">
-      <div className="grid grid-cols-8 overflow-hidden rounded-xl shadow-[0_24px_60px_-24px_rgb(0_0_0/.9)] ring-1 ring-white/10" role="grid" aria-label="Chess board">
+      <div className="grid grid-cols-8 overflow-hidden rounded-md ring-1 ring-white/10" role="grid" aria-label="Chess board">
         {squares}
       </div>
       {promo && mySeat !== null && (
-        <div className="absolute inset-0 z-10 grid place-items-center rounded-xl bg-bg/70 backdrop-blur-sm" role="dialog" aria-label="Choose a promotion piece">
-          <div className="rounded-2xl border border-line bg-card p-4 text-center shadow-2xl">
+        <div className="absolute inset-0 z-10 grid place-items-center rounded-md bg-bg/70" role="dialog" aria-label="Choose a promotion piece">
+          <div className="rounded-md border border-line bg-card p-4 text-center shadow-[var(--shadow-float)]">
             <p className="mb-3 text-sm font-semibold">Promote to</p>
             <div className="flex gap-2">
               {PROMO_CHOICES.map((t) => (
                 <button key={t} type="button" onClick={() => { onMove({ from: promo.from, to: promo.to, promo: t }); setPromo(null); }}
-                  className="h-16 w-16 rounded-xl border border-line bg-bg-2 p-1 transition hover:border-violet hover:bg-violet/15" aria-label={PIECE_NAME[t]}>
+                  className="h-16 w-16 rounded-md border border-line bg-bg-2 p-1 transition hover:border-accent hover:bg-accent-soft" aria-label={PIECE_NAME[t]}>
                   <ChessPiece code={mySeat * 8 + t} />
                 </button>
               ))}
@@ -153,8 +153,8 @@ export function ChessMoveList({ san }: { san: string[] }) {
           {pairs.map(([w, b], i) => (
             <tr key={i} className={i % 2 ? "bg-white/[0.02]" : undefined}>
               <td className="w-8 py-1 pl-2 text-muted">{i + 1}.</td>
-              <td className={cn("py-1", i * 2 === san.length - 1 && "font-bold text-cyan")}>{w}</td>
-              <td className={cn("py-1", i * 2 + 1 === san.length - 1 && "font-bold text-cyan")}>{b ?? ""}</td>
+              <td className={cn("py-1", i * 2 === san.length - 1 && "font-bold text-accent")}>{w}</td>
+              <td className={cn("py-1", i * 2 + 1 === san.length - 1 && "font-bold text-accent")}>{b ?? ""}</td>
             </tr>
           ))}
         </tbody>

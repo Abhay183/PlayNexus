@@ -19,44 +19,43 @@ function LeaderCard({ title, rows, note, cap }: { title: string; rows: Leader[];
   const ink = cap ? capInk(cap.colour) : undefined;
   const [first, ...rest] = rows;
   return (
-    <div className={cn("relative flex flex-col overflow-hidden rounded-2xl border bg-card/70 p-4", cap ? "border-white/10" : "border-line")}
-      style={cap ? { background: `radial-gradient(120% 90% at 100% 0%, ${cap.colour}33, transparent 60%), #171D2E` } : undefined}>
+    <div className="flex min-w-0 flex-col border-t border-line pt-3">
       <div className="flex items-start gap-2.5">
-        {cap && <CapIcon colour={cap.colour} size={34} className="mt-0.5 drop-shadow-[0_4px_8px_rgba(0,0,0,0.4)]" />}
+        {cap && <CapIcon colour={cap.colour} size={28} className="mt-0.5" />}
         <div className="min-w-0">
-          <h3 className="font-display text-sm font-bold">{title}</h3>
-          {cap ? <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: ink }}>{cap.name}</p>
-            : note ? <p className="text-[11px] text-muted">{note}</p> : null}
+          <h3 className="font-display text-xl font-semibold leading-tight">{title}</h3>
+          {cap ? <p className="text-xs font-medium" style={{ color: ink }}>{cap.name}</p>
+            : note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       </div>
-      {!first ? <p className="mt-4 rounded-xl border border-dashed border-line px-3 py-4 text-center text-xs text-muted">No qualifying players yet.</p> : (
+      {!first ? <p className="mt-3 text-sm text-muted">No qualifying players yet.</p> : (
         <>
-          <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-3">
+          <div className="mt-3 flex items-center gap-3">
             <Crest teamId={first.s.teamId} size={30} />
             <div className="min-w-0 flex-1">
-              <div className="truncate font-display font-bold" title={first.s.name}>{first.s.name}</div>
-              <div className="truncate text-[11px] text-muted">{L.teamShort(first.s.teamId)}{cap ? " · holds the cap" : " · leader"}</div>
+              <div className="truncate font-semibold" title={first.s.name}>{first.s.name}</div>
+              <div className="truncate text-xs text-muted">{L.teamShort(first.s.teamId)}{cap ? " · holds the cap" : ""}</div>
             </div>
             <div className="shrink-0 text-right">
-              <div className="font-gaming text-2xl font-bold leading-none tabular-nums" style={ink ? { color: ink } : undefined}>{first.value}</div>
-              <div className="mt-0.5 whitespace-nowrap text-[11px] text-muted">{first.sub}</div>
+              <div className="font-display text-[2.25rem] font-semibold leading-none tabular-nums" style={ink ? { color: ink } : undefined}>{first.value}</div>
+              <div className="mt-0.5 whitespace-nowrap text-xs text-muted">{first.sub}</div>
             </div>
           </div>
           {rest.length > 0 && (
-            <ol className="mt-2 space-y-0.5" start={2}>
+            <ol className="mt-2 divide-y divide-line" start={2}>
               {rest.map((r, i) => (
-                <li key={r.s.playerId} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-                  <span className="w-4 text-xs font-semibold tabular-nums text-muted">{i + 2}</span>
+                <li key={r.s.playerId} className="flex items-center gap-2 py-1.5">
+                  <span className="w-4 text-xs font-semibold tabular-nums text-subtle">{i + 2}</span>
                   <Crest teamId={r.s.teamId} size={16} />
                   <span className="min-w-0 flex-1 truncate text-sm" title={r.s.name}>{r.s.name}</span>
-                  <span className="shrink-0 whitespace-nowrap text-right"><b className="font-gaming text-base tabular-nums">{r.value}</b> <span className="text-[11px] text-muted">{r.sub}</span></span>
+                  <span className="shrink-0 whitespace-nowrap text-right tabular-nums"><b className="font-semibold">{r.value}</b> <span className="text-xs text-muted">{r.sub}</span></span>
                 </li>
               ))}
             </ol>
           )}
         </>
       )}
-      {cap && note && <p className="mt-2 text-[11px] text-muted">{note}</p>}
+      {cap && note && <p className="mt-2 text-xs text-muted">{note}</p>}
     </div>
   );
 }
@@ -72,7 +71,7 @@ export function Leaders({ players, overs }: { players: PlayerSeasonStats[]; over
   const sixes = [...players].filter((s) => s.sixes > 0).sort((a, b) => b.sixes - a.sixes || b.runs - a.runs);
   const best = [...players].filter((s) => s.bestWickets > 0).sort((a, b) => b.bestWickets - a.bestWickets || a.bestRuns - b.bestRuns);
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
       <LeaderCard title="Most runs" cap={awards.runLeader} rows={top(runs, (s) => ({ s, value: String(s.runs), sub: `SR ${s.strikeRate.toFixed(0)}` }))} />
       <LeaderCard title="Most wickets" cap={awards.wicketLeader} rows={top(wkts, (s) => ({ s, value: String(s.wickets), sub: `econ ${s.economy?.toFixed(2) ?? "–"}` }))} />
       <LeaderCard title="Best strike rate" note={`Min ${min} balls faced`} rows={top(sr, (s) => ({ s, value: s.strikeRate.toFixed(1), sub: `${s.runs} (${s.balls})` }))} />
@@ -125,7 +124,7 @@ export function StatsTable({ players, userTeam }: { players: PlayerSeasonStats[]
       return ((x as number) - (y as number)) * sort.dir;
     });
   }, [players, team, sort]);
-  const th = "whitespace-nowrap px-2 py-2.5 text-right text-[11px] font-bold uppercase tracking-wider text-muted";
+  const th = "whitespace-nowrap px-2 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-subtle";
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -136,7 +135,7 @@ export function StatsTable({ players, userTeam }: { players: PlayerSeasonStats[]
         </Select></div>
         <span className="text-xs text-muted">{rows.length} players</span>
       </div>
-      <div className="max-h-[640px] overflow-auto rounded-2xl border border-line bg-card">
+      <div className="max-h-[640px] overflow-auto rounded-md border border-line">
         <table className="w-full min-w-[760px] text-sm">
           <caption className="sr-only">Season player statistics, sortable</caption>
           <thead className="sticky top-0 z-[2] bg-bg-2 shadow-[0_1px_0_var(--color-line)]">
@@ -145,7 +144,7 @@ export function StatsTable({ players, userTeam }: { players: PlayerSeasonStats[]
                 const active = sort.key === c.key;
                 return (
                   <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={c.key === "name" ? cn(th.replace("text-right", "text-left"), "sticky left-0 z-[1] bg-bg-2 px-3") : th}>
-                    <button className={cn("inline-flex items-center gap-0.5 hover:text-fg", active && "text-fg")} title={c.title} onClick={() => setSort({ key: c.key, dir: active ? (sort.dir === 1 ? -1 : 1) : c.asc || c.key === "name" ? 1 : -1 })}>
+                    <button className={cn("inline-flex min-h-8 items-center gap-0.5 uppercase hover:text-fg", active && "text-accent")} title={c.title} onClick={() => setSort({ key: c.key, dir: active ? (sort.dir === 1 ? -1 : 1) : c.asc || c.key === "name" ? 1 : -1 })}>
                       {c.label}{active && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
                     </button>
                   </th>
@@ -155,10 +154,10 @@ export function StatsTable({ players, userTeam }: { players: PlayerSeasonStats[]
           </thead>
           <tbody>
             {rows.map((p) => (
-              <tr key={p.playerId} className={cn("border-t border-white/[0.05] hover:bg-white/[0.03]", p.teamId === userTeam && "bg-violet/[0.08]")}>
-                <td className={cn("sticky left-0 z-[1] px-3 py-2", p.teamId === userTeam ? "bg-[#1b1d3a]" : "bg-card")}><span className="flex items-center gap-2 whitespace-nowrap"><Crest teamId={p.teamId} size={16} /><span>{p.name}</span></span></td>
+              <tr key={p.playerId} className={cn("border-t border-line hover:bg-white/[0.02]", p.teamId === userTeam && "bg-[#2a2415]")}>
+                <td className={cn("sticky left-0 z-[1] px-3 py-2", p.teamId === userTeam ? "bg-[#2a2415]" : "bg-bg")}><span className="flex items-center gap-2 whitespace-nowrap"><Crest teamId={p.teamId} size={16} /><span>{p.name}</span></span></td>
                 {COLS.slice(1).map((c) => (
-                  <td key={c.key} className={cn("whitespace-nowrap px-2 py-2 text-right tabular-nums", sort.key === c.key ? "bg-violet/[0.06] font-semibold text-fg" : (c.key === "runs" || c.key === "wickets") ? "font-semibold" : "text-fg/85")}>{cell(p, c.key)}</td>
+                  <td key={c.key} className={cn("whitespace-nowrap px-2 py-2 text-right tabular-nums", sort.key === c.key ? "bg-white/[0.03] font-semibold text-fg" : (c.key === "runs" || c.key === "wickets") ? "font-semibold" : "text-fg/85")}>{cell(p, c.key)}</td>
                 ))}
               </tr>
             ))}
@@ -174,9 +173,9 @@ const ROLE_ORDER = [["BAT", "Batters"], ["WK", "Wicketkeepers"], ["AR", "All-rou
 function Rating({ label, value }: { label: string; value: number }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1.5">
-      <span className="w-8 shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted">{label}</span>
-      <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.08]"><span className="block h-full rounded-full bg-gradient-to-r from-violet to-cyan" style={{ width: `${Math.max(4, Math.min(100, value))}%` }} /></span>
-      <b className="w-6 shrink-0 text-right font-gaming text-sm tabular-nums">{value}</b>
+      <span className="w-8 shrink-0 text-xs text-subtle">{label}</span>
+      <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.08]"><span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(4, Math.min(100, value))}%` }} /></span>
+      <b className="w-6 shrink-0 text-right text-sm font-semibold tabular-nums">{value}</b>
     </span>
   );
 }
@@ -190,35 +189,35 @@ export function SquadView({ teamId, players }: { teamId: string; players: Player
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <TeamTag teamId={teamId} size={30} className="font-display text-lg font-bold" />
+        <TeamTag teamId={teamId} size={30} className="font-display text-xl font-semibold" />
         <span className="text-xs text-muted">{squad.length} players · {squad.filter((p) => p.overseas).length} overseas</span>
       </div>
       {groups.map((g) => (
         <section key={g.role} aria-labelledby={`squad-${g.role}`}>
-          <h3 id={`squad-${g.role}`} className="mb-2.5 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">{g.title}<span className="tabular-nums">{g.list.length}</span><span aria-hidden className="h-px flex-1 bg-line" /></h3>
+          <h3 id={`squad-${g.role}`} className="mb-2.5 flex items-baseline gap-2.5 font-display text-xl font-semibold">{g.title}<span className="font-sans text-sm font-medium tabular-nums text-subtle">{g.list.length}</span><span aria-hidden className="h-px flex-1 bg-line" /></h3>
           <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {g.list.map((p) => {
               const st = byId.get(p.id);
               const bowls = p.bowl !== "none" && p.role !== "WK";
               return (
-                <div key={p.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-card/60 p-3.5">
+                <div key={p.id} className="flex flex-col gap-2.5 rounded-md border border-line bg-card p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5"><span className="truncate font-semibold" title={p.name}>{p.name}</span>{p.overseas && <span className="shrink-0 rounded bg-cyan/15 px-1.5 py-px text-[10px] font-bold leading-4 text-cyan" title="Overseas player">OS</span>}</div>
-                      <div className="truncate text-[11px] text-muted">{playerLine(p)}</div>
+                      <div className="flex items-center gap-1.5"><span className="truncate font-semibold" title={p.name}>{p.name}</span>{p.overseas && <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-px text-xs font-semibold leading-4 text-fg/80" title="Overseas player">OS</span>}</div>
+                      <div className="truncate text-xs text-muted">{playerLine(p)}</div>
                     </div>
-                    <span className="shrink-0 text-[11px] tabular-nums text-muted">Age {p.age}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted">Age {p.age}</span>
                   </div>
                   <div className="flex gap-3">
                     <Rating label="Bat" value={Math.round(batScore(p.r))} />
                     {bowls ? <Rating label="Bowl" value={Math.round(bowlScore(p.r))} /> : <Rating label="Fld" value={p.r.field} />}
                   </div>
-                  <div className="border-t border-white/[0.06] pt-2 text-xs">
+                  <div className="border-t border-line pt-2 text-xs">
                     {st ? (
                       <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted">
-                        <span><b className="font-gaming text-sm tabular-nums text-fg">{st.matches}</b> M</span>
-                        {st.innings > 0 && <span><b className="font-gaming text-sm tabular-nums text-fg">{st.runs}</b> run{st.runs === 1 ? "" : "s"} · SR {st.strikeRate.toFixed(0)}</span>}
-                        {st.bowlBalls > 0 && <span><b className="font-gaming text-sm tabular-nums text-fg">{st.wickets}</b> wkt{st.wickets === 1 ? "" : "s"} · econ {st.economy?.toFixed(2)}</span>}
+                        <span><b className="font-semibold tabular-nums text-fg">{st.matches}</b> M</span>
+                        {st.innings > 0 && <span><b className="font-semibold tabular-nums text-fg">{st.runs}</b> run{st.runs === 1 ? "" : "s"} · SR {st.strikeRate.toFixed(0)}</span>}
+                        {st.bowlBalls > 0 && <span><b className="font-semibold tabular-nums text-fg">{st.wickets}</b> wkt{st.wickets === 1 ? "" : "s"} · econ {st.economy?.toFixed(2)}</span>}
                         {st.potm > 0 && <span className="text-warning">{st.potm}× POTM</span>}
                       </span>
                     ) : <span className="text-muted">Hasn&apos;t played yet</span>}

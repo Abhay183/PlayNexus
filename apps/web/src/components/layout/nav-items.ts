@@ -1,22 +1,30 @@
-import { Compass, Gamepad2, Home, Orbit, Shield, Swords, Trophy, Users } from "lucide-react";
+import { Compass, Home, Menu, Shield, Users } from "lucide-react";
 
 /** Only sections that are implemented appear here – no dead links. */
 export const MAIN_NAV = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/games", label: "Explore Games", short: "Explore", icon: Compass },
-  { href: "/worlds", label: "Worlds", icon: Orbit },
-  { href: "/multiplayer", label: "Multiplayer", icon: Users },
-  { href: "/tournaments", label: "Tournaments", icon: Swords },
-  { href: "/league", label: "Cricket League", short: "League", icon: Shield },
-  { href: "/leaderboards", label: "Leaderboards", icon: Trophy },
+  { href: "/games", label: "Games" },
+  { href: "/worlds", label: "Worlds" },
+  { href: "/multiplayer", label: "Multiplayer" },
+  { href: "/league", label: "Cricket league", short: "League" },
+  { href: "/tournaments", label: "Tournaments" },
+  { href: "/leaderboards", label: "Leaderboards" },
 ] as const;
 
+/** Phone tab bar. "More" opens a sheet with everything else (see mobile-nav.tsx). */
 export const MOBILE_NAV = [
   { href: "/", label: "Home", icon: Home },
-  { href: "/games", label: "Explore", icon: Compass },
+  { href: "/games", label: "Games", icon: Compass },
   { href: "/multiplayer", label: "Multiplayer", icon: Users },
-  { href: "/leaderboards", label: "Ranks", icon: Trophy },
-  { href: "/dashboard", label: "Profile", icon: Gamepad2 },
+  { href: "/league", label: "League", icon: Shield },
+] as const;
+export const MORE_ICON = Menu;
+
+/** Grouped links for the phone "More" sheet and the footer. */
+export const SITE_LINKS = [
+  { title: "Play", links: [["All games", "/games"], ["New games", "/new"], ["Trending", "/trending"], ["Categories", "/categories"], ["Worlds", "/worlds"], ["Find me a game", "/discover"], ["Multiplayer", "/multiplayer"]] },
+  { title: "Compete", links: [["Cricket league", "/league"], ["Tournaments", "/tournaments"], ["Leaderboards", "/leaderboards"], ["Achievements", "/achievements"], ["Daily challenge", "/#daily-challenge"]] },
+  { title: "PlayNexus", links: [["About", "/about"], ["Comfort and performance", "/preferences"], ["Help", "/help"], ["Contact", "/contact"]] },
+  { title: "Legal", links: [["Privacy policy", "/privacy"], ["Terms and conditions", "/terms"]] },
 ] as const;
 
 export const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));

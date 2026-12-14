@@ -27,7 +27,6 @@ import { AdminModule } from "./admin/admin.module";
 import { SocialModule } from "./social/social.module";
 import { TournamentsModule } from "./tournaments/tournaments.module";
 import { LeagueModule } from "./league/league.module";
-import { CricketHistoryModule } from "./cricket-history/history.module";
 
 @Module({
   imports: [
@@ -35,7 +34,7 @@ import { CricketHistoryModule } from "./cricket-history/history.module";
     JwtModule.register({ global: true, secret: config.jwtSecret, signOptions: { algorithm: "HS256" }, verifyOptions: { algorithms: ["HS256"] } }),
     ScheduleModule.forRoot(),
     PrismaModule, AuditModule, MailerModule, RealtimeModule, MediaModule, NotificationsModule, ProgressionModule, LeaderboardsModule,
-    AuthModule, GamesModule, SessionsModule, UsersModule, CommunityModule, MultiplayerModule, AdminModule, SocialModule, TournamentsModule, LeagueModule, CricketHistoryModule,
+    AuthModule, GamesModule, SessionsModule, UsersModule, CommunityModule, MultiplayerModule, AdminModule, SocialModule, TournamentsModule, LeagueModule,
   ],
   controllers: [HealthController],
   providers: [

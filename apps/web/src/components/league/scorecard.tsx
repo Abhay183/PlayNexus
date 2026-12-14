@@ -38,7 +38,7 @@ export function ScorecardView({ card, highlightTeam, compact, reviews }: { card:
             role="tab"
             aria-selected={i === sel}
             onClick={() => setSel(i)}
-            className={cn("rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors", i === sel ? "border-violet/60 bg-violet/15 text-fg" : "border-line text-muted hover:text-fg")}
+            className={cn("rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors", i === sel ? "border-accent/50 bg-accent-soft text-fg" : "border-line text-muted hover:text-fg")}
           >
             {inningsLabel(teamShort, x, i)} <span className="tabular-nums">{x.runs}/{x.wickets}</span>
           </button>
@@ -47,7 +47,7 @@ export function ScorecardView({ card, highlightTeam, compact, reviews }: { card:
       <InningsTable inn={inn} highlight={inn.battingTeam === highlightTeam} compact={compact} leaders={card.captains?.[inn.battingTeam]} keeper={card.keepers?.[inn.battingTeam]} />
       <FieldingNotes inn={inn} />
       {(inn.reviews || reviews?.[inn.index]) && <ReviewNotes inn={inn} log={reviews?.[inn.index]} />}
-      {card.captains && <p className="text-[11px] text-muted">(c) captain · (vc) vice-captain · † wicket-keeper – &ldquo;c †&rdquo; means caught behind by the keeper.</p>}
+      {card.captains && <p className="text-xs text-muted">(c) captain · (vc) vice-captain · † wicket-keeper – &ldquo;c †&rdquo; means caught behind by the keeper.</p>}
     </div>
   );
 }
@@ -60,16 +60,16 @@ export function InningsTable({ inn, highlight, compact, leaders, keeper }: {
   const { teamName } = L;
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg-2/60 px-3 py-2">
+      <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-bg-2 px-3 py-2">
         <span className="flex min-w-0 items-center gap-2 font-display font-semibold">
           <Crest teamId={inn.battingTeam} size={22} />
           <span className="truncate" style={{ color: highlight ? teamInk(L.team(inn.battingTeam)) : undefined }}>{teamName(inn.battingTeam)}</span>
         </span>
-        <span className="shrink-0 font-gaming text-xl font-bold tabular-nums">
+        <span className="shrink-0 font-display text-[1.375rem] font-semibold leading-tight tabular-nums">
           {inn.runs}/{inn.wickets} <span className="text-sm font-medium text-muted">({inn.overs}{inn.maxOvers ? `/${inn.maxOvers}` : ""} ov)</span>
         </span>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="overflow-x-auto rounded-md border border-line">
         <table className="w-full min-w-[460px] text-sm">
           <caption className="sr-only">Batting – {teamName(inn.battingTeam)}</caption>
           <thead className="bg-white/[0.03] text-xs"><tr><th scope="col" className={th}>Batter</th><th scope="col" className={th}>R</th><th scope="col" className={th}>B</th><th scope="col" className={th}>4s</th><th scope="col" className={th}>6s</th><th scope="col" className={th}>SR</th></tr></thead>
@@ -77,7 +77,7 @@ export function InningsTable({ inn, highlight, compact, leaders, keeper }: {
             {inn.batting.map((b) => (
               <tr key={b.playerId} className="border-t border-white/[0.05]">
                 <td className={td}>
-                  <div className="font-medium">{b.name}{badge(b.playerId) && <span className="ml-0.5 text-[11px] font-bold text-warning">{badge(b.playerId)}</span>}{L.player(b.playerId)?.overseas ? <span className="ml-1 text-[10px] text-cyan" title="Overseas">✈</span> : null}</div>
+                  <div className="font-medium">{b.name}{badge(b.playerId) && <span className="ml-0.5 text-xs font-bold text-warning">{badge(b.playerId)}</span>}{L.player(b.playerId)?.overseas ? <span className="ml-1 text-[11px] text-info" title="Overseas">✈</span> : null}</div>
                   <div className="text-xs text-muted">{b.dismissal}</div>
                 </td>
                 <td className={cn(td, "font-semibold", !b.out && "text-success")}>{b.runs}{!b.out ? "*" : ""}</td>
@@ -96,7 +96,7 @@ export function InningsTable({ inn, highlight, compact, leaders, keeper }: {
       {inn.fallOfWickets.length > 0 && (
         <p className="text-xs text-muted"><span className="font-semibold text-fg/80">Fall of wickets:</span> {inn.fallOfWickets.map((f) => `${f.runs}-${f.wicket} (${f.name}, ${f.over})`).join(" · ")}</p>
       )}
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="overflow-x-auto rounded-md border border-line">
         <table className="w-full min-w-[460px] text-sm">
           <caption className="sr-only">Bowling – {teamName(inn.bowlingTeam)}</caption>
           <thead className="bg-white/[0.03] text-xs"><tr><th scope="col" className={th}>Bowler</th><th scope="col" className={th}>O</th><th scope="col" className={th}>M</th><th scope="col" className={th}>R</th><th scope="col" className={th}>W</th><th scope="col" className={th}>Econ</th>{!compact && <><th scope="col" className={th}>Dots</th><th scope="col" className={th}>Wd</th><th scope="col" className={th}>Nb</th></>}</tr></thead>
@@ -117,7 +117,7 @@ export function InningsTable({ inn, highlight, compact, leaders, keeper }: {
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Partnerships</h4>
           <ul className="grid gap-1.5 sm:grid-cols-2">
             {inn.partnerships.map((p) => (
-              <li key={p.wicket} className="flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-1.5 text-xs">
+              <li key={p.wicket} className="flex items-center justify-between rounded-md bg-white/[0.03] px-3 py-1.5 text-xs">
                 <span className="truncate text-muted">{p.wicket}{["st", "nd", "rd"][p.wicket - 1] ?? "th"} wkt · {p.batters.map((id) => L.player(id)?.short ?? id).join(" & ")}</span>
                 <span className="shrink-0 tabular-nums">{p.runs} ({p.balls}){p.unbroken ? "*" : ""}</span>
               </li>
@@ -162,7 +162,7 @@ function ReviewNotes({ inn, log }: { inn: InningsCard; log?: InningsReviews }) {
       {entries.length > 0 ? (
         <ul className="space-y-1">
           {entries.map((e, i) => (
-            <li key={i} className="flex gap-2 rounded-lg bg-white/[0.03] px-3 py-1.5 text-xs">
+            <li key={i} className="flex gap-2 rounded-md bg-white/[0.03] px-3 py-1.5 text-xs">
               <span className="shrink-0 tabular-nums text-muted">{e.label}</span>
               <span className={cn("min-w-0", e.tone === "out" ? "text-danger" : e.tone === "not_out" ? "text-success" : "text-warning")}>{e.text}</span>
             </li>

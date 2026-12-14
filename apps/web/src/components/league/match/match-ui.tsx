@@ -52,7 +52,7 @@ export function MatchLayoutStyles() {
 .mc-root[data-imm="1"] .mc-aside{position:absolute!important;top:0!important;right:0;bottom:0;width:min(42vw,340px);margin:0;overflow-y:auto;overscroll-behavior:contain;z-index:62;
   background:rgb(7 10 20/.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-left:1px solid rgb(255 255 255/.1);padding:.5rem;transition:transform .25s ease}
 .mc-root[data-imm="1"] .mc-aside>*+*{margin-top:.375rem}
-.mc-root[data-imm="1"] .mc-dockaction{--tw-ring-color:#070a14}
+.mc-root[data-imm="1"] .mc-dockaction{--tw-ring-color:#111111}
 .mc-root[data-imm="1"] .mc-dock{background:transparent;border-color:rgb(255 255 255/.08);box-shadow:none;padding:.5rem}
 .mc-root[data-imm="1"] .mc-phone-bar{bottom:calc(.5rem + env(safe-area-inset-bottom))!important}
 .mc-root[data-imm="1"][data-drawer="closed"] .mc-aside{transform:translateX(100%);visibility:hidden}
@@ -61,7 +61,7 @@ export function MatchLayoutStyles() {
 @media (orientation:portrait) and (max-width:767px){
   .mc-root[data-imm="1"] .mc-grid{display:flex;flex-direction:column}
   .mc-root[data-imm="1"] .mc-stagebox{position:relative;flex:1 1 auto;min-height:52%}
-  .mc-root[data-imm="1"] .mc-aside{position:relative!important;width:auto;max-height:48%;flex:0 1 auto;border-left:0;border-top:1px solid rgb(255 255 255/.1);transform:none!important;visibility:visible!important;background:#070a14}
+  .mc-root[data-imm="1"] .mc-aside{position:relative!important;width:auto;max-height:48%;flex:0 1 auto;border-left:0;border-top:1px solid rgb(255 255 255/.1);transform:none!important;visibility:visible!important;background:#111111}
   .mc-root[data-imm="1"][data-drawer] .mc-shift{right:.5rem!important}
   .mc-root[data-imm="1"] .mc-drawer-btn{display:none}
 }
@@ -91,7 +91,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
   label: string; options: SegOption<T>[]; value: T; onChange: (v: T) => void; disabled?: boolean; cols?: string; className?: string; size?: "sm" | "md";
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("grid gap-1 rounded-xl border border-line bg-bg/60 p-1", cols ?? "grid-flow-col auto-cols-fr", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("grid gap-1 rounded-md border border-line bg-bg/60 p-1", cols ?? "grid-flow-col auto-cols-fr", className)}>
       {options.map((o) => {
         const on = value === o.id;
         return (
@@ -104,9 +104,9 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
             title={o.title ?? (o.kbd ? `${o.label} (${o.kbd})` : undefined)}
             onClick={() => onChange(o.id)}
             className={cn(
-              "relative flex min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-1.5 font-semibold transition-colors touch-manipulation disabled:cursor-not-allowed disabled:opacity-35",
+              "relative flex min-w-0 items-center justify-center whitespace-nowrap rounded-md px-1.5 font-semibold transition-colors touch-manipulation disabled:cursor-not-allowed disabled:opacity-35",
               size === "sm" ? "h-9 text-xs max-sm:h-11" : "h-11 text-[13px]",
-              on ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/[0.05] hover:text-fg",
+              on ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/[0.05] hover:text-fg",
             )}
           >
             {o.label}
@@ -126,16 +126,16 @@ export const collapseOnPhone = (on: boolean) => (on ? "max-sm:hidden [@media(ori
 /** The one-line summary of the locked choices, shown only where the groups collapsed. */
 export function PickSummary({ show, children }: { show: boolean; children: ReactNode }) {
   if (!show) return null;
-  return <p className="hidden truncate rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-center text-[13px] font-semibold text-fg max-sm:block [@media(orientation:landscape)_and_(max-height:520px)]:block">{children}</p>;
+  return <p className="hidden truncate rounded-md border border-white/10 bg-white/[0.04] px-3 py-2 text-center text-[13px] font-semibold text-fg max-sm:block [@media(orientation:landscape)_and_(max-height:520px)]:block">{children}</p>;
 }
 
 /** Phones (portrait and landscape): the collapsed bowling plan with an "Edit plan" toggle; hidden on larger screens. */
 export function PlanSummary({ show, open, onToggle, children }: { show: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
   if (!show) return null;
   return (
-    <div className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-1 pl-3 max-sm:flex [@media(orientation:landscape)_and_(max-height:520px)]:flex" data-testid="plan-summary">
+    <div className="hidden items-center gap-2 rounded-md border border-white/10 bg-white/[0.04] p-1 pl-3 max-sm:flex [@media(orientation:landscape)_and_(max-height:520px)]:flex" data-testid="plan-summary">
       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg">{children}</span>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="h-11 shrink-0 whitespace-nowrap rounded-lg border border-line bg-bg/60 px-3 text-xs font-bold text-fg hover:bg-white/5">{open ? "Done" : "Edit plan"}</button>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="h-11 shrink-0 whitespace-nowrap rounded-md border border-line bg-bg/60 px-3 text-xs font-bold text-fg hover:bg-white/5">{open ? "Done" : "Edit plan"}</button>
     </div>
   );
 }
@@ -143,7 +143,7 @@ export function PlanSummary({ show, open, onToggle, children }: { show: boolean;
 export function GroupLabel({ children, keys, id, phoneHidden }: { children: ReactNode; keys?: string; id?: string; phoneHidden?: boolean }) {
   return (
     <div className={cn("mb-1 flex items-center justify-between gap-2 px-0.5", phoneHidden && "max-sm:sr-only")}>
-      <span id={id} className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted">{children}</span>
+      <span id={id} className="text-[10px] font-bold uppercase tracking-wide text-muted">{children}</span>
       {keys && <span className="hidden text-[10px] font-semibold text-muted/80 lg:inline">{keys}</span>}
     </div>
   );
@@ -157,10 +157,10 @@ export function DockAction({ tone = "primary", children, kbd, className, ...p }:
       {...p}
       className={cn(
         // Phones: sticky above the bottom nav; a 10px ring in the dock colour masks the controls scrolling underneath.
-        "mc-dockaction flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:ring-[10px] max-sm:ring-[rgb(19_24_38)] justify-center gap-2.5 whitespace-nowrap rounded-2xl font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10",
-        tone === "primary" && "bg-gradient-to-r from-violet to-[#4f7dff] text-white shadow-[0_12px_30px_-12px_rgb(128_92_255/0.9)] hover:brightness-110 active:scale-[0.99] disabled:opacity-50",
-        tone === "swing" && "bg-warning font-extrabold uppercase tracking-wide text-[#2A1A00] shadow-[0_12px_30px_-12px_rgb(255_181_71/0.95)] active:scale-[0.98]",
-        tone === "idle" && "border border-line bg-[#1a2033] text-muted",
+        "mc-dockaction flex h-14 w-full select-none items-center max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:ring-[10px] max-sm:ring-[rgb(19_24_38)] justify-center gap-2.5 whitespace-nowrap rounded-md font-display text-lg font-bold tracking-tight touch-manipulation transition-transform disabled:cursor-not-allowed [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10",
+        tone === "primary" && "bg-accent text-accent-ink hover:bg-[#ffc233] disabled:opacity-50",
+        tone === "swing" && "bg-warning font-extrabold uppercase tracking-wide text-[#2A1A00] active:scale-[0.98]",
+        tone === "idle" && "border border-line bg-card-hover text-muted",
         className,
       )}
     >
@@ -172,9 +172,9 @@ export function DockAction({ tone = "primary", children, kbd, className, ...p }:
 
 /* ------------------------------------------------------------------ icon button + menu */
 
-const overlayBase = "grid h-10 w-10 place-items-center rounded-xl border text-white shadow-[0_6px_18px_-8px_rgb(0_0_0/0.8)] backdrop-blur-md transition-colors focus-visible:outline-2 focus-visible:outline-cyan max-sm:h-11 max-sm:w-11 [@media(orientation:landscape)_and_(max-height:520px)]:h-11 [@media(orientation:landscape)_and_(max-height:520px)]:w-11";
+const overlayBase = "grid h-10 w-10 place-items-center rounded-md border text-white shadow-[var(--shadow-float)] transition-colors focus-visible:outline-2 focus-visible:outline-accent max-sm:h-11 max-sm:w-11 [@media(orientation:landscape)_and_(max-height:520px)]:h-11 [@media(orientation:landscape)_and_(max-height:520px)]:w-11";
 /** Floating stage button (all the same size); `on` = pressed / open. */
-export const overlayBtn = (on = false) => cn(overlayBase, on ? "border-violet/60 bg-violet/40" : "border-white/10 bg-[#070a14]/70 hover:bg-[#070a14]/90");
+export const overlayBtn = (on = false) => cn(overlayBase, on ? "border-accent/50 bg-accent-soft" : "border-white/10 bg-[#111111]/85 hover:bg-[#111111]/90");
 
 export function IconButton({ label, tip, align, active, className, children, onClick, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tip?: string; align?: "start" | "end"; active?: boolean }) {
   const open = p["aria-expanded"] === true || p["aria-expanded"] === "true";
@@ -214,14 +214,14 @@ export function ChoiceMenu<T extends string>({ label, tip, icon, items, value, o
   return (
     <div ref={box} className="relative">
       <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} data-tip={open || up ? undefined : tip ?? label} data-tip-align={align} onClick={(e) => { setOpen((o) => !o); if (e.detail > 0) e.currentTarget.blur(); }}
-        className={variant === "overlay" ? overlayBtn(open) : cn("grid h-9 w-9 place-items-center rounded-lg text-white/80 max-sm:h-11 max-sm:w-11", open ? "bg-white/15" : "hover:bg-white/10")}>
+        className={variant === "overlay" ? overlayBtn(open) : cn("grid h-9 w-9 place-items-center rounded-md text-white/80 max-sm:h-11 max-sm:w-11", open ? "bg-white/15" : "hover:bg-white/10")}>
         {icon}
       </button>
       {open && (
-        <div id={id} role="menu" aria-label={label} className={cn("absolute z-50 min-w-[13rem] max-h-[min(calc(100dvh-5rem),420px)] overflow-y-auto overscroll-contain scrollbar-thin", up ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]", "rounded-xl border border-line bg-bg-2/95 p-1 text-sm shadow-2xl backdrop-blur-md pn-rise", align === "end" ? "right-0" : "left-0")}>
+        <div id={id} role="menu" aria-label={label} className={cn("absolute z-50 min-w-[13rem] max-h-[min(calc(100dvh-5rem),420px)] overflow-y-auto overscroll-contain scrollbar-thin", up ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]", "rounded-md border border-line bg-bg-2 p-1 text-sm shadow-[var(--shadow-float)] pn-rise", align === "end" ? "right-0" : "left-0")}>
           {items.map((it) => (
-            <button key={it.id} type="button" role="menuitemradio" aria-checked={value === it.id} onClick={() => { onChange(it.id); setOpen(false); }} className={cn("flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left hover:bg-white/[0.06] [@media(max-height:520px)]:py-1.5", value === it.id ? "text-fg" : "text-muted")}>
-              <Check className={cn("h-4 w-4 shrink-0 text-violet-soft", value !== it.id && "invisible")} aria-hidden />
+            <button key={it.id} type="button" role="menuitemradio" aria-checked={value === it.id} onClick={() => { onChange(it.id); setOpen(false); }} className={cn("flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-2 text-left hover:bg-white/[0.06] [@media(max-height:520px)]:py-1.5", value === it.id ? "text-fg" : "text-muted")}>
+              <Check className={cn("h-4 w-4 shrink-0 text-accent", value !== it.id && "invisible")} aria-hidden />
               <span className="flex-1 font-medium">{it.label}</span>
               {it.hint && <span className="text-[11px] text-muted">{it.hint}</span>}
             </button>
@@ -245,15 +245,15 @@ export function MatchDialog({ title, eyebrow, onClose, children, footer, persist
     return () => window.removeEventListener("keydown", key, true);
   }, [onClose, persistent]);
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 backdrop-blur-[2px] pn-fade-in" role="dialog" aria-modal="true" aria-labelledby={labelId} onPointerDown={(e) => { if (!persistent && e.target === e.currentTarget) onClose?.(); }}>
-      <div className={cn("relative max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl border border-line bg-bg-2 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)] pn-rise", wide ? "max-w-lg" : "max-w-md")}>
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 pn-fade-in" role="dialog" aria-modal="true" aria-labelledby={labelId} onPointerDown={(e) => { if (!persistent && e.target === e.currentTarget) onClose?.(); }}>
+      <div className={cn("relative max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-md border border-line bg-bg-2 shadow-[var(--shadow-float)] pn-rise", wide ? "max-w-lg" : "max-w-md")}>
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            {eyebrow && <div className="mb-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">{eyebrow}</div>}
+            {eyebrow && <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">{eyebrow}</div>}
             <h2 id={labelId} className="font-display text-lg font-bold leading-snug">{title}</h2>
           </div>
           {!persistent && onClose && (
-            <button type="button" onClick={onClose} className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg" aria-label="Close"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={onClose} className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-md text-muted hover:bg-white/5 hover:text-fg" aria-label="Close"><X className="h-4 w-4" /></button>
           )}
         </div>
         {children && <div className="px-5 py-4">{children}</div>}

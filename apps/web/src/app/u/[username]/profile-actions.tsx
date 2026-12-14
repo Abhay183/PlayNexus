@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Check, Flag, MessageCircle, MoreHorizontal, Pencil, ShieldBan, UserCheck, UserMinus, UserPlus, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { MoreHorizontal, UserCheck, UserPlus } from "lucide-react";
 import { api } from "@/lib/api";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button, buttonClass, IconButton } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { errorMessage } from "@/components/auth-forms";
+import { useConfirm } from "@/components/social/confirm";
 import { Alert, Select, Textarea } from "@/components/ui/primitives";
 import type { Profile } from "./page";
 
@@ -23,16 +26,29 @@ export function ProfileActions({ profile }: { profile: Profile }) {
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("harassment");
   const [details, setDetails] = useState("");
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [confirmUi, confirm] = useConfirm();
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  if (profile.isSelf) return <Link href="/settings" className={buttonClass("secondary", "md")}><Pencil size={16} /> Edit profile</Link>;
+  // Close the "more" menu on outside click or Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [menu]);
+
+  if (profile.isSelf) return <Link href="/settings" className={buttonClass("secondary", "md")}>Edit profile</Link>;
   const rel = profile.relationship;
   const u = profile.username;
-  if (!rel) return <Link href={`/login?next=/u/${u}`} className={buttonClass("primary", "md")}><UserPlus size={16} /> Log in to add friend</Link>;
+  if (!rel) return <Link href={`/login?next=/u/${u}`} className={buttonClass("primary", "md")}>Log in to add as a friend</Link>;
 
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setBusy(true); setError(null); setNotice(null);
-    try { await fn(); if (done) setNotice(done); startRefresh(() => router.refresh()); }
-    catch (e) { setError(e instanceof Error ? e.message : "Something went wrong"); }
+    try { await fn(); if (done) setNotice(done); startRefresh(() => router.refresh()); return true; }
+    catch (e) { setError(errorMessage(e)); return false; }
     finally { setBusy(false); }
   };
   const disabled = busy || refreshing;
@@ -40,64 +56,92 @@ export function ProfileActions({ profile }: { profile: Profile }) {
     const { id } = await api<{ id: string }>(`/users/${u}/conversation`, { method: "POST" });
     router.push(`/messages?c=${id}`);
   });
+  const status = (
+    <div aria-live="polite" className="w-full sm:max-w-sm">
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert tone="success">{notice}</Alert>}
+    </div>
+  );
 
   if (rel.blocked) {
     return (
-      <div className="flex flex-col items-end gap-2">
-        <Button variant="secondary" disabled={disabled} onClick={() => run(() => api(`/users/${u}/block`, { method: "DELETE" }), "Unblocked.")}><ShieldBan size={16} /> Unblock</Button>
-        {error && <Alert>{error}</Alert>}
+      <div className="flex flex-col items-start gap-2 sm:items-end">
+        <Button variant="secondary" disabled={disabled} onClick={() => run(() => api(`/users/${u}/block`, { method: "DELETE" }), "Unblocked.")}>Unblock</Button>
+        {status}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col items-start gap-2 sm:items-end">
+      {confirmUi}
       <div className="flex flex-wrap gap-2">
         {rel.friend ? (
-          <Button variant="secondary" disabled={disabled} title="Remove friend"
-            onClick={() => { if (window.confirm(`Remove ${u} from your friends?`)) void run(() => api(`/me/friends/${u}`, { method: "DELETE" })); }}>
-            <UserCheck size={16} /> Friends
+          <Button variant="secondary" disabled={disabled} onClick={async () => {
+            if (await confirm({ title: `Remove ${profile.displayName}?`, body: <>You&apos;ll stop being friends with @{u}. They aren&apos;t told, and either of you can send a new request later.</>, confirmLabel: "Remove friend", danger: true }))
+              void run(() => api(`/me/friends/${u}`, { method: "DELETE" }), "Removed from your friends.");
+          }}>
+            <UserCheck size={16} aria-hidden /> Friends
           </Button>
         ) : rel.incomingRequestId ? (
           <>
-            <Button disabled={disabled} onClick={() => run(() => api(`/friend-requests/${rel.incomingRequestId}/accept`, { method: "POST" }), "You're now friends.")}><Check size={16} /> Accept request</Button>
-            <Button variant="ghost" disabled={disabled} onClick={() => run(() => api(`/friend-requests/${rel.incomingRequestId}/decline`, { method: "POST" }))}><X size={16} /> Decline</Button>
+            <Button disabled={disabled} onClick={() => run(() => api(`/friend-requests/${rel.incomingRequestId}/accept`, { method: "POST" }), "You're now friends.")}>Accept request</Button>
+            <Button variant="ghost" disabled={disabled} onClick={() => run(() => api(`/friend-requests/${rel.incomingRequestId}/decline`, { method: "POST" }))}>Decline</Button>
           </>
         ) : rel.outgoingRequestId ? (
-          <Button variant="secondary" disabled={disabled} onClick={() => run(() => api(`/friend-requests/${rel.outgoingRequestId}`, { method: "DELETE" }))}><UserMinus size={16} /> Cancel request</Button>
+          <Button variant="secondary" disabled={disabled} onClick={() => run(() => api(`/friend-requests/${rel.outgoingRequestId}`, { method: "DELETE" }), "Request cancelled.")}>Cancel request</Button>
         ) : (
-          <Button disabled={disabled} onClick={() => run(() => api(`/users/${u}/friend-request`, { method: "POST" }), "Friend request sent.")}><UserPlus size={16} /> Add friend</Button>
+          <Button disabled={disabled} onClick={() => run(() => api(`/users/${u}/friend-request`, { method: "POST" }), "Friend request sent.")}><UserPlus size={16} aria-hidden /> Add friend</Button>
         )}
-        <Button variant="outline" disabled={disabled} aria-pressed={rel.following}
+        <Button variant="secondary" disabled={disabled} aria-pressed={rel.following}
           onClick={() => run(() => api(`/users/${u}/follow`, { method: rel.following ? "DELETE" : "POST" }))}>
           {rel.following ? "Following" : "Follow"}
         </Button>
-        <Button variant="secondary" disabled={disabled} onClick={message}><MessageCircle size={16} /> Message</Button>
-        <div className="relative">
-          <Button variant="ghost" size="icon" aria-label="More actions" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><MoreHorizontal size={18} /></Button>
+        <Button variant="secondary" disabled={disabled} onClick={message}>Message</Button>
+        <div className="relative" ref={menuRef}>
+          <IconButton variant="secondary" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><MoreHorizontal size={18} /></IconButton>
           {menu && (
-            <div role="menu" className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl border border-line bg-bg-2 py-1 shadow-xl">
-              <button role="menuitem" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-white/5" onClick={() => { setMenu(false); setReporting(true); }}><Flag size={15} /> Report player</button>
-              <button role="menuitem" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-danger hover:bg-white/5"
-                onClick={() => { setMenu(false); if (window.confirm(`Block ${u}? This removes them as a friend, cancels requests and follows, and stops messages both ways.`)) void run(() => api(`/users/${u}/block`, { method: "POST" }), "Player blocked."); }}>
-                <ShieldBan size={15} /> Block player
+            <div role="menu" className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-md border border-line-strong bg-bg-2 py-1 shadow-[var(--shadow-float)] max-sm:left-0 max-sm:right-auto">
+              <button role="menuitem" type="button" className="flex min-h-11 w-full items-center px-3 text-left text-sm hover:bg-card-hover" onClick={() => { setMenu(false); setReportError(null); setReporting(true); }}>Report player</button>
+              <button role="menuitem" type="button" className="flex min-h-11 w-full items-center px-3 text-left text-sm text-danger hover:bg-card-hover"
+                onClick={async () => {
+                  setMenu(false);
+                  if (await confirm({ title: `Block @${u}?`, body: "This removes them as a friend, cancels requests and follows both ways, and stops messages. You can unblock them later.", confirmLabel: "Block player", danger: true }))
+                    void run(() => api(`/users/${u}/block`, { method: "POST" }), "Player blocked.");
+                }}>
+                Block player
               </button>
             </div>
           )}
         </div>
       </div>
-      {reporting && (
-        <form className="w-full max-w-sm space-y-2 rounded-xl border border-line bg-bg-2 p-3"
-          onSubmit={(e) => { e.preventDefault(); void run(() => api(`/users/${u}/report`, { json: { reason, details: details.trim() || undefined } }), "Thanks – our moderators will review your report.").then(() => setReporting(false)); }}>
-          <label htmlFor="report-reason" className="block text-sm font-medium">Why are you reporting {u}?</label>
-          <Select id="report-reason" value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
-          <label htmlFor="report-details" className="sr-only">Details</label>
-          <Textarea id="report-details" rows={3} maxLength={1000} placeholder="Details (optional)" value={details} onChange={(e) => setDetails(e.target.value)} />
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" size="sm" onClick={() => setReporting(false)}>Cancel</Button><Button type="submit" size="sm" disabled={disabled}>Send report</Button></div>
+      {status}
+      <Dialog open={reporting} onClose={() => setReporting(false)} title={`Report @${u}`}
+        footer={<>
+          <Button type="button" variant="ghost" onClick={() => setReporting(false)}>Cancel</Button>
+          <Button type="submit" form="report-form" variant="danger" loading={busy}>Send report</Button>
+        </>}>
+        <form id="report-form" className="space-y-4" onSubmit={async (e) => {
+          e.preventDefault(); setReportError(null);
+          try {
+            setBusy(true);
+            await api(`/users/${u}/report`, { json: { reason, details: details.trim() || undefined } });
+            setReporting(false); setDetails(""); setNotice("Thanks. A moderator will look at your report.");
+          } catch (err) { setReportError(errorMessage(err)); } finally { setBusy(false); }
+        }}>
+          <p className="text-sm text-muted">Reports go to the moderators. @{u} isn&apos;t notified.</p>
+          <div className="space-y-1.5">
+            <label htmlFor="report-reason" className="block text-sm font-medium">Reason</label>
+            <Select id="report-reason" value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="report-details" className="block text-sm font-medium">What happened <span className="font-normal text-muted">(optional)</span></label>
+            <Textarea id="report-details" rows={4} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} aria-describedby="report-details-hint" />
+            <p id="report-details-hint" className="text-xs text-muted">{details.length} of 1,000 characters.</p>
+          </div>
+          {reportError && <Alert>{reportError}</Alert>}
         </form>
-      )}
-      {error && <Alert>{error}</Alert>}
-      {notice && <Alert tone="success">{notice}</Alert>}
+      </Dialog>
     </div>
   );
 }

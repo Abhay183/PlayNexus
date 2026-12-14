@@ -35,7 +35,7 @@ export function ConnectFourBoard({ view, mySeat, canMove, onMove }: BoardProps<C
         ))}
       </div>
       <div
-        className="relative rounded-[22px] border border-[#6f86ff]/40 bg-gradient-to-b from-[#3554d1] to-[#1d2f86] p-2 sm:p-3 shadow-[0_24px_60px_-20px_rgb(53_84_209/.7),inset_0_2px_0_rgb(255_255_255/.15)]"
+        className="relative rounded-md border border-[#4a63d6] bg-[#2b46b8] p-2 sm:p-3"
         role="grid" aria-label="Four in a Row board"
       >
         <div className="grid gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }} onMouseLeave={() => setHover(null)}>
@@ -43,7 +43,7 @@ export function ConnectFourBoard({ view, mySeat, canMove, onMove }: BoardProps<C
             <button
               key={c} type="button" disabled={!canMove || full(c)} onClick={() => onMove(c)} onMouseEnter={() => setHover(c)} onFocus={() => setHover(c)}
               aria-label={`Drop in column ${c + 1}${full(c) ? " (full)" : ""}`}
-              className={cn("grid gap-1.5 sm:gap-2 rounded-xl transition-colors", canMove && !full(c) && "cursor-pointer hover:bg-white/10")}
+              className={cn("grid gap-1.5 sm:gap-2 rounded-md transition-colors", canMove && !full(c) && "cursor-pointer hover:bg-white/10")}
               style={{ gridTemplateRows: `repeat(${rows}, 1fr)` }}
             >
               {Array.from({ length: rows }, (_, r) => {
@@ -56,7 +56,7 @@ export function ConnectFourBoard({ view, mySeat, canMove, onMove }: BoardProps<C
                         className={cn(
                           "absolute inset-[6%] rounded-full shadow-[inset_0_-4px_6px_rgb(0_0_0/.25)]", DISC[v],
                           view.lastMove === i && "animate-[c4drop_.45s_cubic-bezier(.3,1.4,.6,1)]",
-                          win && "ring-4 ring-white/90 animate-[glow_1.4s_ease-in-out_infinite]",
+                          win && "ring-4 ring-white/90",
                         )}
                         style={{ ["--drop" as string]: `-${(r + 1) * 115}%` }}
                       />

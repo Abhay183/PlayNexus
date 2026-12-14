@@ -57,4 +57,4 @@ function safeJson(text: string): unknown {
   try { return JSON.parse(text); } catch { return text; }
 }
 
-// Server components: use publicGet()/histGet() from lib/server-api.ts for cached public reads.
+// Server components: use publicGet() from lib/server-api.ts for cached public reads.

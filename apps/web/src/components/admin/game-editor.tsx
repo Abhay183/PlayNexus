@@ -6,8 +6,8 @@ import { ImageUp, RotateCcw, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/admin";
 import { cn } from "@/lib/format";
-import { Alert, Card, Field, Input, Select, Textarea } from "@/components/ui/primitives";
-import { Button } from "@/components/ui/button";
+import { Alert, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
+import { Button, IconButton } from "@/components/ui/button";
 
 export interface AdminGame {
   id: string; slug: string; title: string; shortDescription: string; description: string; instructions: string;
@@ -68,13 +68,13 @@ export function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => 
   const fid = (k: string) => `g-${game.id}-${k}`;
 
   return (
-    <Card className="p-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
+    <section aria-labelledby={fid("h")} className="rounded-md border border-line-strong bg-bg-2 p-4 sm:p-6">
+      <div className="mb-5 flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-lg font-semibold">Edit “{game.title}”</h2>
-          <p className="text-xs text-muted">Module <code>{game.moduleKey}</code> · slug <code>{game.slug}</code> (slug and module are code-owned)</p>
+          <h2 id={fid("h")} className="font-display text-2xl font-semibold leading-tight">Edit {game.title}</h2>
+          <p className="mt-1 break-words text-xs text-muted">Module <code>{game.moduleKey}</code> · slug <code>{game.slug}</code>. Both are set in code and can&apos;t be changed here.</p>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Close editor" onClick={onClose}><X size={18} /></Button>
+        <IconButton aria-label="Close editor" onClick={onClose} className="-mr-2 -mt-1"><X size={18} /></IconButton>
       </div>
       <form className="grid gap-4 lg:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setMsg(null); save.mutate(); }}>
         <Field label="Title" htmlFor={fid("title")}><Input id={fid("title")} required minLength={2} maxLength={80} value={form.title} onChange={(e) => set("title", e.target.value)} /></Field>
@@ -82,7 +82,7 @@ export function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => 
         <Field label="Description" htmlFor={fid("desc")}><Textarea id={fid("desc")} required minLength={10} maxLength={5000} rows={5} value={form.description} onChange={(e) => set("description", e.target.value)} /></Field>
         <Field label="Instructions" htmlFor={fid("instr")}><Textarea id={fid("instr")} required minLength={10} maxLength={5000} rows={5} value={form.instructions} onChange={(e) => set("instructions", e.target.value)} /></Field>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:col-span-2">
-          <Field label="Status" htmlFor={fid("status")} hint="Only active games are public">
+          <Field label="Status" htmlFor={fid("status")} hint="Only active games are public.">
             <Select id={fid("status")} value={form.status} onChange={(e) => set("status", e.target.value as typeof form.status)}>
               <option value="ACTIVE">Active</option><option value="DRAFT">Draft</option><option value="INACTIVE">Inactive</option>
             </Select>
@@ -93,13 +93,13 @@ export function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => 
             </Select>
           </Field>
           <Field label="Accent colour" htmlFor={fid("accent")}>
-            <div className="flex gap-2"><input type="color" aria-label="Pick accent colour" value={form.accentColor} onChange={(e) => set("accentColor", e.target.value)} className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-line bg-transparent" />
+            <div className="flex gap-2"><input type="color" aria-label="Pick accent colour" value={form.accentColor} onChange={(e) => set("accentColor", e.target.value)} className="h-11 w-11 shrink-0 cursor-pointer rounded border border-line-strong bg-transparent" />
               <Input id={fid("accent")} pattern="#[0-9a-fA-F]{6}" value={form.accentColor} onChange={(e) => set("accentColor", e.target.value)} /></div>
           </Field>
-          <label className="flex items-center gap-2 self-end pb-3 text-sm"><input type="checkbox" checked={form.featured} onChange={(e) => set("featured", e.target.checked)} className="h-4 w-4 accent-[#805CFF]" /> Featured on homepage</label>
+          <Checkbox id={fid("featured")} className="self-end pb-2.5" label="Featured on the home page" checked={form.featured} onChange={(e) => set("featured", e.target.checked)} />
         </div>
-        <fieldset className="rounded-xl border border-line p-4 lg:col-span-2">
-          <legend className="px-1 text-sm font-medium">Anti-cheat limits</legend>
+        <fieldset className="rounded-md border border-line p-4 lg:col-span-2">
+          <legend className="px-1 text-sm font-semibold">Anti-cheat limits</legend>
           <p className="mb-3 text-xs text-muted">The server rejects a run if it is shorter than the minimum, above the cap, or faster than the rate × duration (+50 grace points).</p>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Max score per second" htmlFor={fid("rate")}><Input id={fid("rate")} type="number" step="0.1" min={0.1} max={100000} required value={form.maxScorePerSecond} onChange={(e) => set("maxScorePerSecond", e.target.value)} /></Field>
@@ -107,42 +107,42 @@ export function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => 
             <Field label="Minimum session (s)" htmlFor={fid("min")}><Input id={fid("min")} type="number" min={1} max={3600} required value={form.minSessionSec} onChange={(e) => set("minSessionSec", e.target.value)} /></Field>
           </div>
         </fieldset>
-        <fieldset className="rounded-xl border border-line p-4 lg:col-span-2">
-          <legend className="px-1 text-sm font-medium">Categories ({categories.length}/6)</legend>
-          <p className="mb-3 text-xs text-muted">The first category is the primary one. Click ★ to make a selected category primary.</p>
+        <fieldset className="rounded-md border border-line p-4 lg:col-span-2">
+          <legend className="px-1 text-sm font-semibold">Categories <span className="font-normal tabular-nums text-muted">{categories.length} of 6</span></legend>
+          <p className="mb-3 text-xs text-muted">The first one is the primary category. Select ★ on a chosen category to make it primary.</p>
           {cats.isLoading ? <p className="text-sm text-muted">Loading categories…</p> : (
             <div className="flex flex-wrap gap-2">
               {(cats.data ?? []).map((c) => {
                 const on = categories.includes(c.slug), primary = categories[0] === c.slug;
                 return (
-                  <span key={c.slug} className={cn("inline-flex items-center overflow-hidden rounded-full border text-xs", on ? "border-violet/60 bg-violet/15" : "border-line")}>
-                    <button type="button" aria-pressed={on} onClick={() => toggleCat(c.slug)} className="px-3 py-1.5">{c.name}</button>
-                    {on && <button type="button" aria-label={primary ? `${c.name} is primary` : `Make ${c.name} primary`} onClick={() => makePrimary(c.slug)} className={cn("border-l border-violet/40 px-2 py-1.5", primary ? "text-warning" : "text-muted hover:text-fg")}>★</button>}
+                  <span key={c.slug} className={cn("inline-flex items-stretch overflow-hidden rounded border text-sm", on ? "border-accent bg-accent-soft text-fg" : "border-line-strong text-muted")}>
+                    <button type="button" aria-pressed={on} onClick={() => toggleCat(c.slug)} className="min-h-9 px-3 hover:text-fg pointer-coarse:min-h-11">{c.name}</button>
+                    {on && <button type="button" aria-label={primary ? `${c.name} is primary` : `Make ${c.name} primary`} onClick={() => makePrimary(c.slug)} className={cn("border-l border-accent/40 px-2.5", primary ? "text-accent" : "text-muted hover:text-fg")}>★</button>}
                   </span>
                 );
               })}
             </div>
           )}
         </fieldset>
-        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-line p-4 lg:col-span-2">
-          <Image src={game.thumbnailUrl} alt={`${game.title} thumbnail`} width={160} height={90} unoptimized className="h-[90px] w-40 rounded-lg object-cover" />
+        <div className="flex flex-wrap items-center gap-4 rounded-md border border-line p-4 lg:col-span-2">
+          <Image src={game.thumbnailUrl} alt={`${game.title} thumbnail`} width={160} height={100} unoptimized className="h-[100px] w-40 rounded object-cover" />
           <div className="space-y-2">
             <p className="text-sm font-medium">Thumbnail</p>
-            <p className="text-xs text-muted">PNG, JPEG or WebP, up to 512 KB. Stored in the database.</p>
+            <p className="text-xs text-muted">PNG, JPEG or WebP, 512 KB at most. Stored in the database.</p>
             <div className="flex gap-2">
               <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > 512 * 1024) { setMsg({ tone: "danger", text: "That image is larger than 512 KB." }); return; } setMsg(null); upload.mutate(f); }} />
-              <Button type="button" size="sm" variant="secondary" disabled={upload.isPending} onClick={() => file.current?.click()}><ImageUp size={14} /> {upload.isPending ? "Uploading…" : "Upload"}</Button>
-              <Button type="button" size="sm" variant="ghost" disabled={reset.isPending || game.thumbnailUrl === `/games/${game.moduleKey}/thumb.svg`} onClick={() => { setMsg(null); reset.mutate(); }}><RotateCcw size={14} /> Reset</Button>
+              <Button type="button" size="sm" variant="secondary" disabled={upload.isPending} onClick={() => file.current?.click()}><ImageUp size={14} aria-hidden /> {upload.isPending ? "Uploading…" : "Upload new"}</Button>
+              <Button type="button" size="sm" variant="ghost" disabled={reset.isPending || game.thumbnailUrl === `/games/${game.moduleKey}/thumb.svg`} onClick={() => { setMsg(null); reset.mutate(); }}><RotateCcw size={14} aria-hidden /> Use built-in art</Button>
             </div>
           </div>
         </div>
         {msg && <div className="lg:col-span-2"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
         <div className="flex justify-end gap-2 lg:col-span-2">
           <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
-          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save changes"}</Button>
+          <Button type="submit" loading={save.isPending}>{save.isPending ? "Saving…" : "Save changes"}</Button>
         </div>
       </form>
-    </Card>
+    </section>
   );
 }

@@ -3,12 +3,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BookOpen, Check, Clock, Copy, Flag, Globe, Handshake, Link2, Loader2, Lock, RotateCcw, Swords, Trophy, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowLeft, Check, Clock, Copy, Flag, Globe, Link2, Loader2, Lock, RotateCcw, Swords, Wifi, WifiOff, X } from "lucide-react";
 import { useMe } from "@/lib/hooks";
 import { emitAck, useSocket } from "@/lib/socket";
 import { cn, formatDuration } from "@/lib/format";
 import { Button, LinkButton } from "@/components/ui/button";
-import { Alert, Avatar, Card, EmptyState } from "@/components/ui/primitives";
+import { Alert, Avatar, EmptyState } from "@/components/ui/primitives";
 import { InviteFriends } from "./invite-friends";
 import { getGameUi, type GameUi } from "./game-ui";
 import { TurnTimer } from "./turn-timer";
@@ -25,16 +25,16 @@ function PlayerCard({ p, you, ui, view, active, endsAt, totalMs, align = "left" 
 }) {
   return (
     <div className={cn(
-      "relative flex min-w-0 flex-1 items-center gap-3 rounded-2xl border p-3 transition-all duration-300 sm:p-4",
+      "relative flex min-w-0 flex-1 items-center gap-3 rounded-md border p-3 transition-colors duration-150 sm:p-4",
       align === "right" && "flex-row-reverse text-right",
-      active ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] shadow-[0_0_0_1px_var(--accent),0_12px_40px_-12px_var(--accent)]" : "border-line bg-card/70",
+      active ? "border-accent bg-accent-soft" : "border-line bg-bg-2",
     )}>
       <div className="relative hidden shrink-0 sm:block">
-        {p ? <Avatar src={p.avatarUrl} name={p.username} size={48} /> : <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-dashed border-line text-muted"><Loader2 size={18} className="animate-spin" /></span>}
+        {p ? <Avatar src={p.avatarUrl} name={p.username} size={48} /> : <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-dashed border-line text-muted"><Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden /></span>}
         {p && <span className={cn("absolute -bottom-0.5 h-3.5 w-3.5 rounded-full border-2 border-bg", align === "right" ? "-left-0.5" : "-right-0.5", p.connected ? "bg-success" : "bg-warning")} title={p.connected ? "Online" : "Reconnecting"} />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-display text-base font-bold">{p ? p.displayName : "Waiting for player…"}</p>
+        <p className="truncate text-base font-semibold">{p ? p.displayName : "Waiting for a player"}</p>
         <p className="truncate text-xs text-muted">
           {you ? "You" : p ? `@${p.username}` : "Seat open"}
           {p && ui && <> · {ui.seatLabel(p.seat)}</>}
@@ -49,7 +49,7 @@ function PlayerCard({ p, you, ui, view, active, endsAt, totalMs, align = "left" 
 }
 
 function Confetti() {
-  const colors = ["#805cff", "#00d4ff", "#22c98a", "#ffb547", "#ff4d6d"];
+  const colors = ["#ffb000", "#f2efe9", "#3dbb78", "#6ea8ff", "#ff5a4e"];
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
       {Array.from({ length: 48 }, (_, i) => (
@@ -79,15 +79,20 @@ export function Room({ code }: { code: string }) {
 
   useEffect(() => {
     if (!socket) return;
-    const onState = (s: RoomState) => { if (s.code === code) setSnap({ room: s, at: Date.now() }); };
+    let tries = 0;
+    let gotState = false;
+    const onState = (s: RoomState) => { if (s.code === code) { gotState = true; setSnap({ room: s, at: Date.now() }); } };
     const onClosed = (p: { code: string }) => { if (p.code === code) setFatal("This room was closed."); };
     socket.on("room:state", onState);
     socket.on("room:closed", onClosed);
     // (Re)join on every connect so reconnects restore our seat.
+    // A missing ack (slow first connection) is retried instead of ending the room; real refusals are fatal.
     const join = () => {
       emitAck<RoomState>(socket, "room:join", { code }).then((res) => {
-        if (!res.ok) setFatal(res.error ?? "Couldn't join the room");
-        else if (res.data) setSnap({ room: res.data, at: Date.now() });
+        if (res.ok) { if (res.data) { gotState = true; setSnap({ room: res.data, at: Date.now() }); } return; }
+        const noAnswer = res.error === "The server didn't respond. Check your connection.";
+        if (noAnswer && (gotState || tries++ < 2)) { if (!gotState && socket.connected) join(); return; }
+        setFatal(res.error ?? "Couldn't join the room");
       });
     };
     socket.on("connect", join);
@@ -124,9 +129,9 @@ export function Room({ code }: { code: string }) {
   if (!me || !room) {
     return (
       <div className="grid place-items-center py-28 text-center">
-        <div className="mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-violet/10"><Loader2 className="animate-spin text-violet-soft" size={28} /></div>
-        <p className="font-display text-lg font-semibold">Joining room</p>
-        <p className="font-gaming text-xl tracking-[0.3em] text-muted">{code}</p>
+        <Loader2 className="mb-4 animate-spin text-accent motion-reduce:animate-none" size={28} aria-hidden />
+        <p className="font-display text-2xl font-semibold">Joining room</p>
+        <p className="font-display text-xl tracking-[0.3em] text-muted">{code}</p>
       </div>
     );
   }
@@ -148,37 +153,36 @@ export function Room({ code }: { code: string }) {
     ? room.players.length < room.seats ? "Waiting for an opponent to join" : "Waiting for both players to connect"
     : m.finished
       ? draw ? (m.endReason === "timeout" ? "Draw – both players ran out of time" : "It's a draw")
-        : iWon ? "You win!" : "You lost"
+        : iWon ? "You won" : "You lost"
       : ui?.simultaneous
         ? myTurn ? "Make your pick" : `Locked in – waiting for ${oppName}`
-        : myTurn ? "Your turn" : `${oppName} is thinking…`;
+        : myTurn ? "Your turn" : `Waiting for ${oppName}`;
   const statusTone = m?.finished ? (iWon ? "success" : draw ? "warning" : "danger") : myTurn ? "accent" : "muted";
   const reasonText = m?.finished && !draw && m.endReason && REASON[m.endReason] ? REASON[m.endReason][iWon ? "win" : "loss"] : null;
   const showResult = !!m?.finished && dismissed !== m.id;
-  const accent = room.game.accentColor || "#805cff";
 
   return (
-    <div style={{ ["--accent" as string]: accent }}>
+    <div>
       {/* Top bar */}
-      <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card/60 p-2.5 pr-3 backdrop-blur">
+      <div className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-line bg-bg-2 p-2.5 pr-3">
         <Button variant="ghost" size="sm" onClick={leave} aria-label="Leave room"><ArrowLeft size={16} /> <span className="hidden sm:inline">Leave</span></Button>
         <span className="h-6 w-px bg-line" />
         {room.game.thumbnailUrl && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={room.game.thumbnailUrl} alt="" className="hidden h-9 w-16 rounded-lg object-cover ring-1 ring-line sm:block" />
+          <img src={room.game.thumbnailUrl} alt="" className="hidden h-9 w-14 rounded border border-line object-cover sm:block" />
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-lg font-bold leading-tight">{room.game.title}</h1>
+          <h1 className="truncate font-display text-xl font-semibold leading-tight">{room.game.title}</h1>
           <p className="flex items-center gap-2 whitespace-nowrap text-xs text-muted">
             {room.isPrivate ? <><Lock size={12} /> Private room</> : <><Globe size={12} /> Public room</>}
             {m && !m.finished && <><span className="hidden sm:inline">·</span><span className="hidden items-center gap-1 sm:inline-flex"><Swords size={12} /> Move {m.moveCount + 1}</span></>}
           </p>
         </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", conn === "connected" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
+        <span className={cn("inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium", conn === "connected" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
           {conn === "connected" ? <Wifi size={13} /> : <WifiOff size={13} />}<span className="hidden sm:inline">{conn === "connected" ? "Live" : conn === "unavailable" ? "Offline" : "Reconnecting…"}</span>
         </span>
         <button onClick={() => copy("code", code)} data-tip="Copy room code" data-tip-align="end"
-          className="inline-flex items-center gap-2 rounded-xl border border-line bg-bg-2 px-3 py-1.5 font-gaming text-base font-bold tracking-[0.15em] sm:text-lg sm:tracking-[0.25em] transition hover:border-[var(--accent)]" aria-label={`Copy room code ${code}`}>
+          className="inline-flex min-h-10 items-center gap-2 rounded border border-line-strong bg-bg px-3 font-display text-lg font-semibold tracking-[0.15em] transition-colors duration-150 hover:border-accent sm:tracking-[0.25em] pointer-coarse:min-h-11" aria-label={`Copy room code ${code}`}>
           {code} {copied === "code" ? <Check size={15} className="text-success" /> : <Copy size={15} className="text-muted" />}
         </button>
       </div>
@@ -188,45 +192,41 @@ export function Room({ code }: { code: string }) {
           {/* Versus strip */}
           <div className="flex items-stretch gap-2 sm:gap-3">
             <PlayerCard p={mine} you ui={ui} view={m?.view} active={!!mine && acting.includes(mine.seat)} endsAt={endsAt} totalMs={m?.turnTimeMs ?? null} />
-            <div className="grid shrink-0 place-items-center"><span className="font-gaming text-lg font-bold text-muted">VS</span></div>
+            <div className="grid shrink-0 place-items-center"><span className="font-display text-lg font-semibold text-subtle">vs</span></div>
             <PlayerCard p={opponent} you={false} ui={ui} view={m?.view} active={!!opponent && acting.includes(opponent.seat)} endsAt={endsAt} totalMs={m?.turnTimeMs ?? null} align="right" />
           </div>
 
           {/* Status */}
           <div className="flex justify-center" aria-live="polite">
             <span className={cn(
-              "inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold",
+              "inline-flex items-center gap-2 rounded border px-3 py-1.5 text-sm font-semibold",
               statusTone === "success" && "border-success/40 bg-success/10 text-success",
               statusTone === "warning" && "border-warning/40 bg-warning/10 text-warning",
               statusTone === "danger" && "border-danger/40 bg-danger/10 text-danger",
-              statusTone === "accent" && "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-fg",
-              statusTone === "muted" && "border-line bg-card/70 text-muted",
+              statusTone === "accent" && "border-accent bg-accent-soft text-fg",
+              statusTone === "muted" && "border-line bg-bg-2 text-muted",
             )}>
-              {statusTone === "accent" && <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />}
-              {statusTone === "muted" && !m?.finished && <Loader2 size={14} className="animate-spin" />}
+              {statusTone === "accent" && <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />}
+              {statusTone === "muted" && !m?.finished && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />}
               {status}
             </span>
           </div>
 
           {/* Stage */}
-          <div className="relative rounded-3xl border border-line bg-[radial-gradient(90%_70%_at_50%_0%,color-mix(in_srgb,var(--accent)_12%,transparent),transparent_70%)] p-3 sm:p-6">
+          <div className="relative rounded-md border border-line bg-bg-2 p-3 sm:p-6">
             {m ? (
               ui ? (
                 <ui.Board view={m.view} mySeat={mySeat} canMove={myTurn && conn === "connected"} finished={m.finished} players={room.players} onMove={(move) => void act("game:move", { move })} />
               ) : <Alert>This game&apos;s board isn&apos;t available in this version.</Alert>
             ) : (
               <div className="mx-auto max-w-md py-8 text-center">
-                <div className="relative mx-auto mb-5 grid h-20 w-20 place-items-center">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-[var(--accent)] opacity-20" />
-                  <span className="relative grid h-16 w-16 place-items-center rounded-full bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] ring-1 ring-[var(--accent)]"><Swords className="text-fg" /></span>
-                </div>
-                <h2 className="font-display text-2xl font-bold">Invite an opponent</h2>
-                <p className="mt-1 text-sm text-muted">Share the room code or link. The match starts as soon as they join.</p>
+                <h2 className="font-display text-3xl font-semibold">Waiting for an opponent</h2>
+                <p className="mt-1 text-sm text-muted">Send them the code or the link. The game starts as soon as they join.</p>
                 <div className="mt-5 flex flex-col items-center gap-3">
-                  <p className="font-gaming text-5xl font-bold tracking-[0.35em] text-fg">{code}</p>
+                  <p className="font-display text-5xl font-semibold tracking-[0.3em] text-fg sm:text-6xl">{code}</p>
                   <div className="flex flex-wrap justify-center gap-2">
                     <Button variant="secondary" size="sm" onClick={() => copy("code", code)}>{copied === "code" ? <Check size={15} className="text-success" /> : <Copy size={15} />} Copy code</Button>
-                    <Button size="sm" onClick={() => copy("link", shareUrl)}>{copied === "link" ? <Check size={15} /> : <Link2 size={15} />} Copy invite link</Button>
+                    <Button size="sm" onClick={() => copy("link", shareUrl)}>{copied === "link" ? <Check size={15} /> : <Link2 size={15} />} Copy link</Button>
                   </div>
                 </div>
                 {mine && room.players.length < room.seats && <InviteFriends code={code} />}
@@ -235,25 +235,22 @@ export function Room({ code }: { code: string }) {
 
             {/* Result overlay */}
             {showResult && m && (
-              <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden rounded-3xl bg-bg/75 p-4 backdrop-blur-sm animate-fade" role="dialog" aria-label="Match result">
+              <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden rounded-md bg-black/75 p-4 animate-fade" role="dialog" aria-label="Match result">
                 {iWon && <Confetti />}
-                <div className="relative w-full max-w-sm animate-zoom rounded-3xl border border-line bg-card p-6 text-center shadow-2xl">
-                  <button onClick={() => setDismissed(m.id)} className="absolute right-3 top-3 rounded-lg p-1.5 text-muted hover:bg-white/5 hover:text-fg" aria-label="Show the board"><X size={18} /></button>
-                  <div className={cn("mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl", iWon ? "bg-warning/15 text-warning" : draw ? "bg-cyan/10 text-cyan" : "bg-white/5 text-muted")}>
-                    {iWon ? <Trophy size={30} /> : draw ? <Handshake size={30} /> : <Flag size={28} />}
-                  </div>
-                  <p className={cn("font-display text-3xl font-extrabold tracking-tight", iWon ? "text-gradient" : draw ? "text-cyan" : "text-fg")}>{iWon ? "Victory" : draw ? "Draw" : "Defeat"}</p>
-                  <p className="mt-1 text-sm text-muted">{reasonText ?? (draw ? "Honours even this time." : iWon ? `You beat ${oppName}.` : `${oppName} took this one.`)}</p>
-                  <p className="mt-1 text-xs text-muted">{m.moveCount} moves · {formatDuration(Math.max(1, Math.round(m.elapsedMs / 1000)))} · saved to your match history</p>
+                <div className="relative w-full max-w-sm animate-zoom rounded-md border border-line-strong bg-bg-2 p-6 text-center shadow-[var(--shadow-float)]">
+                  <button onClick={() => setDismissed(m.id)} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded text-muted hover:bg-white/[0.06] hover:text-fg pointer-coarse:h-11 pointer-coarse:w-11" aria-label="Show the board"><X size={18} /></button>
+                  <p className={cn("font-display text-5xl font-bold leading-none", iWon ? "text-accent" : "text-fg")}>{iWon ? "You won" : draw ? "Draw" : "You lost"}</p>
+                  <p className="mt-1 text-sm text-muted">{reasonText ?? (draw ? "Nobody won this one." : iWon ? `You beat ${oppName}.` : `${oppName} won this one.`)}</p>
+                  <p className="mt-1 text-xs text-muted">{m.moveCount} moves · {formatDuration(Math.max(1, Math.round(m.elapsedMs / 1000)))} · saved to your history</p>
                   <div className="mt-5 grid gap-2">
                     {room?.tournamentDecided ? (
                       <p className="text-sm text-muted">Result recorded for the tournament. Head back to the tournament page for your next match.</p>
                     ) : opponent ? (
                       mine?.rematch
-                        ? <Button variant="secondary" disabled><Loader2 size={16} className="animate-spin" /> Waiting for {oppName}…</Button>
+                        ? <Button variant="secondary" disabled><Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden /> Waiting for {oppName}</Button>
                         : <Button onClick={() => act("game:rematch")}><RotateCcw size={16} /> {opponent.rematch ? "Accept rematch" : "Rematch"}</Button>
                     ) : <p className="text-sm text-muted">Your opponent left the room.</p>}
-                    <Button variant="ghost" onClick={leave}>Back to lobby</Button>
+                    <Button variant="ghost" onClick={leave}>Leave room</Button>
                   </div>
                 </div>
               </div>
@@ -264,11 +261,11 @@ export function Room({ code }: { code: string }) {
 
         {/* Side panel */}
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <Card className="p-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Match</p>
+          <section className="rounded-md border border-line bg-bg-2 p-4">
+            <h2 className="mb-3 text-sm font-semibold">Match</h2>
             {m && !m.finished ? (
               confirmResign ? (
-                <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/10 p-3">
+                <div className="space-y-2 rounded border border-danger/40 bg-danger/10 p-3">
                   <p className="text-sm font-medium">Resign this match? It counts as a loss.</p>
                   <div className="grid grid-cols-2 gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setConfirmResign(false)}>Keep playing</Button>
@@ -285,25 +282,25 @@ export function Room({ code }: { code: string }) {
               </div>
             ) : <p className="text-sm text-muted">The match starts automatically when both seats are filled.</p>}
             {m?.turnTimeMs && <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><Clock size={13} /> {Math.round(m.turnTimeMs / 1000)}s per {ui?.simultaneous ? "pick" : "move"} – running out forfeits</p>}
-          </Card>
+          </section>
 
           {ui?.panel && m && (
-            <Card className="p-4">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{ui.panel.title}</p>
+            <section className="rounded-md border border-line bg-bg-2 p-4">
+              <h2 className="mb-3 text-sm font-semibold">{ui.panel.title}</h2>
               {ui.panel.render(m.view, room.players, mySeat)}
-            </Card>
+            </section>
           )}
 
           {ui && (
-            <Card className="p-4">
-              <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted"><BookOpen size={13} /> How to play</p>
-              <ul className="space-y-2 text-sm text-fg/85">
-                {ui.rules.map((r) => <li key={r} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />{r}</li>)}
+            <section className="rounded-md border border-line bg-bg-2 p-4">
+              <h2 className="mb-3 text-sm font-semibold">How to play</h2>
+              <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg/85 marker:text-subtle">
+                {ui.rules.map((r) => <li key={r}>{r}</li>)}
               </ul>
-            </Card>
+            </section>
           )}
 
-          <Link href="/multiplayer" className="block text-center text-sm text-muted hover:text-fg">Back to lobby</Link>
+          <Link href="/multiplayer" className="block py-2 text-center text-sm text-muted hover:text-fg">Back to the lobby</Link>
         </aside>
       </div>
     </div>

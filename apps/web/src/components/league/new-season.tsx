@@ -41,11 +41,11 @@ export const DIFF_TEXT: Record<Difficulty, string> = {
   LEGEND: "Tiny timing windows, wrong shots punished hard, the strongest and boldest opponents.",
 };
 
-const tile = (on: boolean) => cn("rounded-2xl border p-4 text-left transition-colors", on ? "border-violet bg-violet/15 shadow-[0_0_0_1px_rgb(128_92_255/0.6)]" : "border-line bg-card/70 hover:border-white/20");
+const tile = (on: boolean) => cn("rounded-md border p-4 text-left transition-colors", on ? "border-accent bg-accent-soft" : "border-line bg-card hover:border-line-strong hover:bg-card-hover");
 
 export function NewSeasonWizard({ initialTeam }: { initialTeam?: string }) {
   return (
-    <LeagueDataProvider fallback={<div className="skeleton h-96 rounded-3xl" />}>
+    <LeagueDataProvider fallback={<div className="skeleton h-96 rounded-md" />}>
       <Wizard initialTeam={initialTeam} />
     </LeagueDataProvider>
   );
@@ -71,7 +71,7 @@ function Wizard({ initialTeam }: { initialTeam?: string }) {
     onSuccess: (d) => { void qc.invalidateQueries({ queryKey: ["league"] }); router.push(`/league/season/${d.season.id}`); },
   });
 
-  if (mePending) return <div className="skeleton h-96 rounded-3xl" />;
+  if (mePending) return <div className="skeleton h-96 rounded-md" />;
   if (!meData) {
     return <EmptyState mascot="wave" title="Sign in to start a season" description="Seasons are saved to your account so you can resume any time. No account? Try an exhibition match." action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/login?next=/league/new"><LogIn className="h-4 w-4" /> Log in</LinkButton><LinkButton href="/league/exhibition" variant="secondary">Exhibition match</LinkButton></div>} />;
   }
@@ -86,13 +86,13 @@ function Wizard({ initialTeam }: { initialTeam?: string }) {
   return (
     <div className="space-y-6 pb-16">
       <div className="space-y-4">
-        <PageTitle back={<BackLink href="/league">League hub</BackLink>} eyebrow={L.league.name} title="New season" description="Pick your franchise, the format and the rules. Your season is saved after every ball." />
+        <PageTitle back={<BackLink href="/league">League</BackLink>} eyebrow={L.league.name} title="New season" description="Pick your franchise, the format and the rules. Your season is saved after every ball." />
         <WizardSteps steps={steps} step={step} onStep={setStep} canGo={(i) => i <= 1 || oversOk} />
       </div>
 
       {step === 0 && (
         <section aria-labelledby="pick-team">
-          <h2 id="pick-team" className="mb-3 font-display text-xl font-bold">Choose your franchise</h2>
+          <h2 id="pick-team" className="mb-3 font-display text-[1.375rem] font-semibold leading-tight">Choose your franchise</h2>
           <TeamPicker label="Franchise" value={teamId} onChange={setTeamId} />
         </section>
       )}
@@ -100,27 +100,27 @@ function Wizard({ initialTeam }: { initialTeam?: string }) {
       {step === 1 && (
         <section className="space-y-6">
           <div>
-            <h2 className="mb-1 font-display text-xl font-bold">Overs per innings</h2>
+            <h2 className="mb-1 font-display text-[1.375rem] font-semibold leading-tight">Overs per innings</h2>
             <p className="mb-3 text-sm text-muted">Play time is for one match you play ball by ball (approx.). You can simulate any innings to save time.</p>
             <OversPicker value={overs} onChange={setOvers} presets={OVERS_PRESETS} render={(o) => {
               const e = matchMinutes(o);
               return (
                 <>
-                  <div className="flex items-center gap-1.5 text-sm"><Clock className="h-4 w-4 text-cyan" /> {fmtMin(e.typical)} per match <span className="text-muted">(approx.)</span></div>
-                  <div className="mt-0.5 text-[11px] text-muted">never under {fmtMin(e.floor).replace("about ", "")} – the server allows 1 ball per 1.2 s · {maxOversPerBowler(o)} over{maxOversPerBowler(o) === 1 ? "" : "s"} max per bowler</div>
+                  <div className="flex items-center gap-1.5 text-sm"><Clock className="h-4 w-4 text-info" /> {fmtMin(e.typical)} per match <span className="text-muted">(approx.)</span></div>
+                  <div className="mt-0.5 text-xs text-muted">never under {fmtMin(e.floor).replace("about ", "")} – the server allows 1 ball per 1.2 s · {maxOversPerBowler(o)} over{maxOversPerBowler(o) === 1 ? "" : "s"} max per bowler</div>
                 </>
               );
             }} />
-            <p className="mt-2 text-[11px] text-muted">How we estimate: balls (2 innings × overs × 6, plus ~5% extras) × ({(MIN_BALL_INTERVAL_MS / 1000).toFixed(1)} s server minimum + ~2.3 s to pick and watch each ball) + ~1 min for toss and team selection.</p>
+            <p className="mt-2 text-xs text-muted">How we estimate: balls (2 innings × overs × 6, plus ~5% extras) × ({(MIN_BALL_INTERVAL_MS / 1000).toFixed(1)} s server minimum + ~2.3 s to pick and watch each ball) + ~1 min for toss and team selection.</p>
           </div>
           <div>
-            <h2 className="mb-3 font-display text-xl font-bold">Season length</h2>
+            <h2 className="mb-3 font-display text-[1.375rem] font-semibold leading-tight">Season length</h2>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Season length">
               {(["QUICK", "FULL"] as const).map((l) => (
                 <button key={l} role="radio" aria-checked={length === l} onClick={() => setLength(l)} className={tile(length === l)}>
-                  <div className="font-display text-lg font-bold">{l === "QUICK" ? "Quick season" : "Full season"}</div>
+                  <div className="font-display text-xl font-semibold">{l === "QUICK" ? "Quick season" : "Full season"}</div>
                   <div className="text-sm text-muted">{l === "QUICK" ? "Single round robin" : "Home and away"} – {leagueGamesPerTeam(L.teams.length, l)} league games, then up to 3 playoff games.</div>
-                  <div className="mt-1 text-[11px] text-muted">Your matches: {fmtMin(matchMinutes(overs).typical * leagueGamesPerTeam(L.teams.length, l))} for the league stage (approx.).</div>
+                  <div className="mt-1 text-xs text-muted">Your matches: {fmtMin(matchMinutes(overs).typical * leagueGamesPerTeam(L.teams.length, l))} for the league stage (approx.).</div>
                 </button>
               ))}
             </div>
@@ -131,15 +131,15 @@ function Wizard({ initialTeam }: { initialTeam?: string }) {
       {step === 2 && (
         <section className="space-y-6">
           <div>
-            <h2 className="mb-3 font-display text-xl font-bold">Difficulty</h2>
+            <h2 className="mb-3 font-display text-[1.375rem] font-semibold leading-tight">Difficulty</h2>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" role="radiogroup" aria-label="Difficulty">
               {DIFFICULTIES.map((d) => {
                 const t = DIFFICULTY_TUNING[d];
                 return (
                   <button key={d} role="radio" aria-checked={difficulty === d} onClick={() => setDifficulty(d)} className={tile(difficulty === d)}>
-                    <div className="font-display text-lg font-bold">{DIFFICULTY_LABEL[d]}</div>
+                    <div className="font-display text-xl font-semibold">{DIFFICULTY_LABEL[d]}</div>
                     <div className="text-sm text-muted">{DIFF_TEXT[d]}</div>
-                    <ul className="mt-2 space-y-0.5 text-[11px] text-muted">
+                    <ul className="mt-2 space-y-0.5 text-xs text-muted">
                       <li>“Perfect” timing window ±{t.perfect} ms</li>
                       <li>Opponent ratings {AI_RATING_DELTA[d] > 0 ? "+" : ""}{AI_RATING_DELTA[d]}</li>
                     </ul>
@@ -150,12 +150,12 @@ function Wizard({ initialTeam }: { initialTeam?: string }) {
           </div>
           <ConditionsPicker mode={condMode} onMode={setCondMode} value={cond} onChange={setCond} />
           <PointsRulePicker value={points} onChange={setPoints} tieRule={tieRule} onTieRule={setTieRule} />
-          <div className="rounded-2xl border border-line bg-card/70 p-4 sm:p-5">
-            <h2 className="mb-3 font-display text-lg font-bold">Summary</h2>
+          <div className="rounded-md border border-line bg-card p-4 sm:p-5">
+            <h2 className="mb-3 font-display text-xl font-semibold">Summary</h2>
             <div className="flex flex-wrap items-start gap-4">
               <Crest teamId={teamId} size={64} />
               <div className="min-w-0 flex-1 space-y-1 text-sm">
-                <div className="font-display text-xl font-bold" style={{ color: teamInk(team) }}>{team.name}</div>
+                <div className="font-display text-[1.375rem] font-semibold leading-tight" style={{ color: teamInk(team) }}>{team.name}</div>
                 <div className="text-muted">{overs} overs · {length === "QUICK" ? "Quick" : "Full"} season ({games} league games) · {DIFFICULTY_LABEL[difficulty]}</div>
                 <div className="text-muted">Conditions: {condMode === "RANDOM" ? "random per match" : "fixed"} · Points: win {points.win}, tie {points.tie}, loss {points.loss} · Ties: {tieRule === "SUPER_OVER" ? "Super Over" : "shared points"}</div>
                 <div className="text-muted">Approx. {fmtMin(m.typical)} per match you play.</div>
@@ -167,7 +167,7 @@ function Wizard({ initialTeam }: { initialTeam?: string }) {
         </section>
       )}
 
-      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 flex items-center justify-between gap-3 rounded-2xl border border-line bg-bg-2/90 p-3 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur lg:bottom-3 [@media(max-height:500px)]:static">
+      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 flex items-center justify-between gap-3 rounded-md border border-line bg-bg-2 p-3 shadow-[var(--shadow-float)] lg:bottom-3 [@media(max-height:500px)]:static">
         <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}><ArrowLeft className="h-4 w-4" /> Back</Button>
         <div className="flex min-w-0 items-center gap-2 text-sm"><Crest teamId={teamId} size={24} /><span className="hidden truncate font-semibold sm:inline">{team.name}</span><span className="hidden text-muted lg:inline">· step {step + 1} of {steps.length}</span></div>
         {step < 2 ? <Button onClick={() => setStep((s) => s + 1)} disabled={step === 1 && !oversOk}>Next <ArrowRight className="h-4 w-4" /></Button>

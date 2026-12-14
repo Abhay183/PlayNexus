@@ -39,8 +39,8 @@ const overs = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 function BallChip({ v }: { v: string }) {
   return (
     <span className={cn(
-      "grid h-8 w-8 place-items-center rounded-full border font-gaming text-sm font-bold",
-      v === "W" ? "border-danger/50 bg-danger/20 text-danger" : v === "6" ? "border-violet/50 bg-violet/25 text-violet-soft" : v === "4" ? "border-cyan/50 bg-cyan/15 text-cyan" : "border-line bg-bg-2 text-fg/80",
+      "grid h-8 w-8 place-items-center rounded-full border font-display text-sm font-bold",
+      v === "W" ? "border-danger/50 bg-danger/20 text-danger" : v === "6" ? "border-accent/50 bg-accent-soft text-accent" : v === "4" ? "border-info/50 bg-info/15 text-info" : "border-line bg-bg-2 text-fg/80",
     )}>{v}</span>
   );
 }
@@ -69,12 +69,12 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
     const active = seat === bat && !finished;
     const yetToBat = view.innings === 0 && seat !== view.firstBat;
     return (
-      <div className={cn("rounded-2xl border p-4 transition-colors", active ? "border-success/50 bg-success/[0.07]" : "border-line bg-bg-2/60")}>
+      <div className={cn("rounded-md border p-4 transition-colors", active ? "border-success/50 bg-success/[0.07]" : "border-line bg-bg-2/60")}>
         <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted">
           <span className="truncate">{nameForSeat(players, seat, mySeat)}</span>
           {active && <span className="rounded-full bg-success/15 px-2 py-0.5 text-[10px] text-success">Batting</span>}
         </div>
-        <p className="mt-1 font-gaming text-4xl font-bold tabular-nums">
+        <p className="mt-1 font-display text-4xl font-bold tabular-nums">
           {yetToBat ? <span className="text-2xl text-muted">Yet to bat</span> : <>{view.runs[seat]}<span className="text-muted">/{view.wickets[seat]}</span></>}
         </p>
         {!yetToBat && <p className="text-xs text-muted">{overs(view.balls[seat])} / {overs(view.maxBalls)} overs</p>}
@@ -83,17 +83,17 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
   };
 
   const reveal = lb && (
-    <div key={`${lb.innings}-${lb.ball}`} className="animate-zoom flex items-center justify-center gap-4 rounded-2xl border border-line bg-bg-2/70 px-4 py-3 text-sm">
-      <span className="text-muted">Shot <b className="font-gaming text-lg text-fg">{lb.shot}</b></span>
-      <span className="text-muted">Read <b className="font-gaming text-lg text-fg">{lb.read}</b></span>
-      <span className={cn("font-display text-xl font-extrabold tracking-tight", lb.wicket ? "text-danger" : lb.runs === 6 ? "text-violet-soft" : lb.runs === 4 ? "text-cyan" : "text-success")}>
+    <div key={`${lb.innings}-${lb.ball}`} className="animate-zoom flex items-center justify-center gap-4 rounded-md border border-line bg-bg-2/70 px-4 py-3 text-sm">
+      <span className="text-muted">Shot <b className="font-display text-lg text-fg">{lb.shot}</b></span>
+      <span className="text-muted">Read <b className="font-display text-lg text-fg">{lb.read}</b></span>
+      <span className={cn("font-display text-xl font-bold tracking-tight", lb.wicket ? "text-danger" : lb.runs === 6 ? "text-accent" : lb.runs === 4 ? "text-info" : "text-success")}>
         {lb.wicket ? "WICKET!" : lb.runs === 6 ? "SIX!" : lb.runs === 4 ? "FOUR!" : `${lb.runs} run${lb.runs > 1 ? "s" : ""}`}
       </span>
     </div>
   );
 
   const scoreboard = (
-      <div className="relative overflow-hidden rounded-3xl border border-success/20 bg-[radial-gradient(120%_80%_at_50%_0%,#16324a_0%,#0b1220_55%,#071510_100%)] p-4 sm:p-5">
+      <div className="relative overflow-hidden rounded-md border border-success/20 bg-[radial-gradient(120%_80%_at_50%_0%,#16324a_0%,#0b1220_55%,#071510_100%)] p-4 sm:p-5">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-[radial-gradient(60%_100%_at_50%_100%,rgb(34_201_138/.25),transparent)]" />
         <div className="relative grid grid-cols-2 gap-3">{scoreCard(view.firstBat)}{scoreCard(1 - view.firstBat)}</div>
         <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -110,7 +110,7 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
   );
 
   const picker = !finished && mySeat !== null && (
-        <div className="rounded-3xl border border-line bg-card/80 p-4 sm:p-5">
+        <div className="rounded-md border border-line bg-card/80 p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <p className="font-display text-lg font-bold">{batting ? "Pick your shot" : "Read the batter"}</p>
@@ -119,7 +119,7 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
             <div className="flex items-center gap-2 text-xs text-muted">
               {[0, 1].map((s) => (
                 <span key={s} className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-1", view.locked[s] ? "border-success/40 text-success" : "border-line")}>
-                  {view.locked[s] ? <Check size={12} /> : <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted" />}{s === mySeat ? "You" : "Rival"}
+                  {view.locked[s] ? <Check size={12} /> : <span className="h-1.5 w-1.5 rounded-full bg-muted" />}{s === mySeat ? "You" : "Rival"}
                 </span>
               ))}
             </div>
@@ -128,11 +128,11 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
             {view.shots.map((n) => (
               <button key={n} type="button" disabled={!canMove || iLocked} onClick={() => onMove(n)}
                 className={cn(
-                  "group flex flex-col items-center rounded-2xl border border-line bg-bg-2 px-1 py-3 transition-all",
+                  "group flex flex-col items-center rounded-md border border-line bg-bg-2 px-1 py-3 transition-all",
                   canMove && !iLocked && "hover:-translate-y-0.5 hover:border-success/60 hover:bg-success/10",
                   (!canMove || iLocked) && "opacity-50",
                 )}>
-                <span className={cn("font-gaming text-3xl font-bold", n === 6 ? "text-violet-soft" : n === 4 ? "text-cyan" : "text-fg")}>{n}</span>
+                <span className={cn("font-display text-3xl font-bold", n === 6 ? "text-accent" : n === 4 ? "text-info" : "text-fg")}>{n}</span>
                 <span className="text-xs font-semibold">{SHOT_LABEL[n]}</span>
                 <span className="mt-0.5 hidden text-center text-[10px] leading-tight text-muted sm:block">{batting ? SHOT_HINT[n] : `Expect a ${SHOT_LABEL[n].toLowerCase()}`}</span>
               </button>
@@ -144,7 +144,7 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
 
   // Phones on their side: a compact, translucent picker over the lower stage (stage + picker fit on screen).
   const overlayPicker = !finished && mySeat !== null && (
-    <div className="m-2 rounded-2xl border border-white/10 bg-black/60 p-2 backdrop-blur-sm">
+    <div className="m-2 rounded-md border border-white/10 bg-black/60 p-2">
       <p className="mb-1.5 flex items-center justify-between gap-2 px-1 text-xs font-semibold text-white">
         <span>{batting ? "Pick your shot" : "Read the batter"}</span>
         <span className="inline-flex items-center gap-1 text-white/75">{iLocked ? <><Lock size={12} /> Locked – waiting for your rival</> : canMove ? "Your turn" : "Waiting…"}</span>
@@ -152,8 +152,8 @@ export function CricketBoard({ view, mySeat, canMove, finished, players, onMove 
       <div className="grid grid-cols-5 gap-1.5">
         {view.shots.map((n) => (
           <button key={n} type="button" disabled={!canMove || iLocked} onClick={() => onMove(n)}
-            className={cn("flex h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-bg-2/80 transition-colors", canMove && !iLocked ? "hover:border-success/60 hover:bg-success/20" : "opacity-50")}>
-            <span className={cn("font-gaming text-xl font-bold", n === 6 ? "text-violet-soft" : n === 4 ? "text-cyan" : "text-white")}>{n}</span>
+            className={cn("flex h-11 items-center justify-center gap-1.5 rounded-md border border-white/15 bg-bg-2/80 transition-colors", canMove && !iLocked ? "hover:border-success/60 hover:bg-success/20" : "opacity-50")}>
+            <span className={cn("font-display text-xl font-bold", n === 6 ? "text-accent" : n === 4 ? "text-info" : "text-white")}>{n}</span>
             <span className="text-xs font-semibold text-white/85">{SHOT_LABEL[n]}</span>
           </button>
         ))}

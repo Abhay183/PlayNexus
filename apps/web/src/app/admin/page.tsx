@@ -5,7 +5,8 @@ import { api } from "@/lib/api";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { errorText } from "@/lib/admin";
 import { BarChart } from "@/components/bar-chart";
-import { Alert, Card, Skeleton } from "@/components/ui/primitives";
+import { Alert, SectionHeader, Skeleton, StatBlock, StatGroup } from "@/components/ui/primitives";
+import { Table, Td, Th } from "@/components/ui/table";
 import { AdminHeading } from "@/components/admin/admin-shell";
 
 interface Overview {
@@ -22,75 +23,68 @@ interface Overview {
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Card className="p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 font-display text-2xl font-bold">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
-    </Card>
-  );
-}
-
 export default function AdminOverviewPage() {
   const { data, isLoading, error } = useQuery({ queryKey: ["admin", "overview"], queryFn: () => api<Overview>("/admin/overview"), refetchInterval: 60_000 });
   if (error) return <Alert>{errorText(error)}</Alert>;
-  if (isLoading || !data) return <div className="grid gap-4 sm:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>;
+  if (isLoading || !data) return <div className="grid grid-cols-2 gap-6 sm:grid-cols-4" role="status" aria-busy="true"><span className="sr-only">Loading…</span>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-20" />)}</div>;
   const t = data.totals;
+  const topCat = data.categories[0]?.plays || 1;
   return (
-    <div className="space-y-6">
-      <AdminHeading title="Overview" subtitle="Live platform numbers, computed from the database. Refreshes every minute." />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Players" value={formatNumber(t.users)} hint={`${formatNumber(t.activeUsers24h)} active in 24h`} />
-        <Tile label="Online now" value={formatNumber(t.onlineNow)} hint="Connected sockets" />
-        <Tile label="Monthly active" value={formatNumber(t.mau)} hint="Played in last 30 days" />
-        <Tile label="7-day retention" value={data.retention.rate === null ? "—" : `${data.retention.rate}%`} hint={`${data.retention.retained} of ${data.retention.cohort} returning`} />
-        <Tile label="Game sessions" value={formatNumber(t.sessions)} hint={`${formatNumber(t.sessionsToday)} today`} />
-        <Tile label="Avg. session" value={t.avgSessionSec ? formatDuration(t.avgSessionSec) : "—"} hint="Completed, last 30 days" />
-        <Tile label="Multiplayer matches" value={formatNumber(t.multiplayerMatches)} hint={`${formatNumber(t.matchesToday)} started today`} />
-        <Tile label="Open reports" value={formatNumber(t.openReports)} hint={`${t.activeGames}/${t.games} games active`} />
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="p-4">
-          <h2 className="mb-3 font-display font-semibold">New signups per day</h2>
-          <BarChart title="New signups per day, last 30 days" labelEvery={5} bars={data.signups.map((d) => ({ key: d.date, label: day(d.date), value: d.value }))} unit=" signups" />
-        </Card>
-        <Card className="p-4">
-          <h2 className="mb-3 font-display font-semibold">Daily active players</h2>
+    <div>
+      <AdminHeading title="Overview" subtitle="Counted live from the database. Refreshes every minute." />
+      <section aria-label="Totals" className="border-y border-line py-6">
+        <StatGroup className="gap-y-8">
+          <StatBlock label="Players" value={formatNumber(t.users)} hint={`${formatNumber(t.activeUsers24h)} active in the last 24 h`} accent />
+          <StatBlock label="Online now" value={formatNumber(t.onlineNow)} hint="Open realtime connections" />
+          <StatBlock label="Monthly active" value={formatNumber(t.mau)} hint="Played in the last 30 days" />
+          <StatBlock label="7-day retention" value={data.retention.rate === null ? "–" : `${data.retention.rate}%`} hint={`${data.retention.retained} of ${data.retention.cohort} came back`} />
+          <StatBlock label="Game sessions" value={formatNumber(t.sessions)} hint={`${formatNumber(t.sessionsToday)} today`} />
+          <StatBlock label="Average session" value={t.avgSessionSec ? formatDuration(t.avgSessionSec) : "–"} hint="Completed, last 30 days" />
+          <StatBlock label="Multiplayer matches" value={formatNumber(t.multiplayerMatches)} hint={`${formatNumber(t.matchesToday)} started today`} />
+          <StatBlock label="Open reports" value={formatNumber(t.openReports)} hint={`${t.activeGames} of ${t.games} games live`} />
+        </StatGroup>
+      </section>
+      <div className="grid gap-10 border-b border-line py-8 xl:grid-cols-2">
+        <section aria-labelledby="ov-signups" className="min-w-0">
+          <SectionHeader id="ov-signups" title="Sign-ups per day" subtitle="Last 30 days, UTC." />
+          <BarChart title="New sign-ups per day, last 30 days" labelEvery={5} bars={data.signups.map((d) => ({ key: d.date, label: day(d.date), value: d.value }))} unit=" sign-ups" />
+        </section>
+        <section aria-labelledby="ov-dau" className="min-w-0">
+          <SectionHeader id="ov-dau" title="Daily active players" subtitle="Last 30 days, UTC." />
           <BarChart title="Daily active players, last 30 days" labelEvery={5} bars={data.dau.map((d) => ({ key: d.date, label: day(d.date), value: d.value }))} unit=" players" />
-        </Card>
+        </section>
       </div>
-      <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
-        <Card className="overflow-x-auto p-4">
-          <h2 className="mb-3 font-display font-semibold">Most played games · 30 days</h2>
-          {data.topGames.length === 0 ? <p className="text-sm text-muted">No sessions yet.</p> : (
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-muted"><th className="py-2 font-medium">Game</th><th className="py-2 text-right font-medium">Plays</th><th className="py-2 text-right font-medium" title="Guests aren't counted">Signed-in players</th></tr></thead>
+      <div className="grid gap-10 pt-8 xl:grid-cols-[3fr_2fr]">
+        <section aria-labelledby="ov-top" className="min-w-0">
+          <SectionHeader id="ov-top" title="Most played" subtitle="Last 30 days." />
+          {data.topGames.length === 0 ? <p className="border-y border-line py-5 text-sm text-muted">No sessions yet.</p> : (
+            <Table caption="Most played games, last 30 days">
+              <thead><tr><Th>Game</Th><Th numeric>Plays</Th><Th numeric title="Guests aren't counted">Signed-in players</Th></tr></thead>
               <tbody>
                 {data.topGames.map((g) => (
-                  <tr key={g.slug} className="border-t border-line">
-                    <td className="py-2"><Link className="hover:text-violet-soft" href={`/games/${g.slug}`}>{g.title}</Link></td>
-                    <td className="py-2 text-right tabular-nums">{formatNumber(g.plays)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatNumber(g.players)}</td>
+                  <tr key={g.slug}>
+                    <Td><Link className="font-medium hover:text-accent" href={`/games/${g.slug}`}>{g.title}</Link></Td>
+                    <Td numeric>{formatNumber(g.plays)}</Td>
+                    <Td numeric>{formatNumber(g.players)}</Td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
-        </Card>
-        <Card className="p-4">
-          <h2 className="mb-3 font-display font-semibold">Plays by primary category · 30 days</h2>
-          {data.categories.length === 0 ? <p className="text-sm text-muted">No sessions yet.</p> : (
-            <ul className="space-y-2.5">
+        </section>
+        <section aria-labelledby="ov-cat" className="min-w-0">
+          <SectionHeader id="ov-cat" title="Plays by category" subtitle="Primary category, last 30 days." />
+          {data.categories.length === 0 ? <p className="border-y border-line py-5 text-sm text-muted">No sessions yet.</p> : (
+            <ul className="space-y-3">
               {data.categories.map((c) => (
                 <li key={c.name} className="text-sm">
-                  <div className="mb-1 flex justify-between"><span>{c.name}</span><span className="tabular-nums text-muted">{formatNumber(c.plays)}</span></div>
-                  <div className="h-2 rounded-full bg-white/5"><div className="h-2 rounded-full bg-violet" style={{ width: `${(c.plays / data.categories[0].plays) * 100}%` }} /></div>
+                  <div className="mb-1 flex justify-between gap-3"><span>{c.name}</span><span className="tabular-nums text-muted">{formatNumber(c.plays)}</span></div>
+                  <div className="h-1.5 rounded-full bg-white/[0.08]" aria-hidden><div className="h-1.5 rounded-full bg-accent" style={{ width: `${(c.plays / topCat) * 100}%` }} /></div>
                 </li>
               ))}
             </ul>
           )}
-        </Card>
+        </section>
       </div>
     </div>
   );

@@ -1,15 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Award, Clock, Flame, Gamepad2, Medal, Percent, Swords, Trophy } from "lucide-react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { formatDuration, formatNumber, timeAgo } from "@/lib/format";
 import type { LevelProgress } from "@/lib/types";
-import { Card, EmptyState, ProgressBar, SectionHeader } from "@/components/ui/primitives";
-import { LinkButton } from "@/components/ui/button";
+import { Alert, EmptyState, ProgressBar, SectionHeader, Skeleton, StatBlock, StatGroup } from "@/components/ui/primitives";
+import { Button, LinkButton } from "@/components/ui/button";
 import { BarChart } from "@/components/bar-chart";
 import { DailyRewardCard } from "@/components/home/daily-reward";
+import { errorMessage } from "@/components/auth-forms";
 
 interface Dashboard {
   level: LevelProgress;
@@ -21,102 +21,114 @@ interface Dashboard {
 }
 interface Best { game: { slug: string; title: string; thumbnailUrl: string | null }; best: number; runs: number }
 
+const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+
 export default function DashboardPage() {
   const { data: me } = useMe();
-  const { data, isLoading } = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/me/dashboard") });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/me/dashboard") });
   const { data: bests } = useQuery({ queryKey: ["bests"], queryFn: () => api<Best[]>("/me/bests") });
 
-  if (isLoading || !data) return <div className="grid gap-4 sm:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton h-24 rounded-xl" />)}</div>;
+  if (error) return <div className="space-y-3"><Alert>{errorMessage(error)}</Alert><Button variant="secondary" onClick={() => refetch()}>Try again</Button></div>;
+  if (isLoading || !data) {
+    return (
+      <div className="space-y-8" role="status" aria-busy="true"><span className="sr-only">Loading…</span>
+        <Skeleton className="h-9 w-64" /><Skeleton className="h-24" />
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div>
+      </div>
+    );
+  }
   const s = data.stats;
-  const tile = (icon: React.ReactNode, label: string, value: string, sub?: string) => (
-    <Card className="p-4">
-      <div className="mb-2 flex items-center gap-1.5 text-xs text-muted">{icon}{label}</div>
-      <p className="font-gaming text-3xl font-bold leading-none">{value}</p>
-      {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
-    </Card>
-  );
+  const weekXp = data.weekly.reduce((a, d) => a + d.xp, 0);
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted">Welcome back,</p>
-          <h1 className="font-display text-3xl font-bold">{me?.profile?.displayName ?? me?.username}</h1>
+    <div className="space-y-10">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-[2.25rem] font-semibold leading-none">{me?.profile?.displayName ?? me?.username}</h1>
+          <p className="mt-2 text-sm text-muted">Your numbers, from every game you&apos;ve finished while logged in.</p>
         </div>
-        <LinkButton href="/games"><Gamepad2 size={17} /> Play a game</LinkButton>
-      </div>
+        <LinkButton href="/games" variant="secondary">Find a game</LinkButton>
+      </header>
 
-      <Card className="overflow-hidden p-5">
-        <div className="flex flex-wrap items-center gap-5">
-          <div className="grid h-20 w-20 place-items-center rounded-2xl bg-gradient-to-br from-violet to-cyan font-gaming text-4xl font-bold text-white">{data.level.level}</div>
-          <div className="min-w-[220px] flex-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Player level</p>
-            <p className="font-display text-xl font-semibold">Level {data.level.level} · {formatNumber(data.level.xp)} XP</p>
-            <ProgressBar value={data.level.progress} className="mt-2" />
-            <p className="mt-1 text-xs text-muted">{formatNumber(data.level.nextLevelXp - data.level.xp)} XP to level {data.level.level + 1}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs uppercase tracking-wider text-muted">Global rank</p>
-            <p className="font-gaming text-3xl font-bold text-violet-soft">{data.rank.rank ? `#${data.rank.rank}` : "—"}</p>
-            <p className="text-xs text-muted">{data.rank.rank ? `of ${formatNumber(data.rank.of)} ranked players` : "Earn XP to get ranked"}</p>
-          </div>
+      <section aria-label="Level and rank" className="grid gap-6 border-y border-line py-6 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-8">
+        <div className="flex items-baseline gap-3">
+          <span className="font-display text-[4rem] font-bold leading-none tabular-nums text-accent">{data.level.level}</span>
+          <span className="text-sm text-muted">level</span>
         </div>
-      </Card>
+        <div className="min-w-0">
+          <p className="mb-2 flex flex-wrap justify-between gap-2 text-sm">
+            <span className="font-semibold tabular-nums">{formatNumber(data.level.xp)} XP</span>
+            <span className="tabular-nums text-muted">{formatNumber(data.level.nextLevelXp - data.level.xp)} to level {data.level.level + 1}</span>
+          </p>
+          <ProgressBar value={data.level.progress} label={`Progress to level ${data.level.level + 1}`} />
+        </div>
+        <div className="sm:text-right">
+          <p className="text-xs font-medium uppercase tracking-wide text-subtle">Global rank</p>
+          <p className="mt-1 font-display text-[2.25rem] font-semibold leading-none tabular-nums">{data.rank.rank ? `#${formatNumber(data.rank.rank)}` : "–"}</p>
+          <p className="mt-1 text-xs text-muted">{data.rank.rank ? `of ${formatNumber(data.rank.of)} ranked players` : "Earn some XP to get a rank"}</p>
+        </div>
+      </section>
 
       <DailyRewardCard />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tile(<Gamepad2 size={13} />, "Games played", formatNumber(s.gamesPlayed))}
-        {tile(<Clock size={13} />, "Playtime", formatDuration(s.playtimeSec))}
-        {tile(<Trophy size={13} />, "Wins / Losses", `${s.wins} / ${s.losses}`, s.draws ? `${s.draws} draws` : undefined)}
-        {tile(<Percent size={13} />, "Win rate", s.winRate !== null ? `${s.winRate}%` : "—", s.winRate === null ? "Win or lose a game to start" : undefined)}
-        {tile(<Flame size={13} />, "Current streak", `${s.currentStreak}d`, `Best ${s.longestStreak}d`)}
-        {tile(<Award size={13} />, "Achievements", `${data.achievements.unlocked}/${data.achievements.total}`)}
-        {tile(<Medal size={13} />, "Favorites", String(data.favorites))}
-        {tile(<Swords size={13} />, "XP this week", formatNumber(data.weekly.reduce((a, d) => a + d.xp, 0)))}
-      </div>
+      <section aria-labelledby="stats-h">
+        <SectionHeader id="stats-h" title="All-time" />
+        <StatGroup className="gap-y-8">
+          <StatBlock label="Games played" value={formatNumber(s.gamesPlayed)} />
+          <StatBlock label="Playtime" value={formatDuration(s.playtimeSec)} />
+          <StatBlock label="Won / lost" value={`${s.wins} / ${s.losses}`} hint={s.draws ? `${s.draws} drawn` : undefined} />
+          <StatBlock label="Win rate" value={s.winRate !== null ? `${s.winRate}%` : "–"} hint={s.winRate === null ? "Needs a game with a result" : undefined} />
+          <StatBlock label="Daily streak" value={days(s.currentStreak)} hint={`Longest ${days(s.longestStreak)}`} />
+          <StatBlock label="Achievements" value={`${data.achievements.unlocked}/${data.achievements.total}`} />
+          <StatBlock label="Favourites" value={formatNumber(data.favorites)} />
+          <StatBlock label="XP this week" value={formatNumber(weekXp)} />
+        </StatGroup>
+      </section>
 
-      <Card className="p-5">
-        <SectionHeader title="Weekly performance" subtitle="XP earned per day, last 7 days (UTC)" />
+      <section aria-labelledby="week-h" className="border-t border-line pt-8">
+        <SectionHeader id="week-h" title="Last 7 days" subtitle="XP earned per day (UTC)." />
         <BarChart
           title="XP earned per day, last 7 days"
           unit=" XP"
-          bars={data.weekly.map((d) => ({ key: d.date, label: new Date(`${d.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }), value: d.xp, detail: `${d.games} games` }))}
+          bars={data.weekly.map((d) => ({ key: d.date, label: new Date(`${d.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }), value: d.xp, detail: `${d.games} ${d.games === 1 ? "game" : "games"}` }))}
         />
-      </Card>
+      </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section>
-          <SectionHeader title="Personal bests" action={<Link href="/history" className="text-sm text-violet-soft hover:text-fg">History</Link>} />
+      <div className="grid gap-10 border-t border-line pt-8 lg:grid-cols-2">
+        <section aria-labelledby="bests-h" className="min-w-0">
+          <SectionHeader id="bests-h" title="Personal bests" as="h2" href="/history" linkLabel="History" />
           {bests?.length ? (
-            <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
+            <ol className="border-t border-line">
               {bests.slice(0, 8).map((b) => (
-                <li key={b.game.slug}>
-                  <Link href={`/games/${b.game.slug}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-white/[0.03]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={b.game.thumbnailUrl ?? ""} alt="" className="h-9 w-16 rounded object-cover" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{b.game.title}</span>
-                    <span className="text-xs text-muted">{b.runs} {b.runs === 1 ? "run" : "runs"}</span>
-                    <span className="w-20 text-right font-gaming text-lg font-bold text-warning">{formatNumber(b.best)}</span>
+                <li key={b.game.slug} className="border-b border-line">
+                  <Link href={`/games/${b.game.slug}`} className="group flex min-h-14 items-center gap-3 py-2">
+                    {b.game.thumbnailUrl
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={b.game.thumbnailUrl} alt="" className="h-9 w-14 shrink-0 rounded object-cover" />
+                      : <span className="h-9 w-14 shrink-0 rounded bg-card" aria-hidden />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium group-hover:text-accent">{b.game.title}</span>
+                      <span className="block text-xs text-muted">{b.runs} {b.runs === 1 ? "run" : "runs"}</span>
+                    </span>
+                    <span className="font-display text-xl font-semibold tabular-nums">{formatNumber(b.best)}</span>
                   </Link>
                 </li>
               ))}
-            </ul>
-          ) : <EmptyState mascot="play" tone="cyan" title="No scores yet" description="Finish a game while logged in to record your first personal best." action={<LinkButton href="/games" size="sm">Browse games</LinkButton>} />}
+            </ol>
+          ) : <EmptyState compact mascot="play" title="No scores yet" description="Finish a game while logged in and your best score shows up here." action={<LinkButton href="/games" size="sm" variant="secondary">Browse games</LinkButton>} />}
         </section>
-        <section>
-          <SectionHeader title="Recent achievements" action={<Link href="/achievements" className="text-sm text-violet-soft hover:text-fg">All achievements</Link>} />
+        <section aria-labelledby="ach-h" className="min-w-0">
+          <SectionHeader id="ach-h" title="Recent achievements" href="/achievements" linkLabel="All achievements" />
           {data.achievements.recent.length ? (
-            <ul className="space-y-2">
+            <ul className="border-t border-line">
               {data.achievements.recent.map((a) => (
-                <li key={a.code} className="flex items-center gap-3 rounded-xl border border-line bg-card px-4 py-3">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-warning/15 text-warning"><Award size={18} /></span>
-                  <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{a.name}</p><p className="truncate text-xs text-muted">{a.description}</p></div>
-                  <span className="text-xs text-muted">{timeAgo(a.unlockedAt)}</span>
+                <li key={a.code} className="flex items-start justify-between gap-4 border-b border-line py-3">
+                  <div className="min-w-0"><p className="text-sm font-semibold">{a.name}</p><p className="text-sm text-muted">{a.description}</p></div>
+                  <span className="shrink-0 text-xs text-subtle">{timeAgo(a.unlockedAt)}</span>
                 </li>
               ))}
             </ul>
-          ) : <EmptyState title="No achievements yet" description="Your first one is a single finished game away." />}
+          ) : <EmptyState compact title="No achievements yet" description="The first one unlocks when you finish any game while logged in." />}
         </section>
       </div>
     </div>

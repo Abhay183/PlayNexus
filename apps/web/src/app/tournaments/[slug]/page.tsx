@@ -30,7 +30,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ slu
   const t = await load(slug);
   if (t === "missing") notFound();
   return (
-    <div className="mx-auto max-w-[1400px] px-4 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       {t ? <TournamentDetailView initial={t} /> : (
         <div className="py-10"><EmptyState mascot="oops" title="We can't load this tournament right now" description="Please try again in a moment." action={<LinkButton href={`/tournaments/${slug}`}>Retry</LinkButton>} /></div>
       )}

@@ -22,7 +22,7 @@ export const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
 const USER_AGENT = "PlayNexus-HistoryImporter/1.0 (+data import; contact via site operator)";
 
 /** Where downloaded archives are kept: apps/api/data/cricsheet/<sha256>/ipl_json.zip (gitignored, untrusted content). */
-export const DATA_DIR = resolve(__dirname, "..", "..", "data", "cricsheet");
+export const DATA_DIR = resolve(__dirname, "..", "..", "..", "data", "cricsheet");
 
 export const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 

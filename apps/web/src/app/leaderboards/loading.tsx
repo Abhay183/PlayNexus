@@ -3,11 +3,9 @@ import { PageShell, TableSkeleton, TitleSkeleton } from "@/components/ui/skeleto
 export default function Loading() {
   return (
     <PageShell narrow>
-      <TitleSkeleton />
-      <div className="mb-5 flex flex-wrap gap-2">{Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-9 w-24 rounded-lg" />)}</div>
-      <div className="mb-6 grid grid-cols-3 items-end gap-3">
-        <div className="skeleton h-32 rounded-2xl" /><div className="skeleton h-40 rounded-2xl" /><div className="skeleton h-28 rounded-2xl" />
-      </div>
+      <div className="pt-2"><TitleSkeleton /></div>
+      <div className="mb-6 flex gap-6 border-b border-line pb-3">{Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton h-5 w-36 rounded" />)}</div>
+      <div className="mb-5 grid grid-cols-3 gap-6">{Array.from({ length: 3 }, (_, i) => <div key={i} className="space-y-3 border-t-2 border-line pt-3"><div className="skeleton h-10 w-8 rounded" /><div className="skeleton h-4 w-24 rounded" /></div>)}</div>
       <TableSkeleton />
     </PageShell>
   );

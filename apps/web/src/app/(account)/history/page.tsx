@@ -1,57 +1,60 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { difficultyLabel, formatDuration, formatNumber, timeAgo } from "@/lib/format";
 import type { Difficulty, Paginated } from "@/lib/types";
-import { Badge, EmptyState } from "@/components/ui/primitives";
-import { Button, LinkButton } from "@/components/ui/button";
+import { Alert, Badge, EmptyState, Skeleton } from "@/components/ui/primitives";
+import { Table, Td, Th } from "@/components/ui/table";
+import { LinkButton } from "@/components/ui/button";
+import { PageButtons } from "@/components/admin/admin-shell";
+import { errorMessage } from "@/components/auth-forms";
 
 interface Row { id: string; startedAt: string; durationSec: number | null; score: number | null; won: boolean | null; status: "COMPLETED" | "REJECTED"; difficulty: Difficulty; game: { slug: string; title: string; thumbnailUrl: string | null } }
 
 export default function HistoryPage() {
   const [page, setPage] = useState(1);
-  const { data, isLoading } = useQuery({ queryKey: ["history", page], queryFn: () => api<Paginated<Row>>(`/me/history?page=${page}`) });
+  const { data, isLoading, error, isFetching } = useQuery({ queryKey: ["history", page], queryFn: () => api<Paginated<Row>>(`/me/history?page=${page}`), placeholderData: keepPreviousData });
   return (
     <div>
-      <h1 className="mb-6 font-display text-3xl font-bold">Gaming history</h1>
-      {isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-14 rounded-xl" />)}</div>
+      <header className="mb-8">
+        <h1 className="font-display text-[2.25rem] font-semibold leading-none">History</h1>
+        <p className="mt-2 text-sm text-muted">Every game you&apos;ve finished while logged in, newest first.</p>
+      </header>
+      {error ? <Alert>{errorMessage(error)}</Alert> : isLoading ? (
+        <div className="space-y-2" role="status" aria-busy="true"><span className="sr-only">Loading…</span>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
       ) : !data?.items.length ? (
-        <EmptyState mascot="play" title="No games played yet" description="Every finished game you play while logged in shows up here." action={<LinkButton href="/games">Play something</LinkButton>} />
+        <EmptyState mascot="play" title="No games yet" description="Finish a game while logged in and it shows up here, with the score and how long it took." action={<LinkButton href="/games" variant="secondary">Browse games</LinkButton>} />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full min-w-[600px] text-sm">
-              <thead className="bg-bg-2 text-left text-xs uppercase tracking-wider text-muted">
-                <tr><th className="px-4 py-3">Game</th><th className="px-4 py-3">When</th><th className="px-4 py-3">Duration</th><th className="px-4 py-3">Difficulty</th><th className="px-4 py-3">Result</th><th className="px-4 py-3 text-right">Score</th></tr>
-              </thead>
-              <tbody className="divide-y divide-line bg-card">
-                {data.items.map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-4 py-2.5"><Link href={`/games/${r.game.slug}`} className="flex items-center gap-3 font-medium hover:text-violet-soft">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={r.game.thumbnailUrl ?? ""} alt="" className="h-8 w-14 rounded object-cover" />{r.game.title}</Link></td>
-                    <td className="px-4 py-2.5 text-muted">{timeAgo(r.startedAt)}</td>
-                    <td className="px-4 py-2.5 text-muted">{r.durationSec != null ? formatDuration(r.durationSec) : "—"}</td>
-                    <td className="px-4 py-2.5 text-muted">{difficultyLabel[r.difficulty]}</td>
-                    <td className="px-4 py-2.5">
-                      {r.status === "REJECTED" ? <Badge tone="warning">Not recorded</Badge> : r.won === true ? <Badge tone="success">Won</Badge> : r.won === false ? <Badge tone="danger">Lost</Badge> : <Badge>Finished</Badge>}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-gaming text-base font-bold">{r.score != null ? formatNumber(r.score) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {data.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-center gap-3 text-sm">
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-              <span className="text-muted">Page {data.page} of {data.totalPages}</span>
-              <Button size="sm" variant="secondary" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
-            </div>
-          )}
+          <Table caption="Your finished games" className="[&_table]:min-w-[640px]">
+            <thead><tr><Th>Game</Th><Th>When</Th><Th>Length</Th><Th>Difficulty</Th><Th>Result</Th><Th numeric>Score</Th></tr></thead>
+            <tbody>
+              {data.items.map((r) => (
+                <tr key={r.id}>
+                  <Td>
+                    <Link href={`/games/${r.game.slug}`} className="flex items-center gap-3 font-medium hover:text-accent">
+                      {r.game.thumbnailUrl
+                        // eslint-disable-next-line @next/next/no-img-element
+                        ? <img src={r.game.thumbnailUrl} alt="" className="h-8 w-12 shrink-0 rounded object-cover" />
+                        : <span className="h-8 w-12 shrink-0 rounded bg-card" aria-hidden />}
+                      {r.game.title}
+                    </Link>
+                  </Td>
+                  <Td className="whitespace-nowrap text-muted">{timeAgo(r.startedAt)}</Td>
+                  <Td className="tabular-nums text-muted">{r.durationSec != null ? formatDuration(r.durationSec) : "–"}</Td>
+                  <Td className="text-muted">{difficultyLabel[r.difficulty]}</Td>
+                  <Td>
+                    {r.status === "REJECTED" ? <Badge tone="warning">Not counted</Badge> : r.won === true ? <Badge tone="success">Won</Badge> : r.won === false ? <Badge tone="danger">Lost</Badge> : <Badge>Finished</Badge>}
+                  </Td>
+                  <Td numeric className="font-display text-lg font-semibold">{r.score != null ? formatNumber(r.score) : "–"}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <p className="mt-3 text-xs text-muted">“Not counted” means the server didn&apos;t accept the score – usually a run that was too short or a score too high for the time played.</p>
+          <PageButtons page={data.page} totalPages={data.totalPages} onPage={setPage} busy={isFetching} />
         </>
       )}
     </div>

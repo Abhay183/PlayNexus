@@ -36,10 +36,10 @@ function lum(hex: string) {
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
 }
 
-/** The award colour lightened until it reads as text on dark cards (≥ 4.5:1 on #171D2E). */
+/** The award colour lightened until it reads as text on dark cards (≥ 4.5:1 on #1b1b1b). */
 export function capInk(colour: string): string {
   let c = /^#[0-9a-f]{6}$/i.test(colour) ? colour : "#B9A6FF";
-  for (let i = 0; i < 8 && (lum(c) + 0.05) / (lum("#171D2E") + 0.05) < 4.5; i++) c = shade(c, 0.18);
+  for (let i = 0; i < 8 && (lum(c) + 0.05) / (lum("#1b1b1b") + 0.05) < 4.5; i++) c = shade(c, 0.18);
   return c;
 }
 

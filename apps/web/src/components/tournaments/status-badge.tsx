@@ -1,13 +1,10 @@
-import { Radio } from "lucide-react";
-import { STATUS_LABEL, STATUS_TONE, type TournamentStatus } from "@/lib/tournaments";
-import { Badge } from "@/components/ui/primitives";
+import { STATUS_LABEL, type TournamentStatus } from "@/lib/tournaments";
+import { Badge, type BadgeTone } from "@/components/ui/primitives";
+
+const TONE: Record<TournamentStatus, BadgeTone> = { DRAFT: "neutral", REGISTRATION: "accent", IN_PROGRESS: "success", COMPLETED: "neutral", CANCELLED: "danger" };
+const LABEL: Partial<Record<TournamentStatus, string>> = { REGISTRATION: "Sign-up open", COMPLETED: "Finished" };
 
 export function StatusBadge({ status, registrationOpen, full }: { status: TournamentStatus; registrationOpen?: boolean; full?: boolean }) {
-  if (status === "REGISTRATION" && !registrationOpen) return <Badge tone="warning">{full ? "Full" : "Registration closed"}</Badge>;
-  return (
-    <Badge tone={STATUS_TONE[status]} className="backdrop-blur">
-      {status === "IN_PROGRESS" && <Radio size={12} className="animate-pulse motion-reduce:animate-none" />}
-      {STATUS_LABEL[status]}
-    </Badge>
-  );
+  if (status === "REGISTRATION" && !registrationOpen) return <Badge tone="neutral">{full ? "Full" : "Sign-up closed"}</Badge>;
+  return <Badge tone={TONE[status]}>{LABEL[status] ?? STATUS_LABEL[status]}</Badge>;
 }

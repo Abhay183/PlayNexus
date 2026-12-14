@@ -16,8 +16,6 @@ export type Permission =
   | "content.manage"
   /** Versioned league datasets (team / player / award names). Admin-only: publishing names has licensing implications. */
   | "league.manage"
-  /** Historical (Cricsheet) data imports: triggers a download from cricsheet.org and rewrites Hist* tables. */
-  | "history.manage"
   | "audit.view";
 
 const MATRIX: Record<Role, Permission[]> = {
@@ -26,11 +24,11 @@ const MATRIX: Record<Role, Permission[]> = {
   MODERATOR: ["admin.dashboard", "users.view", "users.moderate", "reports.review", "content.manage"],
   ADMIN: [
     "admin.dashboard", "games.manage", "users.view", "users.moderate", "reports.review",
-    "tournaments.manage", "content.manage", "league.manage", "history.manage", "audit.view",
+    "tournaments.manage", "content.manage", "league.manage", "audit.view",
   ],
   SUPER_ADMIN: [
     "admin.dashboard", "games.manage", "users.view", "users.moderate", "users.roles", "reports.review",
-    "tournaments.manage", "content.manage", "league.manage", "history.manage", "audit.view",
+    "tournaments.manage", "content.manage", "league.manage", "audit.view",
   ],
 };
 

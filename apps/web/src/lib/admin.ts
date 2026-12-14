@@ -4,7 +4,7 @@ import { api } from "./api";
 
 export type Permission =
   | "admin.dashboard" | "games.manage" | "users.view" | "users.moderate" | "users.roles"
-  | "reports.review" | "tournaments.manage" | "content.manage" | "audit.view" | "league.manage" | "history.manage";
+  | "reports.review" | "tournaments.manage" | "content.manage" | "audit.view" | "league.manage";
 export type StaffRole = "USER" | "SUPPORT" | "MODERATOR" | "ADMIN" | "SUPER_ADMIN";
 export const ROLE_RANK: Record<StaffRole, number> = { USER: 0, SUPPORT: 1, MODERATOR: 2, ADMIN: 3, SUPER_ADMIN: 4 };
 export const ROLE_LABEL: Record<StaffRole, string> = { USER: "Player", SUPPORT: "Support", MODERATOR: "Moderator", ADMIN: "Admin", SUPER_ADMIN: "Super admin" };

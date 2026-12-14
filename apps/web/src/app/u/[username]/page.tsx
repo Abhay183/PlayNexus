@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
-import { Award, Calendar, Gamepad2, Lock, Trophy } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { formatDuration, formatNumber } from "@/lib/format";
 import type { LevelProgress } from "@/lib/types";
-import { Avatar, Badge, Card, EmptyState, ProgressBar } from "@/components/ui/primitives";
-import { CategoryIcon } from "@/components/games/category-icon";
+import { Avatar, Badge, EmptyState, ProgressBar, SectionHeader, StatBlock, StatGroup } from "@/components/ui/primitives";
 import { ProfileActions } from "./profile-actions";
 
 export const dynamic = "force-dynamic";
@@ -38,73 +36,87 @@ export async function generateMetadata({ params }: PageProps<"/u/[username]">): 
 export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
   const p = await getProfile((await params).username);
   if (!p) notFound();
+  const joined = new Date(p.joinedAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <Card className="relative overflow-hidden p-6">
-        <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-r from-violet/30 via-cyan/10 to-transparent" aria-hidden />
-        <div className="relative flex flex-wrap items-end gap-5">
-          <div className="relative">
-            <Avatar src={p.avatarUrl} name={p.username} size={96} className="ring-4 ring-card" />
-            {p.online && <span className="absolute bottom-1.5 right-1.5 h-4 w-4 rounded-full bg-success ring-4 ring-card" aria-label="Online" />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-bold">{p.displayName}</h1>
-              {p.role !== "USER" && <Badge tone="cyan">Staff</Badge>}
-              {p.isPrivate && <Badge><Lock size={11} /> Private</Badge>}
-            </div>
-            <p className="text-muted">@{p.username}{p.country ? ` · ${p.country}` : ""}</p>
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Calendar size={12} /> Joined {new Date(p.joinedAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })} · {p.counts.friends} friend{p.counts.friends === 1 ? "" : "s"} · {p.counts.followers} follower{p.counts.followers === 1 ? "" : "s"}</p>
-          </div>
-          <ProfileActions profile={p} />
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
+      <header className="flex flex-col gap-6 border-b border-line pb-8 sm:flex-row sm:items-end">
+        <div className="relative w-fit shrink-0">
+          <Avatar src={p.avatarUrl} name={p.username} size={96} />
+          {p.online && <span className="absolute bottom-1.5 right-1.5 h-4 w-4 rounded-full border-[3px] border-bg bg-success" aria-hidden />}
         </div>
-        {p.bio && <p className="relative mt-5 max-w-2xl whitespace-pre-line text-fg/85">{p.bio}</p>}
-        <div className="relative mt-5 max-w-md">
-          <div className="mb-1.5 flex justify-between text-sm"><span className="font-semibold">Level {p.level.level}</span><span className="text-muted">{formatNumber(p.level.xp)} XP</span></div>
-          <ProgressBar value={p.level.progress} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="break-words font-display text-[2.25rem] font-semibold leading-none sm:text-[3rem]">{p.displayName}</h1>
+            {p.role !== "USER" && <Badge tone="info">Staff</Badge>}
+            {p.isPrivate && <Badge>Private</Badge>}
+          </div>
+          <p className="mt-2 text-muted">
+            @{p.username}{p.country ? ` · ${p.country}` : ""}{p.online ? <> · <span className="text-success">online</span></> : null}
+          </p>
+          <p className="mt-1 text-sm text-subtle">
+            Joined {joined} · {plural(p.counts.friends, "friend", "friends")} · {plural(p.counts.followers, "follower", "followers")}
+          </p>
         </div>
-      </Card>
+        <ProfileActions profile={p} />
+      </header>
+
+      <div className="grid gap-6 border-b border-line py-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-10">
+        <p className="flex items-baseline gap-2">
+          <span className="font-display text-[3rem] font-bold leading-none tabular-nums text-accent">{p.level.level}</span>
+          <span className="text-sm text-muted">level · {formatNumber(p.level.xp)} XP</span>
+        </p>
+        <div className="max-w-md">
+          <ProgressBar value={p.level.progress} label={`Progress to level ${p.level.level + 1}`} />
+          <p className="mt-1.5 text-xs tabular-nums text-muted">{formatNumber(Math.max(0, p.level.nextLevelXp - p.level.xp))} XP to level {p.level.level + 1}</p>
+        </div>
+        {p.bio && <p className="max-w-2xl whitespace-pre-line text-fg/90 sm:col-span-2">{p.bio}</p>}
+      </div>
 
       {p.restricted ? (
-        <div className="mt-6"><EmptyState icon={<Lock />} title="This profile is private" description="Only friends can see this player's stats and achievements." /></div>
+        <div className="mt-8"><EmptyState mascot="sleep" title="This profile is private" description="Only their friends can see stats, scores and achievements." /></div>
       ) : (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[
-              ["Global rank", p.rank?.rank ? `#${p.rank.rank}` : "—"],
-              ["Games played", formatNumber(p.stats?.gamesPlayed ?? 0)],
-              ["Wins", formatNumber(p.stats?.wins ?? 0)],
-              ["Playtime", formatDuration(p.stats?.playtimeSec ?? 0)],
-            ].map(([l, v]) => <Card key={l} className="p-4"><p className="text-xs text-muted">{l}</p><p className="font-gaming text-2xl font-bold">{v}</p></Card>)}
-          </div>
-          <div className="mt-8 grid gap-6 lg:grid-cols-2">
-            <section>
-              <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-bold"><Trophy size={19} className="text-violet-soft" /> Best scores</h2>
+          <section aria-label="Stats" className="border-b border-line py-8">
+            <StatGroup>
+              <StatBlock label="Global rank" value={p.rank?.rank ? `#${formatNumber(p.rank.rank)}` : "–"} hint={p.rank?.rank ? `of ${formatNumber(p.rank.of)}` : "Not ranked yet"} />
+              <StatBlock label="Games played" value={formatNumber(p.stats?.gamesPlayed ?? 0)} />
+              <StatBlock label="Wins" value={formatNumber(p.stats?.wins ?? 0)} />
+              <StatBlock label="Playtime" value={formatDuration(p.stats?.playtimeSec ?? 0)} />
+            </StatGroup>
+          </section>
+          <div className="grid gap-10 pt-8 lg:grid-cols-2">
+            <section aria-labelledby="p-bests" className="min-w-0">
+              <SectionHeader id="p-bests" title="Best scores" count={p.bests?.length || undefined} />
               {p.bests?.length ? (
-                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
+                <ol className="border-t border-line">
                   {p.bests.map((b) => (
-                    <li key={b.game.slug}><Link href={`/games/${b.game.slug}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-white/[0.03]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={b.game.thumbnailUrl ?? ""} alt="" className="h-9 w-16 rounded object-cover" />
-                      <span className="flex-1 truncate text-sm font-medium">{b.game.title}</span>
-                      <span className="font-gaming text-lg font-bold text-warning">{formatNumber(b.best)}</span>
-                    </Link></li>
+                    <li key={b.game.slug} className="border-b border-line">
+                      <Link href={`/games/${b.game.slug}`} className="group flex min-h-14 items-center gap-3 py-2">
+                        {b.game.thumbnailUrl
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={b.game.thumbnailUrl} alt="" className="h-9 w-14 shrink-0 rounded object-cover" />
+                          : <span className="h-9 w-14 shrink-0 rounded bg-card" aria-hidden />}
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium group-hover:text-accent">{b.game.title}</span>
+                        <span className="font-display text-xl font-semibold tabular-nums">{formatNumber(b.best)}</span>
+                      </Link>
+                    </li>
                   ))}
-                </ul>
-              ) : <EmptyState icon={<Gamepad2 />} title="No scores yet" />}
+                </ol>
+              ) : <p className="border-y border-line py-5 text-sm text-muted">No recorded scores yet.</p>}
             </section>
-            <section>
-              <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-bold"><Award size={19} className="text-violet-soft" /> Achievements ({p.achievements?.length ?? 0})</h2>
+            <section aria-labelledby="p-ach" className="min-w-0">
+              <SectionHeader id="p-ach" title="Achievements" count={p.achievements?.length || undefined} />
               {p.achievements?.length ? (
-                <ul className="grid grid-cols-2 gap-2">
+                <ul className="grid border-t border-line sm:grid-cols-2 sm:gap-x-6">
                   {p.achievements.map((a) => (
-                    <li key={a.code} className="flex items-center gap-2.5 rounded-xl border border-warning/25 bg-warning/5 p-3" title={a.description}>
-                      <span className="text-warning"><CategoryIcon name={a.icon} size={18} /></span>
-                      <span className="truncate text-sm font-medium">{a.name}</span>
+                    <li key={a.code} className="border-b border-line py-2.5">
+                      <p className="text-sm font-medium">{a.name}</p>
+                      <p className="text-xs text-muted">{a.description}</p>
                     </li>
                   ))}
                 </ul>
-              ) : <EmptyState icon={<Award />} title="No achievements yet" />}
+              ) : <p className="border-y border-line py-5 text-sm text-muted">None unlocked yet.</p>}
             </section>
           </div>
         </>

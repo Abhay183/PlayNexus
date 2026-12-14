@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 import { GameBrowser, PageHeading } from "@/components/games/game-browser";
+import { CatalogueTabs } from "@/components/games/catalogue-tabs";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Explore Free Online Games",
-  description: "Browse every free game on PlayNexus. Search, filter by category, difficulty and multiplayer, and sort by popularity, rating or release date.",
+  title: "All Free Online Games",
+  description: "Browse every free game on PlayNexus. Search, filter by category, difficulty and multiplayer, and sort by plays, rating or release date.",
   alternates: { canonical: "/games" },
 };
 
 export default async function ExplorePage({ searchParams }: PageProps<"/games">) {
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q : undefined;
+  const q = typeof sp.q === "string" && sp.q.trim() ? sp.q.trim().slice(0, 80) : undefined;
   return (
-    <div className="mx-auto max-w-[1400px] px-4 sm:px-6">
-      <PageHeading eyebrow="Game library" title={q ? `Results for “${q}”` : "Explore Games"} subtitle="Every game is free and runs right in your browser – no downloads, no installs." />
+    <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+      <PageHeading title={q ? <>Results for &ldquo;{q}&rdquo;</> : "All games"} subtitle={q ? undefined : "Everything we've made so far. They all run in the browser, on a phone or a desktop."} />
+      <CatalogueTabs current="all" />
       <GameBrowser basePath="/games" searchParams={sp} />
     </div>
   );

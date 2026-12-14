@@ -13,7 +13,7 @@ import { CATEGORIES } from "./categories";
 
 const prisma = new PrismaClient();
 const GAMES_DIR = join(__dirname, "../../web/src/games");
-const FEATURED = new Set(["highway-racer", "space-shooter", "tic-tac-toe", "merge-2048", "endless-runner"]);
+const FEATURED = new Set(["cricket-batting", "chroma-clash", "chess", "word-forge", "table-tennis"]);
 
 interface GameMeta {
   moduleKey: string; slug: string; title: string; shortDescription: string; description: string; instructions: string;

@@ -21,10 +21,10 @@ export function InningsSummary({ inn, label }: { inn: InningsCard; label?: strin
   const L = useLeague();
   const b = topBats(inn, 1)[0], w = topBowls(inn, 1)[0];
   return (
-    <div className="rounded-xl border border-line bg-bg/50 p-3">
+    <div className="rounded-md border border-line bg-bg/50 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2 font-semibold"><Crest teamId={inn.battingTeam} size={24} /><span>{label ?? L.teamName(inn.battingTeam)}</span></span>
-        <span className="shrink-0 font-gaming text-2xl font-bold tabular-nums">{inn.runs}/{inn.wickets} <span className="text-sm font-medium text-muted">({inn.overs})</span></span>
+        <span className="shrink-0 font-display text-2xl font-bold tabular-nums">{inn.runs}/{inn.wickets} <span className="text-sm font-medium text-muted">({inn.overs})</span></span>
       </div>
       <div className="mt-2 grid gap-1 text-xs text-muted sm:grid-cols-2">
         {b && <span>Top bat · <b className="text-fg">{b.name}</b> <span className="tabular-nums">{b.runs}{b.out ? "" : "*"} ({b.balls})</span></span>}
@@ -46,13 +46,12 @@ export function ResultCard({ card, userTeam, children, className }: { card: Scor
   const name = tie ? "" : L.teamName(r.winner);
   const margin = !tie && r.text.startsWith(name) ? r.text.slice(name.length).trim().replace(/^./, (c) => c.toUpperCase()) : r.text;
   return (
-    <section className={cn("relative overflow-hidden rounded-2xl border border-line bg-card/70", className)} aria-labelledby="result-title" data-testid="result-card">
-      <div className="absolute inset-x-0 top-0 h-1" style={{ background: w ? `linear-gradient(90deg, ${w.colors.primary}, ${w.colors.accent})` : "linear-gradient(90deg,#805CFF,#00D4FF)" }} aria-hidden />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_60%_at_50%_0%,rgb(255_181_71/0.10),transparent_70%)]" aria-hidden />
+    <section className={cn("relative overflow-hidden rounded-md border border-line bg-card", className)} aria-labelledby="result-title" data-testid="result-card">
+      <div className="absolute inset-x-0 top-0 h-1" style={{ background: w ? w.colors.primary : "#ffb000" }} aria-hidden />
       <div className="relative space-y-4 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted">Match result</span>
-          {won !== null && <span className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-bold", won ? "border-success/40 bg-success/10 text-success" : "border-line bg-white/[0.04] text-muted")}>{won ? "Your team won" : "Your team lost"}</span>}
+          <span className="text-sm font-semibold text-muted">Match result</span>
+          {won !== null && <span className={cn("rounded border px-2 py-0.5 text-xs font-semibold", won ? "border-success/40 bg-success/10 text-success" : "border-line bg-white/[0.04] text-muted")}>{won ? "Your team won" : "Your team lost"}</span>}
         </div>
         <div className="flex items-center gap-3">
           {tie ? <Trophy className="h-12 w-12 shrink-0 text-warning" aria-hidden /> : <Crest teamId={r.winner} size={56} title={L.teamName(r.winner)} />}
@@ -61,11 +60,11 @@ export function ResultCard({ card, userTeam, children, className }: { card: Scor
             <p className="mt-0.5 text-sm font-medium text-fg/85">{margin}</p>
           </div>
         </div>
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-bg/50">
+        <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-bg/50">
           {card.innings.map((inn, i) => (
             <li key={i} className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="flex min-w-0 items-center gap-2 text-sm font-semibold"><Crest teamId={inn.battingTeam} size={22} /><span>{L.teamName(inn.battingTeam)}</span></span>
-              <span className="shrink-0 font-gaming text-lg font-bold tabular-nums">{inn.runs}/{inn.wickets} <span className="text-xs font-medium text-muted">({inn.overs})</span></span>
+              <span className="shrink-0 font-display text-lg font-bold tabular-nums">{inn.runs}/{inn.wickets} <span className="text-xs font-medium text-muted">({inn.overs})</span></span>
             </li>
           ))}
         </ul>
@@ -89,26 +88,26 @@ export function PotmCard({ card }: { card: Scorecard }) {
   const field = all.reduce((n, i) => { const f = i.fielding[id]; return n + (f ? f.catches + f.stumpings + f.runOuts : 0); }, 0);
   const t = L.team(p.teamId);
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-violet/30 bg-[linear-gradient(135deg,rgb(128_92_255/0.16),transparent_60%)] bg-card/70 p-4" aria-labelledby="potm-title" data-testid="potm-card">
+    <section className="relative overflow-hidden rounded-md border border-line border-t-[3px] border-t-accent bg-card p-4" aria-labelledby="potm-title" data-testid="potm-card">
       <div className="flex items-center justify-between gap-2">
-        <span id="potm-title" className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-soft"><Award className="h-3.5 w-3.5" aria-hidden /> Player of the match</span>
+        <span id="potm-title" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent"><Award className="h-4 w-4" aria-hidden /> Player of the match</span>
         <div className="relative">
-          <button type="button" onClick={() => setInfo((o) => !o)} aria-expanded={info} aria-controls="potm-rule" className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg" aria-label="How the Player of the Match is chosen"><Info className="h-4 w-4" /></button>
-          {info && <p id="potm-rule" role="note" className="absolute right-0 top-9 z-20 w-[min(20rem,80vw)] rounded-xl border border-line bg-bg-2 p-3 text-[11px] leading-relaxed text-muted shadow-2xl">{POTM_RULE}</p>}
+          <button type="button" onClick={() => setInfo((o) => !o)} aria-expanded={info} aria-controls="potm-rule" className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-white/5 hover:text-fg" aria-label="How the Player of the Match is chosen"><Info className="h-4 w-4" /></button>
+          {info && <p id="potm-rule" role="note" className="absolute right-0 top-9 z-20 w-[min(20rem,80vw)] rounded-md border border-line bg-bg-2 p-3 text-[11px] leading-relaxed text-muted shadow-[var(--shadow-float)]">{POTM_RULE}</p>}
         </div>
       </div>
       <div className="mt-2 flex items-center gap-3">
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl" style={{ background: t ? `linear-gradient(160deg, ${t.colors.primary}, ${t.colors.primary}80)` : undefined }}><Crest teamId={p.teamId} size={34} /></div>
+        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-md" style={{ background: t ? t.colors.primary : undefined }}><Crest teamId={p.teamId} size={34} /></div>
         <div className="min-w-0">
-          <div className="font-display text-lg font-bold leading-tight">{p.name}</div>
+          <div className="font-display text-xl font-semibold leading-tight">{p.name}</div>
           <div className="text-xs text-muted">{L.teamName(p.teamId)}</div>
         </div>
-        {pts !== undefined && <div className="ml-auto shrink-0 text-right"><div className="font-gaming text-2xl font-bold leading-none tabular-nums text-violet-soft">{pts}</div><div className="text-[10px] font-semibold uppercase tracking-wider text-muted">MVP pts</div></div>}
+        {pts !== undefined && <div className="ml-auto shrink-0 text-right"><div className="font-display text-2xl font-bold leading-none tabular-nums text-accent">{pts}</div><div className="text-[10px] font-semibold uppercase tracking-wider text-muted">MVP pts</div></div>}
       </div>
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Batting</dt><dd className="font-gaming text-base font-bold tabular-nums">{bat ? `${bat.runs}${bat.out ? "" : "*"} (${bat.balls})` : "–"}</dd></div>
-        <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Bowling</dt><dd className="font-gaming text-base font-bold tabular-nums">{bowl ? `${bowl.wickets}-${bowl.runs} (${bowl.overs})` : "–"}</dd></div>
-        <div className="rounded-lg bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Fielding</dt><dd className="font-gaming text-base font-bold tabular-nums">{field}</dd></div>
+        <div className="rounded-md bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Batting</dt><dd className="font-display text-base font-bold tabular-nums">{bat ? `${bat.runs}${bat.out ? "" : "*"} (${bat.balls})` : "–"}</dd></div>
+        <div className="rounded-md bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Bowling</dt><dd className="font-display text-base font-bold tabular-nums">{bowl ? `${bowl.wickets}-${bowl.runs} (${bowl.overs})` : "–"}</dd></div>
+        <div className="rounded-md bg-bg/50 px-2 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-muted">Fielding</dt><dd className="font-display text-base font-bold tabular-nums">{field}</dd></div>
       </dl>
     </section>
   );
@@ -119,30 +118,30 @@ function InningsPerformers({ inn }: { inn: InningsCard }) {
   const L = useLeague();
   const bats = topBats(inn, 2), bowls = topBowls(inn, 2);
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-card/60">
+    <section className="overflow-hidden rounded-md border border-line bg-card">
       <div className="flex items-center justify-between gap-2 border-b border-line bg-bg/40 px-4 py-2.5">
         <span className="flex min-w-0 items-center gap-2 font-display font-bold"><Crest teamId={inn.battingTeam} size={24} /><span>{L.teamName(inn.battingTeam)}</span></span>
-        <span className="shrink-0 font-gaming text-xl font-bold tabular-nums">{inn.runs}/{inn.wickets} <span className="text-xs font-medium text-muted">({inn.overs} ov)</span></span>
+        <span className="shrink-0 font-display text-xl font-bold tabular-nums">{inn.runs}/{inn.wickets} <span className="text-xs font-medium text-muted">({inn.overs} ov)</span></span>
       </div>
       <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div>
-          <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Top batters</h4>
+          <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">Top batters</h4>
           <ul className="space-y-1">
             {bats.length ? bats.map((b) => (
               <li key={b.playerId} className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="min-w-0">{b.name}</span>
-                <span className="shrink-0 tabular-nums"><b className="font-gaming text-base">{b.runs}{b.out ? "" : "*"}</b> <span className="text-xs text-muted">({b.balls}{b.fours || b.sixes ? ` · ${b.fours}×4 ${b.sixes}×6` : ""})</span></span>
+                <span className="shrink-0 tabular-nums"><b className="font-display text-base">{b.runs}{b.out ? "" : "*"}</b> <span className="text-xs text-muted">({b.balls}{b.fours || b.sixes ? ` · ${b.fours}×4 ${b.sixes}×6` : ""})</span></span>
               </li>
             )) : <li className="text-sm text-muted">No balls faced.</li>}
           </ul>
         </div>
         <div>
-          <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Top bowlers · {L.teamShort(inn.bowlingTeam)}</h4>
+          <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">Top bowlers · {L.teamShort(inn.bowlingTeam)}</h4>
           <ul className="space-y-1">
             {bowls.length ? bowls.map((b) => (
               <li key={b.playerId} className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="min-w-0">{b.name}</span>
-                <span className="shrink-0 tabular-nums"><b className="font-gaming text-base">{b.wickets}-{b.runs}</b> <span className="text-xs text-muted">({b.overs})</span></span>
+                <span className="shrink-0 tabular-nums"><b className="font-display text-base">{b.wickets}-{b.runs}</b> <span className="text-xs text-muted">({b.overs})</span></span>
               </li>
             )) : <li className="text-sm text-muted">No overs bowled.</li>}
           </ul>

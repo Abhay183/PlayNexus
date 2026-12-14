@@ -21,7 +21,7 @@ export function ValidationPanel({ errors, warnings, fileIssues = [], counts, onJ
         {tone === "danger" ? <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden /> : <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />}
         <span className="min-w-0">
           <span className="block break-words">{i.message}</span>
-          {i.path && <span className="block font-mono text-[10px] text-muted">{i.path}</span>}
+          {i.path && <span className="block font-mono text-[11px] text-muted">{i.path}</span>}
         </span>
       </>
     );
@@ -34,7 +34,7 @@ export function ValidationPanel({ errors, warnings, fileIssues = [], counts, onJ
     );
   };
   return (
-    <section aria-label="Validation" aria-live="polite" className={cn("rounded-xl border p-3 text-sm", ok ? "border-success/30 bg-success/5" : "border-danger/30 bg-danger/5", className)}>
+    <section aria-label="Validation" aria-live="polite" className={cn("rounded-md border p-3 text-sm", ok ? "border-success/30 bg-success/5" : "border-danger/30 bg-danger/5", className)}>
       <div className="mb-1 flex flex-wrap items-center gap-2 font-semibold">
         {ok ? <CheckCircle2 className="h-4 w-4 text-success" aria-hidden /> : <XCircle className="h-4 w-4 text-danger" aria-hidden />}
         <span>{ok ? "Valid – ready to publish" : `${errors.length + fileIssues.length} error${errors.length + fileIssues.length === 1 ? "" : "s"} to fix before publishing`}</span>

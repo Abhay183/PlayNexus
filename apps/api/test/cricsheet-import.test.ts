@@ -1,4 +1,3 @@
-import "reflect-metadata";
 import { strict as assert } from "node:assert";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,14 +5,10 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import type { PrismaClient } from "@prisma/client";
-import { can } from "../src/common/permissions";
-import { PERM_KEY } from "../src/common/decorators";
-import { validateCricsheet, type CsMatch } from "../src/cricket-history/cricsheet";
-import { HistoryAdminController } from "../src/cricket-history/history-admin.controller";
-import { runImport } from "../src/cricket-history/importer";
-import { BOWLER_WICKET_KINDS, oversToBalls, parseMatch, resultText } from "../src/cricket-history/parse";
-import { computeTable, nrrLines, type StandingMatch } from "../src/cricket-history/standings";
-import { readZip } from "../src/cricket-history/zip";
+import { validateCricsheet, type CsMatch } from "../scripts/lib/cricsheet/cricsheet";
+import { runImport } from "../scripts/lib/cricsheet/importer";
+import { BOWLER_WICKET_KINDS, oversToBalls, parseMatch, resultText } from "../scripts/lib/cricsheet/parse";
+import { readZip } from "../scripts/lib/cricsheet/zip";
 
 const FIX = join(__dirname, "fixtures", "cricsheet");
 const raw = (name: string) => readFileSync(join(FIX, name));
@@ -104,6 +99,10 @@ describe("cricsheet parser", () => {
 
 /* ------------------------------------------------------ reconciliation */
 
+describe("overs notation", () => {
+  it("parses overs notation", () => { assert.equal(oversToBalls(6), 36); assert.equal(oversToBalls(15.4), 94); });
+});
+
 describe("reconciliation & validation", () => {
   it("flags a delivery whose runs.total disagrees with its components", () => {
     const m = clone(load("1001.json"));
@@ -139,65 +138,6 @@ describe("reconciliation & validation", () => {
     assert.equal(v.ok, false);
     if (!v.ok) assert.ok(v.errors.length >= 3, v.errors.join("; "));
     assert.equal(validateCricsheet("not an object").ok, false);
-  });
-});
-
-/* -------------------------------------------------- points table & NRR */
-
-const inn = (team: string, runs: number, legalBalls: number, allOut = false, extra: Partial<StandingMatch["innings"][number]> = {}) =>
-  ({ team, runs, legalBalls, allOut, targetRuns: null, targetBalls: null, superOver: false, ...extra });
-const match = (id: number, a: string, b: string, resultType: string, winner: string | null, innings: StandingMatch["innings"], extra: Partial<StandingMatch> = {}): StandingMatch =>
-  ({ id, team1: a, team2: b, resultType, winner, eliminator: null, method: null, oversLimit: 20, ballsPerOver: 6, innings, ...extra });
-
-describe("net run rate", () => {
-  it("charges a bowled-out side its full quota of overs", () => {
-    const m = match(1, "P", "Q", "win", "P", [inn("P", 180, 120), inn("Q", 100, 90, true)]);
-    const [p, q] = nrrLines(m)!;
-    assert.deepEqual(p, { team: "P", runs: 180, balls: 120 });
-    assert.deepEqual(q, { team: "Q", runs: 100, balls: 120 }); // 15 overs bowled out → counted as 20
-    const t = computeTable([m]);
-    assert.equal(t[0].team, "P"); assert.equal(t[0].nrr, 4); // 180/20 − 100/20
-    assert.equal(t[1].nrr, -4);
-  });
-
-  it("uses actual balls when the chase is completed early", () => {
-    const m = match(1, "P", "Q", "win", "Q", [inn("P", 120, 120), inn("Q", 121, 90, false, { targetRuns: 121, targetBalls: 120 })]);
-    const t = computeTable([m]);
-    const q = t.find((r) => r.team === "Q")!;
-    assert.equal(q.nrr, Math.round((121 / 15 - 120 / 20) * 1000) / 1000);
-  });
-
-  it("applies the rain rule: side batting first credited with target−1 off the revised overs", () => {
-    const m = match(1, "P", "Q", "win", "Q", [inn("P", 150, 120), inn("Q", 70, 48, false, { targetRuns: 68, targetBalls: 60 })], { method: "D/L" });
-    const [p, q] = nrrLines(m)!;
-    assert.deepEqual(p, { team: "P", runs: 67, balls: 60 });
-    assert.deepEqual(q, { team: "Q", runs: 70, balls: 48 });
-  });
-
-  it("excludes no-results and super overs", () => {
-    assert.equal(nrrLines(match(1, "P", "Q", "no result", null, [inn("P", 50, 30)])), null);
-    const tie = match(2, "P", "Q", "tie", null, [inn("P", 150, 120), inn("Q", 150, 120), inn("Q", 10, 6, false, { superOver: true }), inn("P", 11, 4, false, { superOver: true })], { eliminator: "P" });
-    const [p, q] = nrrLines(tie)!;
-    assert.equal(p.runs, 150); assert.equal(q.runs, 150);
-  });
-
-  it("parses overs notation", () => { assert.equal(oversToBalls(6), 36); assert.equal(oversToBalls(15.4), 94); });
-});
-
-describe("points table", () => {
-  it("awards 2 for a win, 1 each for no result, super-over winner takes a tie", () => {
-    const t = computeTable([
-      match(1, "P", "Q", "win", "P", [inn("P", 160, 120), inn("Q", 150, 120)]),
-      match(2, "Q", "R", "no result", null, [inn("Q", 40, 30)]),
-      match(3, "R", "P", "tie", null, [inn("R", 140, 120), inn("P", 140, 120)], { eliminator: "R" }),
-      match(4, "P", "R", "tie", null, [inn("P", 100, 120), inn("R", 100, 120)]),
-    ]);
-    const row = Object.fromEntries(t.map((r) => [r.team, r]));
-    assert.deepEqual([row.P.played, row.P.won, row.P.lost, row.P.tied, row.P.noResult, row.P.points], [3, 1, 0, 2, 0, 3]);
-    assert.deepEqual([row.Q.played, row.Q.lost, row.Q.noResult, row.Q.points], [2, 1, 1, 1]);
-    assert.deepEqual([row.R.played, row.R.tied, row.R.noResult, row.R.points], [3, 2, 1, 4]);
-    assert.deepEqual(t.map((r) => r.team), ["R", "P", "Q"]);
-    for (const r of t) assert.equal(r.played, r.won + r.lost + r.tied + r.noResult);
   });
 });
 
@@ -305,15 +245,5 @@ describe("import pipeline", () => {
     const { client, db } = fakePrisma();
     db.imports.push({ id: "busy", status: "RUNNING", startedAt: new Date() });
     await assert.rejects(runImport(client, { ...quiet, buffer: makeZip({}) }), /already running/);
-  });
-});
-
-/* --------------------------------------------------------- permissions */
-
-describe("history.manage permission", () => {
-  it("is ADMIN+ only and guards both admin routes", () => {
-    assert.ok(can("ADMIN", "history.manage")); assert.ok(can("SUPER_ADMIN", "history.manage"));
-    assert.ok(!can("MODERATOR", "history.manage")); assert.ok(!can("SUPPORT", "history.manage")); assert.ok(!can("USER", "history.manage"));
-    for (const k of ["imports", "trigger"] as const) assert.equal(Reflect.getMetadata(PERM_KEY, HistoryAdminController.prototype[k]), "history.manage", k);
   });
 });

@@ -32,13 +32,13 @@ export function FootRunControls({ foot, run, onFoot, onRun, disabled, bar }: {
   foot: Footwork; run: RunCall; onFoot: (f: Footwork) => void; onRun: (r: RunCall) => void; disabled?: boolean; bar?: boolean;
 }) {
   if (bar) {
-    const btn = (on: boolean) => cn("h-10 min-w-0 rounded-lg px-1 text-[12px] font-semibold touch-manipulation disabled:opacity-40", on ? "bg-violet text-white" : "text-white/70 active:bg-white/10");
+    const btn = (on: boolean) => cn("h-10 min-w-0 rounded-md px-1 text-[12px] font-semibold touch-manipulation disabled:opacity-40", on ? "bg-accent text-accent-ink" : "text-white/70 active:bg-white/10");
     return (
       <div className="grid grid-cols-[4fr_3fr] gap-1.5" data-testid="phone-footrun">
-        <div role="radiogroup" aria-label="Footwork" className="grid grid-cols-4 gap-0.5 rounded-xl border border-white/10 bg-black/30 p-0.5">
+        <div role="radiogroup" aria-label="Footwork" className="grid grid-cols-4 gap-0.5 rounded-md border border-white/10 bg-black/30 p-0.5">
           {FOOTWORK.map((f) => <button key={f.id} type="button" role="radio" aria-checked={foot === f.id} aria-label={f.label} disabled={disabled} onClick={() => onFoot(f.id)} className={btn(foot === f.id)}>{f.short}</button>)}
         </div>
-        <div role="radiogroup" aria-label="Running call" className="grid grid-cols-3 gap-0.5 rounded-xl border border-white/10 bg-black/30 p-0.5">
+        <div role="radiogroup" aria-label="Running call" className="grid grid-cols-3 gap-0.5 rounded-md border border-white/10 bg-black/30 p-0.5">
           {RUN_CALLS.map((r) => <button key={r.id} type="button" role="radio" aria-checked={run === r.id} aria-label={r.label} disabled={disabled} onClick={() => onRun(r.id)} className={btn(run === r.id)}>{r.id === "none" ? "No" : r.short}</button>)}
         </div>
       </div>

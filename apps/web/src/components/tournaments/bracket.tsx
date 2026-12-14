@@ -9,13 +9,13 @@ const SLOT_H = 112; // px of vertical space per first-round match
 
 function PlayerRow({ user, state, bye, you }: { user: TUser | null; state: "won" | "lost" | "none"; bye?: boolean; you?: boolean }) {
   return (
-    <div className={cn("flex h-9 items-center gap-2 px-2.5 text-sm", state === "won" && "text-fg", state === "lost" && "text-muted line-through decoration-muted/40")}>
+    <div className={cn("flex h-9 items-center gap-2 px-2.5 text-sm", state === "won" && "text-fg", state === "lost" && "text-muted")}>
       {user ? <Avatar src={user.avatarUrl} name={user.displayName} size={22} /> : <span className="h-[22px] w-[22px] shrink-0 rounded-full border border-dashed border-line" aria-hidden />}
       <span className={cn("min-w-0 flex-1 truncate", !user && "italic text-muted/70")}>
         {user ? user.displayName : bye ? "Bye" : "TBD"}
-        {you && <span className="ml-1 text-xs font-semibold not-italic text-cyan">(you)</span>}
+        {you && <span className="ml-1 text-xs font-medium not-italic text-accent">you</span>}
       </span>
-      {state === "won" && <Crown size={14} className="shrink-0 text-warning" aria-label="Winner" />}
+      {state === "won" && <Crown size={14} className="shrink-0 text-accent" aria-label="Winner" />}
     </div>
   );
 }
@@ -25,17 +25,17 @@ export function MatchCard({ m, viewerId, slug, canPlay }: { m: TournamentMatch; 
   const st = (u: TUser | null) => (!u || !m.winnerId ? "none" : u.id === m.winnerId ? "won" : "lost") as "won" | "lost" | "none";
   const statusText = m.status === "BYE" ? "Bye" : m.status === "COMPLETED" ? "Played" : m.status === "READY" ? (m.roomOpen ? "Room open" : "Ready") : "Waiting";
   return (
-    <div className={cn("w-full overflow-hidden rounded-xl border bg-card", mine ? "border-cyan/50 shadow-[0_0_0_1px_rgb(0_212_255/0.25)]" : "border-line", m.status === "BYE" && "opacity-70")}>
-      <div className="flex items-center justify-between border-b border-line/70 px-2.5 py-1 text-[11px] uppercase tracking-wider text-muted">
+    <div className={cn("w-full overflow-hidden rounded-md border bg-card", mine ? "border-accent" : "border-line", m.status === "BYE" && "opacity-70")}>
+      <div className="flex items-center justify-between border-b border-line px-2.5 py-1 text-xs text-subtle">
         <span>Match {m.position + 1}</span>
-        <span className={cn(m.status === "READY" && "text-success", m.status === "COMPLETED" && "text-violet-soft")}>{statusText}</span>
+        <span className={cn(m.status === "READY" && "text-success", m.status === "COMPLETED" && "text-muted")}>{statusText}</span>
       </div>
       <PlayerRow user={m.playerA} state={st(m.playerA)} bye={m.status === "BYE"} you={!!viewerId && m.playerA?.id === viewerId} />
-      <div className="h-px bg-line/70" />
+      <div className="h-px bg-line" />
       <PlayerRow user={m.playerB} state={st(m.playerB)} bye={m.status === "BYE"} you={!!viewerId && m.playerB?.id === viewerId} />
       {mine && canPlay && m.status === "READY" && (
-        <div className="border-t border-line/70 p-1.5">
-          <Link href={`/tournaments/${slug}/play/${m.id}`} className={buttonClass("primary", "sm", "w-full")}><Play size={14} /> Play your match</Link>
+        <div className="border-t border-line p-1.5">
+          <Link href={`/tournaments/${slug}/play/${m.id}`} className={buttonClass("primary", "sm", "w-full")}><Play size={14} aria-hidden /> Play your match</Link>
         </div>
       )}
     </div>
@@ -55,16 +55,16 @@ export function Bracket({ matches, rounds, viewerId, slug, canPlay, champion }: 
       <div className="flex min-w-max gap-6">
         {cols.map((col, ri) => (
           <div key={ri} className="w-[220px] shrink-0">
-            <p className="mb-3 text-center text-xs font-semibold uppercase tracking-widest text-muted">{col[0]?.label ?? `Round ${ri + 1}`}</p>
+            <p className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-subtle">{col[0]?.label ?? `Round ${ri + 1}`}</p>
             <ol className="flex flex-col" style={{ height }}>
               {col.map((m) => (
                 <li key={m.id} className="relative flex flex-1 items-center">
-                  {ri > 0 && <span className="absolute -left-3 top-1/2 w-3 border-t border-white/20" aria-hidden />}
-                  {ri === rounds - 1 && <span className="absolute -right-3 top-1/2 w-3 border-t border-white/20" aria-hidden />}
+                  {ri > 0 && <span className="absolute -left-3 top-1/2 w-3 border-t border-line-strong" aria-hidden />}
+                  {ri === rounds - 1 && <span className="absolute -right-3 top-1/2 w-3 border-t border-line-strong" aria-hidden />}
                   {ri < rounds - 1 && (
                     <span
                       aria-hidden
-                      className={cn("absolute -right-3 w-3 border-white/20", m.position % 2 === 0 ? "top-1/2 h-1/2 border-r border-t" : "bottom-1/2 h-1/2 border-b border-r")}
+                      className={cn("absolute -right-3 w-3 border-line-strong", m.position % 2 === 0 ? "top-1/2 h-1/2 border-r border-t" : "bottom-1/2 h-1/2 border-b border-r")}
                     />
                   )}
                   <MatchCard m={m} viewerId={viewerId} slug={slug} canPlay={canPlay} />
@@ -74,13 +74,13 @@ export function Bracket({ matches, rounds, viewerId, slug, canPlay, champion }: 
           </div>
         ))}
         <div className="flex w-[180px] shrink-0 flex-col">
-          <p className="mb-3 text-center text-xs font-semibold uppercase tracking-widest text-muted">Champion</p>
+          <p className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-subtle">Winner</p>
           <div className="flex flex-1 items-center">
-            <div className={cn("relative w-full rounded-xl border p-4 text-center", champion ? "border-warning/40 bg-gradient-to-b from-warning/15 to-card" : "border-dashed border-line bg-card/50")}>
-              <span className="absolute -left-[13px] top-1/2 w-3 border-t border-white/20" aria-hidden />
+            <div className={cn("relative w-full rounded-md border p-4 text-center", champion ? "border-accent bg-card" : "border-dashed border-line bg-bg-2")}>
+              <span className="absolute -left-[13px] top-1/2 w-3 border-t border-line-strong" aria-hidden />
 
-              <Crown size={22} className={cn("mx-auto mb-1.5", champion ? "text-warning" : "text-muted/50")} />
-              {champion ? <><Avatar src={champion.avatarUrl} name={champion.displayName} size={36} className="mx-auto mb-1.5" /><p className="truncate font-display font-bold">{champion.displayName}</p></> : <p className="text-sm text-muted">To be decided</p>}
+              <Crown size={22} className={cn("mx-auto mb-1.5", champion ? "text-accent" : "text-subtle")} />
+              {champion ? <><Avatar src={champion.avatarUrl} name={champion.displayName} size={36} className="mx-auto mb-1.5" /><p className="truncate font-display text-lg font-semibold">{champion.displayName}</p></> : <p className="text-sm text-muted">To be decided</p>}
             </div>
           </div>
         </div>

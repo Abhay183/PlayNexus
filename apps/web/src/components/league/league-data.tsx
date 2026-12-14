@@ -58,7 +58,7 @@ export function LeagueDataProvider({ datasetId, children, fallback }: { datasetI
   const view = useMemo(() => (q.data ? makeLeagueView(q.data) : null), [q.data]);
   if (view) return <Ctx.Provider value={view}>{children}</Ctx.Provider>;
   if (q.isError) return <EmptyState mascot="oops" title="We can't load the league data right now" description="Please try again in a moment." />;
-  return <>{fallback ?? <div className="skeleton h-64 rounded-2xl" aria-busy="true" aria-label="Loading league" />}</>;
+  return <>{fallback ?? <div className="skeleton h-64 rounded-md" aria-busy="true" aria-label="Loading league" />}</>;
 }
 
 /** Provide an already-loaded view (e.g. the admin draft preview). */

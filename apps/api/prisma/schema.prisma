@@ -853,8 +853,9 @@ model LeagueMatch {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Historical cricket data center (Cricsheet IPL, ODC-By 1.0). Completely separate from gameplay:
-// no relations to User / scores / XP / leaderboards / league. Populated only by the Cricsheet importer.
+// Cricsheet IPL ball-by-ball data (ODC-By 1.0): build input for the league dataset only
+// (scripts/build-ipl-dataset.ts). Not served by the API or shown on the site. No relations to
+// User / scores / XP / leaderboards / league. Populated only by `pnpm import:cricsheet`.
 // Storage choice: per-innings compact ball arrays (JSON) + per-match batting/bowling/fielding rows,
 // instead of ~300k delivery rows – keeps the DB small while aggregates stay simple GROUP BYs.
 // ---------------------------------------------------------------------------------------------

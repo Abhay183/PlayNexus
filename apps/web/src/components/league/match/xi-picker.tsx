@@ -19,19 +19,19 @@ export function playerLine(p: Player) {
 export function Rating({ label, v }: { label: string; v: number }) {
   return (
     <span className="inline-flex items-center gap-1 text-[11px] text-muted" title={`${label} rating ${Math.round(v)} / 100`}>
-      {label}<span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-white/10"><span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-violet to-cyan" style={{ width: `${v}%` }} /></span><span className="tabular-nums text-fg/80">{Math.round(v)}</span>
+      {label}<span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-white/10"><span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${v}%` }} /></span><span className="tabular-nums text-fg/80">{Math.round(v)}</span>
     </span>
   );
 }
 
 export function PlayerRow({ p, children, index, dragProps }: { p: Player; children?: React.ReactNode; index?: number; dragProps?: React.HTMLAttributes<HTMLLIElement> }) {
   return (
-    <li className="flex items-center gap-2 rounded-xl border border-line bg-bg-2/60 px-2 py-2 sm:px-3" {...dragProps}>
+    <li className="flex items-center gap-2 rounded-md border border-line bg-bg-2 px-2 py-2 sm:px-3" {...dragProps}>
       {index !== undefined && <span className="flex w-7 shrink-0 items-center text-xs font-bold tabular-nums text-muted"><GripVertical className="hidden h-3.5 w-3.5 sm:block" aria-hidden />{index + 1}</span>}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 truncate text-sm font-semibold">
           {p.name}
-          {p.overseas && <span className="rounded bg-cyan/15 px-1 text-[10px] font-bold text-cyan" title="Overseas player">OS</span>}
+          {p.overseas && <span className="rounded bg-info/15 px-1 text-[10px] font-bold text-info" title="Overseas player">OS</span>}
           <span className="rounded bg-white/5 px-1 text-[10px] font-semibold text-muted">{ROLE[p.role]}</span>
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -110,7 +110,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
         <Button variant="ghost" size="sm" onClick={() => { setXi(initial.players); setKeeper(initial.keeper); }}><RotateCcw className="h-4 w-4" /> Suggested XI</Button>
       </div>
       <ul className="flex flex-wrap gap-2" aria-label="Team rules">
-        {checks.map((c) => <li key={c.text} className={cn("rounded-lg border px-2.5 py-1 text-xs font-semibold", c.ok ? "border-success/30 bg-success/10 text-success" : "border-danger/30 bg-danger/10 text-danger")}>{c.ok ? "✓" : "✕"} {c.text}</li>)}
+        {checks.map((c) => <li key={c.text} className={cn("rounded-md border px-2.5 py-1 text-xs font-semibold", c.ok ? "border-success/30 bg-success/10 text-success" : "border-danger/30 bg-danger/10 text-danger")}>{c.ok ? "✓" : "✕"} {c.text}</li>)}
       </ul>
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <section aria-label="Batting order">
@@ -127,23 +127,23 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
                   onDragOver: (e) => { e.preventDefault(); },
                   onDrop: (e) => { e.preventDefault(); if (drag !== null) move(drag, i); setDrag(null); },
                   onDragEnd: () => setDrag(null),
-                  className: cn("flex items-center gap-2 rounded-xl border bg-bg-2/60 px-2 py-2 sm:px-3", drag === i ? "border-violet opacity-60" : "border-line"),
+                  className: cn("flex items-center gap-2 rounded-md border bg-bg-2 px-2 py-2 sm:px-3", drag === i ? "border-accent opacity-60" : "border-line"),
                 }}
               >
                 {p.role === "WK" && wks.length > 1 && (
-                  <label className="flex shrink-0 items-center gap-1 text-[11px] text-muted"><input type="radio" name="keeper" checked={effKeeper === p.id} onChange={() => setKeeper(p.id)} className="accent-violet" /> Gloves</label>
+                  <label className="flex shrink-0 items-center gap-1 text-[11px] text-muted"><input type="radio" name="keeper" checked={effKeeper === p.id} onChange={() => setKeeper(p.id)} className="accent-[#ffb000]" /> Gloves</label>
                 )}
                 {p.role === "WK" && wks.length === 1 && <span className="shrink-0 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning" title="Keeps wicket">† Keeper</span>}
                 {leaders && (
                   <span className="flex shrink-0 gap-0.5" role="group" aria-label={`Leadership for ${p.name}`}>
                     <button type="button" onClick={() => setLead("captain", p.id)} aria-pressed={captain === p.id} title="Captain" className={cn("grid h-7 w-7 place-items-center rounded-md text-[11px] font-extrabold", captain === p.id ? "bg-warning text-[#2A1A00]" : "text-muted hover:bg-white/5")}>C</button>
-                    <button type="button" onClick={() => setLead("viceCaptain", p.id)} aria-pressed={viceCaptain === p.id} title="Vice-captain" className={cn("grid h-7 w-7 place-items-center rounded-md text-[10px] font-extrabold", viceCaptain === p.id ? "bg-cyan text-[#00222B]" : "text-muted hover:bg-white/5")}>VC</button>
+                    <button type="button" onClick={() => setLead("viceCaptain", p.id)} aria-pressed={viceCaptain === p.id} title="Vice-captain" className={cn("grid h-7 w-7 place-items-center rounded-md text-[10px] font-extrabold", viceCaptain === p.id ? "bg-info text-[#00222B]" : "text-muted hover:bg-white/5")}>VC</button>
                   </span>
                 )}
                 <div className="flex shrink-0 gap-0.5">
-                  <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Move ${p.name} up`} className="grid h-8 w-8 place-items-center rounded-lg text-fg/70 hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => move(i, i + 1)} disabled={i === xi.length - 1} aria-label={`Move ${p.name} down`} className="grid h-8 w-8 place-items-center rounded-lg text-fg/70 hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => setXi(xi.filter((x) => x !== p.id))} aria-label={`Drop ${p.name}`} className="grid h-8 w-8 place-items-center rounded-lg text-danger/80 hover:bg-danger/10 hover:text-danger"><Minus className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Move ${p.name} up`} className="grid h-8 w-8 place-items-center rounded-md text-fg/70 hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => move(i, i + 1)} disabled={i === xi.length - 1} aria-label={`Move ${p.name} down`} className="grid h-8 w-8 place-items-center rounded-md text-fg/70 hover:bg-white/5 hover:text-fg disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setXi(xi.filter((x) => x !== p.id))} aria-label={`Drop ${p.name}`} className="grid h-8 w-8 place-items-center rounded-md text-danger/80 hover:bg-danger/10 hover:text-danger"><Minus className="h-4 w-4" /></button>
                 </div>
               </PlayerRow>
             ))}
@@ -154,7 +154,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
           <ul className="space-y-1.5">
             {bench.map((p) => (
               <PlayerRow key={p.id} p={p}>
-                <button type="button" onClick={() => setXi([...xi, p.id])} disabled={xi.length >= XI_SIZE} aria-label={`Add ${p.name}`} className="flex h-9 shrink-0 items-center gap-1 rounded-lg border border-success/40 bg-success/10 px-2.5 text-xs font-bold text-success hover:bg-success/20 disabled:border-line disabled:bg-transparent disabled:text-fg/50"><Plus className="h-4 w-4" aria-hidden />Add</button>
+                <button type="button" onClick={() => setXi([...xi, p.id])} disabled={xi.length >= XI_SIZE} aria-label={`Add ${p.name}`} className="flex h-9 shrink-0 items-center gap-1 rounded-md border border-success/40 bg-success/10 px-2.5 text-xs font-bold text-success hover:bg-success/20 disabled:border-line disabled:bg-transparent disabled:text-fg/50"><Plus className="h-4 w-4" aria-hidden />Add</button>
               </PlayerRow>
             ))}
           </ul>
@@ -166,7 +166,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
           {vcTookOver && " Your usual captain isn't in this XI, so the vice-captain leads."} Leadership is shown on the scorecard; it doesn&apos;t change any ratings.
         </p>
       )}
-      <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-bg/90 p-3 backdrop-blur">
+      <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-bg/90 p-3">
         <p className={cn("text-sm", error ? "text-danger" : "text-success")} role={error ? "alert" : "status"}>{error ?? "Team is valid – ready to play."}</p>
         <Button size="lg" disabled={!!error || busy || (leaders && (!captain || !viceCaptain))} loading={busy} onClick={() => effKeeper && onSubmit(xi, effKeeper, leaders ? captain : undefined, leaders ? viceCaptain : undefined)}>Confirm XI</Button>
       </div>

@@ -6,9 +6,11 @@ import { cn } from "@/lib/format";
  * Hand-built SVG (no third-party art). Poses/moods are for empty, error and celebration states.
  */
 export type MascotPose = "wave" | "cheer" | "play" | "lost" | "oops" | "sleep";
-export type MascotTone = "violet" | "cyan" | "coral";
+/** "amber" is the default (site brand colour); the others are kept for existing call sites. */
+export type MascotTone = "amber" | "violet" | "cyan" | "coral";
 
 const TONES: Record<MascotTone, { body: [string, string]; arm: string; glow: string }> = {
+  amber: { body: ["#FFB000", "#E58600"], arm: "#D98200", glow: "#FFD266" },
   violet: { body: ["#9B6BFF", "#5B5CFF"], arm: "#6F5BFF", glow: "#00D4FF" },
   cyan: { body: ["#2FE0FF", "#1C8BFF"], arm: "#1F9EFF", glow: "#B8FF5C" },
   coral: { body: ["#FF8A5C", "#FF4D6D"], arm: "#FF6264", glow: "#FFD25C" },
@@ -32,7 +34,7 @@ function hand([sx, sy]: readonly [number, number], deg: number) {
   return [sx - len * Math.sin(r), sy + len * Math.cos(r)] as const;
 }
 
-export function Mascot({ pose = "wave", tone = "violet", size = 160, className, float = true, title }: {
+export function Mascot({ pose = "wave", tone = "amber", size = 160, className, float = true, title }: {
   pose?: MascotPose; tone?: MascotTone; size?: number; className?: string; float?: boolean; title?: string;
 }) {
   const id = useId().replace(/:/g, "");
@@ -51,7 +53,7 @@ export function Mascot({ pose = "wave", tone = "violet", size = 160, className, 
       role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}
     >
       <defs>
-        <linearGradient id={`${id}-head`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FAF9FF" /><stop offset="1" stopColor="#CFC8FF" /></linearGradient>
+        <linearGradient id={`${id}-head`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FAF7F0" /><stop offset="1" stopColor="#DCD5C8" /></linearGradient>
         <linearGradient id={`${id}-body`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={t.body[0]} /><stop offset="1" stopColor={t.body[1]} /></linearGradient>
         <radialGradient id={`${id}-glow`}><stop offset="0" stopColor={t.glow} stopOpacity=".9" /><stop offset="1" stopColor={t.glow} stopOpacity="0" /></radialGradient>
       </defs>
@@ -60,7 +62,7 @@ export function Mascot({ pose = "wave", tone = "violet", size = 160, className, 
 
       <g className={float ? "animate-float" : undefined}>
         {/* Antenna */}
-        <line x1="100" y1="36" x2="100" y2="16" stroke="#CFC8FF" strokeWidth="4" strokeLinecap="round" />
+        <line x1="100" y1="36" x2="100" y2="16" stroke="#DCD5C8" strokeWidth="4" strokeLinecap="round" />
         <circle cx="100" cy="13" r="14" fill={`url(#${id}-glow)`} className="mascot-pulse" />
         <circle cx="100" cy="13" r="6" fill={t.glow} />
 
@@ -68,7 +70,7 @@ export function Mascot({ pose = "wave", tone = "violet", size = 160, className, 
         <rect x="74" y="172" width="22" height="16" rx="8" fill={t.arm} />
         <rect x="104" y="172" width="22" height="16" rx="8" fill={t.arm} />
         <rect x="66" y="122" width="68" height="60" rx="24" fill={`url(#${id}-body)`} />
-        <rect x="86" y="140" width="28" height="20" rx="7" fill="#0B0F1F" />
+        <rect x="86" y="140" width="28" height="20" rx="7" fill="#151412" />
         <path d="M96 144.5 106 150 96 155.5Z" fill={t.glow} />
 
         {/* Arms (hand-wave rotates around the shoulder) */}
@@ -76,22 +78,22 @@ export function Mascot({ pose = "wave", tone = "violet", size = 160, className, 
           <line x1={SHOULDER_L[0]} y1={SHOULDER_L[1]} x2={hL[0]} y2={hL[1]} />
           <g className={pose === "wave" ? "mascot-wave" : undefined} style={{ transformOrigin: `${SHOULDER_R[0]}px ${SHOULDER_R[1]}px` }}>
             <line x1={SHOULDER_R[0]} y1={SHOULDER_R[1]} x2={hR[0]} y2={hR[1]} />
-            <circle cx={hR[0]} cy={hR[1]} r="9" fill="#E9E5FF" stroke="none" />
+            <circle cx={hR[0]} cy={hR[1]} r="9" fill="#F2EEE6" stroke="none" />
           </g>
         </g>
         {pose === "play" && (
           <g>
-            <rect x="62" y="160" width="76" height="28" rx="14" fill="#1B2140" stroke="#2E3760" strokeWidth="2" />
+            <rect x="62" y="160" width="76" height="28" rx="14" fill="#1F1D1A" stroke="#3A3631" strokeWidth="2" />
             <path d="M85 174h12M91 168v12" stroke="#9AA3C7" strokeWidth="3.5" strokeLinecap="round" />
             <circle cx="109" cy="170" r="3.5" fill="#FF4D6D" /><circle cx="117" cy="177" r="3.5" fill={t.glow} />
           </g>
         )}
-        <circle cx={hL[0]} cy={hL[1]} r="9" fill="#E9E5FF" />
-        {pose === "play" && <circle cx={hR[0]} cy={hR[1]} r="9" fill="#E9E5FF" />}
+        <circle cx={hL[0]} cy={hL[1]} r="9" fill="#F2EEE6" />
+        {pose === "play" && <circle cx={hR[0]} cy={hR[1]} r="9" fill="#F2EEE6" />}
 
         {/* Head */}
         <rect x="40" y="34" width="120" height="94" rx="42" fill={`url(#${id}-head)`} />
-        <rect x="54" y="54" width="92" height="56" rx="26" fill="#0B0F1F" />
+        <rect x="54" y="54" width="92" height="56" rx="26" fill="#151412" />
         <rect x="60" y="58" width="40" height="8" rx="4" fill="#fff" opacity=".08" />
 
         {/* Face */}
@@ -120,16 +122,16 @@ export function Mascot({ pose = "wave", tone = "violet", size = 160, className, 
         {happy && <><circle cx="66" cy="98" r="6" fill="#FF6B9A" opacity=".45" /><circle cx="134" cy="98" r="6" fill="#FF6B9A" opacity=".45" /></>}
 
         {/* Headset */}
-        <path d="M36 84C36 8 164 8 164 84" fill="none" stroke="#2B3358" strokeWidth="7" strokeLinecap="round" />
+        <path d="M36 84C36 8 164 8 164 84" fill="none" stroke="#2E2C29" strokeWidth="7" strokeLinecap="round" />
         <rect x="27" y="66" width="18" height="38" rx="9" fill={`url(#${id}-body)`} />
         <rect x="155" y="66" width="18" height="38" rx="9" fill={`url(#${id}-body)`} />
-        <path d="M36 102q2 18 26 18" fill="none" stroke="#2B3358" strokeWidth="4" strokeLinecap="round" />
+        <path d="M36 102q2 18 26 18" fill="none" stroke="#2E2C29" strokeWidth="4" strokeLinecap="round" />
         <circle cx="64" cy="120" r="4.5" fill={t.glow} />
       </g>
 
       {/* Mood props */}
       {pose === "cheer" && <Trophy x={hR[0] + 4} y={hR[1] - 8} />}
-      {pose === "lost" && <g className="animate-float"><circle cx="170" cy="30" r="18" fill="#1B2140" stroke="#2E3760" strokeWidth="2" /><text x="170" y="38" textAnchor="middle" fontSize="22" fontWeight="800" fill={t.glow} fontFamily="var(--font-display), sans-serif">?</text></g>}
+      {pose === "lost" && <g className="animate-float"><circle cx="170" cy="30" r="18" fill="#1F1D1A" stroke="#3A3631" strokeWidth="2" /><text x="170" y="38" textAnchor="middle" fontSize="22" fontWeight="800" fill={t.glow} fontFamily="var(--font-display), sans-serif">?</text></g>}
       {pose === "sleep" && <g fill="#9AA3C7" fontWeight="800" fontFamily="var(--font-display), sans-serif"><text x="150" y="40" fontSize="16" className="mascot-z">z</text><text x="164" y="24" fontSize="22" className="mascot-z [animation-delay:.6s]">Z</text></g>}
       {pose === "oops" && <path d="M166 44c6 9 9 14 9 18a9 9 0 0 1-18 0c0-4 3-9 9-18z" fill="#00D4FF" opacity=".85" />}
       {pose === "cheer" && <g fill="#FFB547"><Sparkle x={34} y={30} /><Sparkle x={172} y={64} s={0.7} /><Sparkle x={26} y={120} s={0.6} /></g>}

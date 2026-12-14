@@ -8,7 +8,7 @@ import { CRICSHEET, DATA_DIR, downloadArchive, LICENCE_NOTICE, readLocalArchive,
 import { readZip } from "./zip";
 
 /**
- * Cricsheet import pipeline (CLI: scripts/import-cricsheet.ts, admin: POST /api/admin/history/imports).
+ * Cricsheet import pipeline (CLI only: scripts/import-cricsheet.ts).
  *  1. get the archive (one download, or a local file), sha256 it, keep it with the licence notice under data/cricsheet/<sha256>/
  *  2. same sha256 as the last successful import → record a NOOP import and stop
  *  3. read entries in memory (safe zip reader), JSON.parse + schema-validate + parse + reconcile each match

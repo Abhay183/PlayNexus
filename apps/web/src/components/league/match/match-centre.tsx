@@ -1214,7 +1214,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const LS = "[@media(orientation:landscape)_and_(max-height:520px)]"; // documentation only – classes below are written out in full
   void LS;
   const errorBar = error && (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
       {error.err.kind === "offline" ? <WifiOff className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
       <span className="min-w-0 flex-1">{error.err.message}</span>
       {error.retry && <Button size="sm" variant="danger" onClick={() => error.retry?.()} loading={busy}><RefreshCw className="h-3.5 w-3.5" /> Retry</Button>}
@@ -1250,12 +1250,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const tabIds = ["commentary", "scorecard", "chart", ...(v3 && inn && !done ? ["field" as const] : [])] as const;
   const tabsBody = (sfx: string) => (
     <>
-      <div role="tablist" aria-label="Match details" className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-bg/60 p-1 scrollbar-thin">
+      <div role="tablist" aria-label="Match details" className="flex gap-1 overflow-x-auto rounded-md border border-line bg-bg/60 p-1 scrollbar-thin">
         {tabIds.map((t) => {
           const { label, Icon } = TABS[t];
           return (
             <button key={t} id={`tab-${t}${sfx}`} role="tab" aria-selected={tab === t} aria-controls={`match-tabpanel${sfx}`} onClick={() => setTab(t)}
-              className={cn("flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors", tab === t ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/5 hover:text-fg")}>
+              className={cn("flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors", tab === t ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/5 hover:text-fg")}>
               <Icon className="h-4 w-4" aria-hidden />{label}
             </button>
           );
@@ -1276,7 +1276,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     </>
   );
   const tabs = !preLayout && (
-    <section ref={tabsRef} inert={paused || undefined} className="mc-hide-imm scroll-mt-20 rounded-2xl border border-line bg-card/60 p-2.5 sm:p-4 [@media(orientation:landscape)_and_(max-height:520px)]:hidden" aria-label="Match details">
+    <section ref={tabsRef} inert={paused || undefined} className="mc-hide-imm scroll-mt-20 rounded-md border border-line bg-card p-2.5 sm:p-4 [@media(orientation:landscape)_and_(max-height:520px)]:hidden" aria-label="Match details">
       {tabsBody("")}
     </section>
   );
@@ -1326,14 +1326,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       )}
       {settingsOpen && (
         <SettingsPopover onClose={() => setSettingsOpen(false)}>
-          <div className="flex items-center justify-between"><b className="font-display">Graphics &amp; audio</b><button type="button" onClick={() => setSettingsOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-fg" aria-label="Close"><X className="h-4 w-4" /></button></div>
+          <div className="flex items-center justify-between"><b className="font-display">Graphics &amp; audio</b><button type="button" onClick={() => setSettingsOpen(false)} className="grid h-9 w-9 place-items-center rounded-md text-muted hover:bg-white/5 hover:text-fg" aria-label="Close"><X className="h-4 w-4" /></button></div>
           {stageMode === "3d" && (
             <div>
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted">Graphics quality</div>
-              <div role="radiogroup" aria-label="Graphics quality" className="grid grid-cols-4 gap-1 rounded-xl border border-line bg-bg/60 p-1">
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-muted">Graphics quality</div>
+              <div role="radiogroup" aria-label="Graphics quality" className="grid grid-cols-4 gap-1 rounded-md border border-line bg-bg/60 p-1">
                 {(["auto", "high", "medium", "low"] as const).map((q) => (
                   <button key={q} type="button" role="radio" aria-checked={prefs.matchQuality === q} onClick={() => setQuality(q)} title={q === "auto" ? "Adapts to this device" : undefined}
-                    className={cn("h-9 rounded-lg text-xs font-semibold capitalize", prefs.matchQuality === q ? "bg-violet text-white" : "text-muted hover:bg-white/5 hover:text-fg")}>{q}</button>
+                    className={cn("h-9 rounded-md text-xs font-semibold capitalize", prefs.matchQuality === q ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/5 hover:text-fg")}>{q}</button>
                 ))}
               </div>
               {prefs.matchQuality === "auto" && <p className="mt-1 text-[11px] text-muted">Auto starts from this device&apos;s tier and steps down if frames run slow.</p>}
@@ -1343,14 +1343,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
             <label key={key} className="block">
               <span className="mb-1 flex justify-between text-xs text-muted"><span>{label}</span><span className="tabular-nums">{Math.round(prefs[key] * 100)}%</span></span>
               <input type="range" min={0} max={100} step={5} value={Math.round(prefs[key] * 100)} aria-label={`${label} volume`} disabled={key === "matchCommentary" && !prefs.matchSpeech}
-                onChange={(e) => preferences.set({ [key]: Number(e.target.value) / 100 })} className="w-full accent-[#805CFF] disabled:opacity-40" />
+                onChange={(e) => preferences.set({ [key]: Number(e.target.value) / 100 })} className="w-full accent-[#ffb000] disabled:opacity-40" />
             </label>
           ))}
           <label className="flex min-h-9 items-center justify-between gap-2 text-xs"><span>Read commentary aloud <span className="text-muted">(browser voice)</span></span>
-            <input type="checkbox" checked={prefs.matchSpeech} onChange={(e) => preferences.set({ matchSpeech: e.target.checked })} className="h-5 w-5 accent-[#805CFF]" />
+            <input type="checkbox" checked={prefs.matchSpeech} onChange={(e) => preferences.set({ matchSpeech: e.target.checked })} className="h-5 w-5 accent-[#ffb000]" />
           </label>
           <label className="flex min-h-9 items-center justify-between gap-2 text-xs"><span>3D highlights when simulating</span>
-            <input type="checkbox" checked={prefs.matchSimHighlights} onChange={(e) => preferences.set({ matchSimHighlights: e.target.checked })} className="h-5 w-5 accent-[#805CFF]" />
+            <input type="checkbox" checked={prefs.matchSimHighlights} onChange={(e) => preferences.set({ matchSimHighlights: e.target.checked })} className="h-5 w-5 accent-[#ffb000]" />
           </label>
           <p className="text-[11px] text-muted">Site-wide mute and master volume still apply. Saved on this device.</p>
         </SettingsPopover>
@@ -1361,25 +1361,25 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const speedText = (x: number) => (x === 1 ? "1×" : x === 0.5 ? "½×" : "¼×");
   const replaySting = stageMode === "3d" && replaying && (
     <div className="pn-wipe pointer-events-none absolute left-2 top-2 z-30 flex items-stretch overflow-hidden rounded-md shadow-lg sm:left-3 sm:top-3" data-testid="replay-sting">
-      <span className="flex items-center gap-1.5 bg-danger px-2.5 font-gaming text-sm font-bold italic tracking-[0.22em] text-white"><span className="pn-live h-1.5 w-1.5 rounded-full bg-white" aria-hidden />REPLAY</span>
-      <span className="bg-[#070a14]/90 px-2.5 py-1 text-[11px] font-semibold text-white/85 backdrop-blur-md">{speedText(replaySpeed)} · {REPLAY_CAMS.find((c) => c.id === replayCam)?.label ?? "Director"}</span>
+      <span className="flex items-center gap-1.5 bg-danger px-2.5 font-display text-sm font-bold italic tracking-wide text-white"><span className="pn-live h-1.5 w-1.5 rounded-full bg-white" aria-hidden />REPLAY</span>
+      <span className="bg-[#111111]/90 px-2.5 py-1 text-[11px] font-semibold text-white/85">{speedText(replaySpeed)} · {REPLAY_CAMS.find((c) => c.id === replayCam)?.label ?? "Director"}</span>
     </div>
   );
   const replayBar = stageMode === "3d" && !paused && !presenting && !reviewPending && !overCard && (replaying || (replayable && dl.phase === "READY" && !simming)) && (
-    <div className="pn-rise pointer-events-auto relative flex items-center gap-0.5 overflow-visible rounded-xl border border-white/10 bg-[#070a14]/85 p-1 text-white shadow-lg backdrop-blur-md" data-testid={replaying ? "replay-controls" : "replay-bar"}>
+    <div className="pn-rise pointer-events-auto relative flex items-center gap-0.5 overflow-visible rounded-md border border-white/10 bg-[#111111]/85 p-1 text-white shadow-lg" data-testid={replaying ? "replay-controls" : "replay-bar"}>
       {replaying ? (
-        <button type="button" onClick={backToLive} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-danger px-3 text-xs font-bold hover:brightness-110 max-sm:h-11" data-testid="back-to-live">
+        <button type="button" onClick={backToLive} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-danger px-3 text-xs font-bold hover:brightness-110 max-sm:h-11" data-testid="back-to-live">
           <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden />Back to live
         </button>
       ) : (
-        <button type="button" onClick={() => void startReplay()} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-white/10 px-3 text-xs font-bold hover:bg-white/15 max-sm:h-11" aria-label="Replay the last ball (R)">
+        <button type="button" onClick={() => void startReplay()} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-white/10 px-3 text-xs font-bold hover:bg-white/15 max-sm:h-11" aria-label="Replay the last ball (R)">
           <Repeat2 className="h-4 w-4" aria-hidden />Replay
         </button>
       )}
       <div role="radiogroup" aria-label="Replay speed" className="flex">
         {[0.25, 0.5, 1].map((x) => (
           <button key={x} type="button" role="radio" aria-checked={replaySpeed === x} onClick={() => changeReplay(x, replayCam)}
-            className={cn("h-9 min-w-9 rounded-lg px-2 text-xs font-bold tabular-nums max-sm:h-11 max-sm:min-w-10", replaySpeed === x ? "bg-violet text-white" : "text-white/70 hover:bg-white/10")}>{speedText(x)}</button>
+            className={cn("h-9 min-w-9 rounded-md px-2 text-xs font-bold tabular-nums max-sm:h-11 max-sm:min-w-10", replaySpeed === x ? "bg-accent text-accent-ink" : "text-white/70 hover:bg-white/10")}>{speedText(x)}</button>
         ))}
       </div>
       <ChoiceMenu label="Replay camera" icon={<Video className="h-4 w-4" aria-hidden />} variant="bar" up value={replayCam} onChange={(c) => changeReplay(replaySpeed, c)}
@@ -1391,7 +1391,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       )}
     </div>
   );
-  const skipCls = "pn-rise pointer-events-auto flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#070a14]/80 px-3 text-xs font-bold text-white backdrop-blur-md hover:bg-[#070a14] max-sm:h-11";
+  const skipCls = "pn-rise pointer-events-auto flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#111111]/80 px-3 text-xs font-bold text-white hover:bg-[#111111] max-sm:h-11";
   const skipBtn = presenting ? (
     <button type="button" onClick={skipPresentation} className={skipCls} aria-label="Skip (S)" data-testid="skip-presentation">
       <SkipForward className="h-4 w-4" aria-hidden />Skip
@@ -1425,8 +1425,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   );
 
   const tossOverlay = tossStage && presenting !== "toss" && (
-    <div className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,rgb(5_7_13/0.25),rgb(5_7_13/0.55)_55%,rgb(5_7_13/0.8))] p-3 pt-14 sm:p-6 [@media(max-height:520px)]:p-2 [@media(max-height:520px)]:pr-16" data-testid="toss-overlay">
-      <div className="pn-rise m-auto w-full max-w-lg rounded-2xl border border-white/10 bg-[#070a14]/80 p-4 text-white shadow-2xl backdrop-blur-md sm:p-6 [@media(max-height:520px)]:p-3">
+    <div className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,rgb(11_11_11/0.25),rgb(11_11_11/0.55)_55%,rgb(11_11_11/0.8))] p-3 pt-14 sm:p-6 [@media(max-height:520px)]:p-2 [@media(max-height:520px)]:pr-16" data-testid="toss-overlay">
+      <div className="pn-rise m-auto w-full max-w-lg rounded-md border border-white/10 bg-[#111111]/80 p-4 text-white shadow-[var(--shadow-float)] sm:p-6 [@media(max-height:520px)]:p-3">
         {!st || st.phase === "TOSS" ? (
           <TossCallPanel compact home={st?.config.home ?? meta.home} away={st?.config.away ?? meta.away} busy={busy} onCall={(c) => { leagueSfx.coin(); void simple({ type: "TOSS", call: c }); }} />
         ) : st.toss ? (
@@ -1437,8 +1437,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     </div>
   );
   const xiCaption = xiStage && (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#05070d]/90 to-transparent px-4 pb-3 pt-10 text-white">
-      <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan">Pre-match</div>
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#0b0b0b]/90 to-transparent px-4 pb-3 pt-10 text-white">
+      <div className="text-[10px] font-bold uppercase tracking-wide text-info">Pre-match</div>
       <div className="font-display text-lg font-bold leading-tight sm:text-xl">{pending?.kind === "XI" ? "Pick your playing XI" : "Teams are being named…"}</div>
       {st?.toss && <p className="mt-0.5 text-xs text-white/75">{st.toss.winner === userTeam ? "You" : L.teamName(st.toss.winner)} won the toss and chose to <b className="text-white">{st.toss.decision}</b> first.</p>}
     </div>
@@ -1448,24 +1448,24 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   // Innings break: a compact card over the 3D moment (not a modal), so the TARGET sting above it stays visible.
   const breakCard = interlude && prevCard && inn && (
     <div className="mc-shift absolute inset-x-0 bottom-2 z-30 flex justify-center px-2 sm:bottom-3 [@media(orientation:landscape)_and_(max-height:520px)]:right-[calc(min(42vw,340px)+0.5rem)]" role="region" aria-labelledby="break-title" data-testid="innings-break">
-      <div className="pn-rise w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#070a14]/88 text-white shadow-2xl backdrop-blur-md">
+      <div className="pn-rise w-full max-w-md overflow-hidden rounded-md border border-white/10 bg-[#111111]/88 text-white shadow-[var(--shadow-float)]">
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-3.5 py-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan">{interlude.kind === "super" ? "Super over" : `End of the ${prevCard.index === 0 ? "1st" : "2nd"} innings`}</div>
+            <div className="text-[10px] font-bold uppercase tracking-wide text-info">{interlude.kind === "super" ? "Super over" : `End of the ${prevCard.index === 0 ? "1st" : "2nd"} innings`}</div>
             <h2 id="break-title" className="font-display text-base font-bold leading-tight">{interlude.kind === "super" ? (inn.superOver === 1 && prevCard.superOver === 0 ? "It's a tie! Super Over" : `Super Over ${inn.superOver}`) : "Innings break"}</h2>
           </div>
-          <span className="flex shrink-0 items-center gap-1.5 font-gaming text-xl font-bold tabular-nums"><Crest teamId={prevCard.battingTeam} size={22} />{prevCard.runs}/{prevCard.wickets} <span className="text-xs font-medium text-white/60">({prevCard.overs})</span></span>
+          <span className="flex shrink-0 items-center gap-1.5 font-display text-xl font-bold tabular-nums"><Crest teamId={prevCard.battingTeam} size={22} />{prevCard.runs}/{prevCard.wickets} <span className="text-xs font-medium text-white/60">({prevCard.overs})</span></span>
         </div>
         <div className="space-y-2 px-3.5 py-2.5 text-[13px] sm:text-sm">
           <div className="flex items-center gap-2 text-[12px] text-white/80" data-testid="break-swap" aria-label={`Change of innings: ${L.teamName(inn.battingTeam)} bat, ${L.teamName(inn.bowlingTeam)} take the field`}>
             <span className="flex min-w-0 items-center gap-1.5"><Crest teamId={inn.battingTeam} size={18} /><b className="text-white">{L.teamShort(inn.battingTeam)}</b> to bat</span>
-            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-cyan" aria-hidden />
+            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-info" aria-hidden />
             <span className="flex min-w-0 items-center gap-1.5"><Crest teamId={inn.bowlingTeam} size={18} /><b className="text-white">{L.teamShort(inn.bowlingTeam)}</b> in the field</span>
           </div>
           {inn.target !== null ? (
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 text-white/80"><b className="text-white">{L.teamShort(inn.battingTeam)}</b> need <b className="tabular-nums text-white">{inn.target}</b> from <span className="tabular-nums">{inn.maxOvers * 6}</span> balls{inn.superOver ? ` · ${inn.maxWickets} wkts` : ""}{!inn.superOver && <span className="whitespace-nowrap text-white/60"> · RRR {(inn.target / inn.maxOvers).toFixed(2)}</span>}</div>
-              <div className="shrink-0 rounded-lg border border-cyan/30 bg-cyan/10 px-2 py-0.5 text-right"><div className="text-[9px] font-bold uppercase tracking-[0.16em] text-cyan">Target</div><div className="font-gaming text-2xl font-bold leading-none tabular-nums">{inn.target}</div></div>
+              <div className="shrink-0 rounded-md border border-info/40 bg-info/15 px-2 py-0.5 text-right"><div className="text-[9px] font-bold uppercase tracking-wide text-info">Target</div><div className="font-display text-2xl font-bold leading-none tabular-nums">{inn.target}</div></div>
             </div>
           ) : <p className="text-white/80">{L.teamName(inn.battingTeam)} bat first in Super Over {inn.superOver}.</p>}
           <p className="text-xs text-white/65 max-sm:hidden">{inn.battingTeam === userTeam ? "You're batting next." : "You're in the field next."}{inn.superOver > 0 && " The AI picks the three super-over batters; you choose the bowler when you're in the field."}</p>
@@ -1481,8 +1481,8 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
 
   const immOfferCard = immOffer && !imm && !preLayout && (
     <div className="absolute inset-x-3 top-16 z-30 flex justify-center" data-testid="fullscreen-offer">
-      <div className="pn-rise flex w-full max-w-sm items-center gap-2 rounded-xl border border-white/10 bg-[#070a14]/90 p-2 pl-3 text-sm text-white shadow-2xl backdrop-blur-md">
-        <Maximize2 className="h-4 w-4 shrink-0 text-cyan" aria-hidden />
+      <div className="pn-rise flex w-full max-w-sm items-center gap-2 rounded-md border border-white/10 bg-[#111111]/90 p-2 pl-3 text-sm text-white shadow-[var(--shadow-float)]">
+        <Maximize2 className="h-4 w-4 shrink-0 text-info" aria-hidden />
         <span className="min-w-0 flex-1 font-semibold">Play in full screen?</span>
         <Button size="sm" onClick={enterImm} className="h-11">Full screen</Button>
         <Button size="sm" variant="ghost" onClick={dismissImmOffer} className="h-11">Not now</Button>
@@ -1508,7 +1508,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       onTap={onStageTap}
       label={preLayout ? "Stadium view" : pending?.kind === "BAT" ? "Match view – tap to face the ball, tap again to swing, tap during a replay or outcome to skip" : "Match view – tap to skip an outcome or replay"}
       className={cn(
-        "mc-stage h-[54svh] min-h-[300px] rounded-2xl border border-line shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)] sm:aspect-video sm:h-auto sm:min-h-0 lg:max-h-[74vh]",
+        "mc-stage h-[54svh] min-h-[300px] rounded-md border border-line shadow-[var(--shadow-float)] sm:aspect-video sm:h-auto sm:min-h-0 lg:max-h-[74vh]",
         xiStage && "max-sm:h-[30svh] max-sm:min-h-[200px] sm:aspect-[21/9] lg:max-h-[42vh]",
         // Phone landscape before play: the stage fits between the site header and the bottom nav.
         tossStage && "[@media(orientation:landscape)_and_(max-height:520px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:520px)]:h-[calc(100dvh-8.5rem)] [@media(orientation:landscape)_and_(max-height:520px)]:min-h-[230px]",
@@ -1532,19 +1532,19 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       {decision && <DecisionCard review={decision.review} event={decision.event} phase={decision.phase} batter={playerName(decision.review.batter)} team={decision.team} />}
       {immOfferCard}
       {simming !== null && (
-        <div className={cn("absolute z-30", simming.highlight ? "inset-x-0 top-16 flex justify-center px-3" : "inset-0 grid place-items-center bg-[#05070d]/70 backdrop-blur-[2px]")} role="status">
-          <div className="pn-rise flex max-w-full items-center gap-3 rounded-xl border border-white/10 bg-[#070a14]/90 px-4 py-2.5 text-sm text-white shadow-2xl backdrop-blur-md">
-            <FastForward className="h-4 w-4 shrink-0 text-cyan" aria-hidden />
+        <div className={cn("absolute z-30", simming.highlight ? "inset-x-0 top-16 flex justify-center px-3" : "inset-0 grid place-items-center bg-[#0b0b0b]/70")} role="status">
+          <div className="pn-rise flex max-w-full items-center gap-3 rounded-md border border-white/10 bg-[#111111]/90 px-4 py-2.5 text-sm text-white shadow-[var(--shadow-float)]">
+            <FastForward className="h-4 w-4 shrink-0 text-info" aria-hidden />
             <span className="min-w-0 font-semibold">{simming.highlight ? <>Highlights <span className="font-normal text-white/75">· {simming.highlight}</span></> : <>Simulating · ball <span className="tabular-nums">{simming.ball}</span> of <span className="tabular-nums">{simming.of}</span></>}</span>
-            <button type="button" onClick={() => { skipAll.current = true; stage.current?.skip(); }} className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-white/15 px-2.5 text-xs font-bold hover:bg-white/10 max-sm:h-11">Skip all</button>
+            <button type="button" onClick={() => { skipAll.current = true; stage.current?.skip(); }} className="h-9 shrink-0 whitespace-nowrap rounded-md border border-white/15 px-2.5 text-xs font-bold hover:bg-white/10 max-sm:h-11">Skip all</button>
           </div>
         </div>
       )}
       {paused && (
-        <div className="absolute inset-0 z-40 grid place-items-center bg-[#05070d]/60 backdrop-blur-[3px]" role="dialog" aria-modal="true" aria-label="Paused" onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); (e.currentTarget.querySelector("[data-testid=resume]") as HTMLElement | null)?.focus(); } }}>
-          <div className="pn-rise w-[min(340px,86%)] space-y-3 rounded-2xl border border-white/10 bg-[#070a14]/90 p-5 text-center text-white shadow-2xl">
+        <div className="absolute inset-0 z-40 grid place-items-center bg-[#0b0b0b]/80" role="dialog" aria-modal="true" aria-label="Paused" onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); (e.currentTarget.querySelector("[data-testid=resume]") as HTMLElement | null)?.focus(); } }}>
+          <div className="pn-rise w-[min(340px,86%)] space-y-3 rounded-md border border-white/10 bg-[#111111]/90 p-5 text-center text-white shadow-[var(--shadow-float)]">
             <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-white/10"><Pause className="h-5 w-5" aria-hidden /></div>
-            <div className="font-gaming text-2xl font-bold tracking-[0.3em]">PAUSED</div>
+            <div className="font-display text-2xl font-bold tracking-[0.3em]">PAUSED</div>
             <p className="text-xs text-white/70">The match is on hold – nothing is sent while paused.{dl.phase === "READY" ? "" : " The ball in progress finishes when you resume."}</p>
             <Button onClick={togglePause} autoFocus data-testid="resume" className="w-full"><Play className="h-4 w-4" /> Resume</Button>
           </div>
@@ -1560,7 +1560,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const dockHead = (eyebrow: string, title: ReactNode, right?: ReactNode) => (
     <div className="mb-3 flex items-end justify-between gap-3 max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:mb-1.5">
       <div className="min-w-0">
-        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan">{eyebrow}</div>
+        <div className="text-[10px] font-bold uppercase tracking-wide text-info">{eyebrow}</div>
         <h2 className="font-display text-base font-bold leading-tight">{title}</h2>
       </div>
       {right && <div className="shrink-0 text-right text-[11px] leading-tight text-muted">{right}</div>}
@@ -1573,7 +1573,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     summaryExtra: [foot !== "stay" ? footLabel(foot) : "", runCall !== "normal" ? runLabel(runCall) : ""].filter(Boolean).join(" · "),
   } : {};
   const controls = st && (
-    <div className={cn("mc-dock rounded-2xl border border-line bg-card/70 p-3 shadow-[0_20px_50px_-30px_rgb(0_0_0/0.9)] sm:p-3.5", "[@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-transparent [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:shadow-none", inputsLocked && "pointer-events-none opacity-60")} aria-disabled={inputsLocked || undefined}>
+    <div className={cn("mc-dock rounded-md border border-line bg-card p-3 shadow-[var(--shadow-float)] sm:p-3.5", "[@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-transparent [@media(orientation:landscape)_and_(max-height:520px)]:p-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:shadow-none", inputsLocked && "pointer-events-none opacity-60")} aria-disabled={inputsLocked || undefined}>
       {pending?.kind === "BOWLER" && inn ? (
         <BowlerPicker st={st} inn={inn} card={innCard} eligible={pending.eligible} busy={busy} onPick={(id) => { leagueSfx.select(); void simple({ type: "BOWLER", playerId: id }); }} />
       ) : pending?.kind === "BAT" ? (
@@ -1602,7 +1602,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           onReview={() => void answerReview(true)} onAccept={() => void answerReview(false)} />
       ) : (
         <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted [@media(orientation:landscape)_and_(max-height:520px)]:py-4" role="status">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan border-t-transparent" aria-hidden />
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-info border-t-transparent" aria-hidden />
           {presenting ? "Presentation – tap the stage or press S to skip" : decision ? "Decision pending – tap the stage or press S to skip" : busy ? "Waiting for the server…" : simming ? "Simulating…" : animating ? "Ball in play…" : "Getting the next ball ready…"}
         </div>
       )}
@@ -1648,10 +1648,10 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       <div className={cn("mc-grid grid gap-3", !preLayout && "lg:grid-cols-[minmax(0,1fr)_minmax(320px,360px)] lg:items-start")}>
         <div ref={stageBox} className="mc-stagebox min-w-0">{stageEl}</div>
         {!preLayout && (
-          <aside ref={asideRef} inert={paused || undefined} className={cn("mc-aside min-w-0 space-y-2.5 lg:sticky lg:top-20", "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-y-0 [@media(orientation:landscape)_and_(max-height:520px)]:right-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[62] [@media(orientation:landscape)_and_(max-height:520px)]:w-[min(42vw,340px)] [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:overflow-y-auto [@media(orientation:landscape)_and_(max-height:520px)]:border-l [@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-[#070a14]/70 [@media(orientation:landscape)_and_(max-height:520px)]:p-2 [@media(orientation:landscape)_and_(max-height:520px)]:backdrop-blur-md")} aria-label="Match controls">
+          <aside ref={asideRef} inert={paused || undefined} className={cn("mc-aside min-w-0 space-y-2.5 lg:sticky lg:top-20", "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-y-0 [@media(orientation:landscape)_and_(max-height:520px)]:right-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[62] [@media(orientation:landscape)_and_(max-height:520px)]:w-[min(42vw,340px)] [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5 [@media(orientation:landscape)_and_(max-height:520px)]:overflow-y-auto [@media(orientation:landscape)_and_(max-height:520px)]:border-l [@media(orientation:landscape)_and_(max-height:520px)]:border-white/10 [@media(orientation:landscape)_and_(max-height:520px)]:bg-[#111111]/70 [@media(orientation:landscape)_and_(max-height:520px)]:p-2 [@media(orientation:landscape)_and_(max-height:520px)]:")} aria-label="Match controls">
             {errorBar}
             {done && scard && celebrating ? (
-              <div className="flex items-center gap-3 rounded-2xl border border-line bg-card/70 p-4" role="status" data-testid="celebrating">
+              <div className="flex items-center gap-3 rounded-md border border-line bg-card p-4" role="status" data-testid="celebrating">
                 <Trophy className="h-5 w-5 shrink-0 text-warning" aria-hidden />
                 <span className="min-w-0 flex-1 text-sm"><b>{scard.result?.type === "tie" ? "Match tied" : `${L.teamName(scard.result?.winner ?? "")} win`}</b><span className="block text-xs text-muted">{scard.result?.text}</span></span>
                 <Button size="sm" variant="secondary" onClick={skipPresentation}>Result</Button>
@@ -1674,7 +1674,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
         )}
       </div>
       {xiStage && pending?.kind === "XI" && (
-        <section className="rounded-2xl border border-line bg-card/50 p-3 sm:p-5" aria-label="Playing XI">
+        <section className="rounded-md border border-line bg-card p-3 sm:p-5" aria-label="Playing XI">
           <XIPicker teamId={userTeam} busy={busy} leaders={v3} onSubmit={(players, keeper, captain, viceCaptain) => void simple(v3 && captain && viceCaptain ? { type: "XI", players, keeper, captain, viceCaptain } : { type: "XI", players, keeper })} />
         </section>
       )}
@@ -1691,7 +1691,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           </>}>
           <p className="text-sm text-muted">The AI plays your side {confirmSim === "innings" ? "until this innings ends; you take over again after that" : "to the end of the match"}. Every ball is still decided by the same engine. This can&apos;t be undone.</p>
           {stageMode === "3d" && !fx.reducedMotion && (
-            <label className="mt-3 flex min-h-10 items-center gap-2.5 rounded-xl border border-line bg-bg/50 px-3 text-sm"><input type="checkbox" checked={prefs.matchSimHighlights} onChange={(e) => preferences.set({ matchSimHighlights: e.target.checked })} className="h-4 w-4 accent-[#805CFF]" /> Show 3D highlights (wickets and sixes) – skippable</label>
+            <label className="mt-3 flex min-h-10 items-center gap-2.5 rounded-md border border-line bg-bg/50 px-3 text-sm"><input type="checkbox" checked={prefs.matchSimHighlights} onChange={(e) => preferences.set({ matchSimHighlights: e.target.checked })} className="h-4 w-4 accent-[#ffb000]" /> Show 3D highlights (wickets and sixes) – skippable</label>
           )}
         </MatchDialog>
       )}
@@ -1701,7 +1701,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           <ul className="divide-y divide-line">
             {keys.map(([k, t]) => <KeyRow key={t} keys={[...k]}>{t}</KeyRow>)}
           </ul>
-          <h3 className="mb-1 mt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Match</h3>
+          <h3 className="mb-1 mt-4 text-[10px] font-bold uppercase tracking-wide text-muted">Match</h3>
           <ul className="divide-y divide-line">
             <KeyRow keys={["S"]}>Skip the outcome / replay / presentation</KeyRow>
             <KeyRow keys={["R"]}>Replay the last ball</KeyRow>
@@ -1737,7 +1737,7 @@ function SettingsPopover({ onClose, children }: { onClose: () => void; children:
     return () => window.removeEventListener("pointerdown", down);
   }, [onClose]);
   return (
-    <div ref={box} className="pn-rise absolute right-0 top-12 max-h-[calc(100dvh-4.5rem)] w-[min(19rem,84vw)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-bg-2/95 p-3.5 text-sm shadow-2xl backdrop-blur-md scrollbar-thin max-sm:top-14" role="dialog" aria-label="Graphics and audio" data-testid="settings-popover">
+    <div ref={box} className="pn-rise absolute right-0 top-12 max-h-[calc(100dvh-4.5rem)] w-[min(19rem,84vw)] space-y-3 overflow-y-auto overscroll-contain rounded-md border border-line bg-bg-2 p-3.5 text-sm shadow-[var(--shadow-float)] scrollbar-thin max-sm:top-14" role="dialog" aria-label="Graphics and audio" data-testid="settings-popover">
       {children}
     </div>
   );

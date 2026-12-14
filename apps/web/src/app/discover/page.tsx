@@ -4,16 +4,15 @@ import { PageHeading } from "@/components/games/game-browser";
 import { DiscoverClient } from "@/components/discover/discover-client";
 
 export const metadata: Metadata = {
-  title: "Discover – Find the Right Game for Right Now",
-  description: "Tell us your mood, time and device and PlayNexus picks games for you with clear reasons – plus quick-game, beginner and low-end-device shelves.",
+  title: "Find a Game for Right Now",
+  description: "Tell PlayNexus your mood, time and device and get a ranked list of games, each with the reason it was picked – plus shelves for quick games, beginners and older devices.",
   alternates: { canonical: "/discover" },
 };
 
 export default function DiscoverPage() {
   return (
-    <div className="mx-auto max-w-[1400px] px-4 pb-16 sm:px-6">
-      <PageHeading eyebrow="Smart discovery" title="Find your next game" subtitle="A few quick taps and we'll rank every game for your mood, time and device – with the reasons behind each pick." />
-      <p className="-mt-5 mb-6 text-sm text-muted">Or explore by theme in <Link href="/worlds" className="font-medium text-violet-soft hover:text-fg">Nexus Worlds</Link>.</p>
+    <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+      <PageHeading title="Find me a game" subtitle={<>A few questions, then every game ranked for you with the reason it fits. Or browse by mood in <Link href="/worlds" className="font-medium text-fg underline underline-offset-4 hover:text-accent">Worlds</Link>.</>} />
       <DiscoverClient />
     </div>
   );

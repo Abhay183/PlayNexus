@@ -16,7 +16,7 @@ import { ConditionsChip } from "./controls-v3";
 export type MatchStatus = "pre" | "live" | "break" | "result";
 const STATUS: Record<MatchStatus, { label: string; cls: string; dot?: string }> = {
   pre: { label: "Pre-match", cls: "border-line bg-white/[0.04] text-muted" },
-  live: { label: "Live", cls: "border-danger/40 bg-danger/15 text-[#ff8197]", dot: "bg-danger pn-live" },
+  live: { label: "Live", cls: "border-danger/40 bg-danger/15 text-danger", dot: "bg-danger pn-live" },
   break: { label: "Innings break", cls: "border-warning/40 bg-warning/10 text-warning", dot: "bg-warning" },
   result: { label: "Result", cls: "border-success/40 bg-success/10 text-success", dot: "bg-success" },
 };
@@ -59,34 +59,34 @@ export function MatchHeaderBar({ st, home, away, status, overs, difficulty, cond
             {!right && batting === id && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-label="batting" />}
           </div>
           <div className="text-[11px] leading-tight text-muted">
-            {sc ? <span className="whitespace-nowrap"><b className="font-gaming text-sm font-bold tabular-nums text-fg">{sc.runs}</b> <span className="tabular-nums">({sc.overs})</span></span> : <span className="hidden sm:inline">{L.teamShort(id)}{status === "pre" ? "" : " · yet to bat"}</span>}
+            {sc ? <span className="whitespace-nowrap"><b className="font-display text-sm font-bold tabular-nums text-fg">{sc.runs}</b> <span className="tabular-nums">({sc.overs})</span></span> : <span className="hidden sm:inline">{L.teamShort(id)}{status === "pre" ? "" : " · yet to bat"}</span>}
           </div>
         </div>
       </div>
     );
   };
   return (
-    <header className="overflow-hidden rounded-2xl border border-line bg-[linear-gradient(100deg,rgb(128_92_255/0.10),transparent_40%,transparent_60%,rgb(0_212_255/0.07))] bg-card/60" aria-label={`${L.teamName(home)} versus ${L.teamName(away)}`}>
+    <header className="overflow-hidden rounded-md border border-line bg-card" aria-label={`${L.teamName(home)} versus ${L.teamName(away)}`}>
       <div className="flex items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4">
         {info?.back && (
-          <Link href={info.back.href} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-bg/60 text-muted transition-colors hover:text-fg sm:h-auto sm:w-auto sm:grid-flow-col sm:gap-1.5 sm:px-3 sm:py-2" aria-label={`Back to ${info.back.label}`} data-tip={`Back to ${info.back.label}`} data-tip-align="start">
+          <Link href={info.back.href} className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-line bg-bg/60 text-muted transition-colors hover:text-fg sm:h-auto sm:w-auto sm:grid-flow-col sm:gap-1.5 sm:px-3 sm:py-2" aria-label={`Back to ${info.back.label}`} data-tip={`Back to ${info.back.label}`} data-tip-align="start">
             <ArrowLeft className="h-4 w-4" /><span className="hidden text-sm font-medium sm:inline">{info.back.label}</span>
           </Link>
         )}
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
           {side(home, false)}
-          <span className="grid h-8 w-8 place-items-center rounded-full border border-line bg-bg/70 font-gaming text-[11px] font-bold tracking-wider text-muted">VS</span>
+          <span className="font-display text-lg font-semibold text-subtle">v</span>
           {side(away, true)}
         </div>
-        <span className={cn("inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-bold uppercase tracking-wider", s.cls)} data-testid="match-status">
+        <span className={cn("inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2 text-xs font-semibold", s.cls)} data-testid="match-status">
           {s.dot && <span className={cn("h-1.5 w-1.5 rounded-full", s.dot)} aria-hidden />}{s.label}
         </span>
         {info?.actions && <div className="hidden shrink-0 sm:block">{info.actions}</div>}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 bg-bg/30 px-3 py-1.5 text-[11px] text-muted sm:px-4">
-        {info?.stage && <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-semibold text-fg/85">{info.stage}</span>}
-        <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5">{overs} over{overs === 1 ? "" : "s"} a side</span>
-        <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5">{difficulty}</span>
+        {info?.stage && <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-semibold text-fg/85">{info.stage}</span>}
+        <span className="rounded bg-white/[0.06] px-1.5 py-0.5">{overs} over{overs === 1 ? "" : "s"} a side</span>
+        <span className="rounded bg-white/[0.06] px-1.5 py-0.5">{difficulty}</span>
         {conditions && <ConditionsChip c={conditions} inn={st?.phase === "PLAY" ? st.innings.at(-1) : null} />}
         {info?.badge}
         {info?.actions && <div className="ml-auto sm:hidden">{info.actions}</div>}
@@ -97,5 +97,5 @@ export function MatchHeaderBar({ st, home, away, status, overs, difficulty, cond
 
 /** Consistent small chip for the header's badge slot. */
 export function HeaderBadge({ tone = "warning", children }: { tone?: "warning" | "cyan"; children: ReactNode }) {
-  return <span className={cn("rounded-md border px-1.5 py-0.5 font-semibold", tone === "warning" ? "border-warning/30 bg-warning/10 text-warning" : "border-cyan/30 bg-cyan/10 text-cyan")}>{children}</span>;
+  return <span className={cn("rounded-md border px-1.5 py-0.5 font-semibold", tone === "warning" ? "border-warning/30 bg-warning/10 text-warning" : "border-info/40 bg-info/15 text-info")}>{children}</span>;
 }

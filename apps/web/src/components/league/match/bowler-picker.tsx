@@ -27,7 +27,7 @@ export function BowlerPicker({ st, inn, card, eligible, busy, onPick }: { st: Ma
                 type="button"
                 disabled={!!why || busy}
                 onClick={() => onPick(p.id)}
-                className={cn("flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors", why ? "cursor-not-allowed border-line bg-bg-2/40 opacity-60" : "border-line bg-bg-2/70 hover:border-violet/60 hover:bg-violet/10")}
+                className={cn("flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors", why ? "cursor-not-allowed border-line bg-bg-2 opacity-60" : "border-line bg-bg-2 hover:border-accent/50 hover:bg-accent-soft")}
                 aria-describedby={why ? `why-${p.id}` : undefined}
               >
                 <div className="min-w-0 flex-1">

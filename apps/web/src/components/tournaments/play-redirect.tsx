@@ -29,9 +29,9 @@ export function PlayRedirect({ slug, matchId }: { slug: string; matchId: string 
     return <EmptyState mascot="oops" title={error} description="Check the tournament page for your current match." action={<LinkButton href={`/tournaments/${slug}`}>Back to tournament</LinkButton>} />;
   }
   return (
-    <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-card/70 p-10 text-center">
-      <span className="h-8 w-8 animate-spin rounded-full border-2 border-violet border-t-transparent motion-reduce:animate-none" aria-hidden />
-      <p className="font-display font-semibold">Opening your match room…</p>
+    <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 rounded-md border border-line bg-bg-2 p-10 text-center">
+      <span className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent motion-reduce:animate-none" aria-hidden />
+      <p className="font-display text-xl font-semibold">Opening your match room…</p>
       <p className="text-sm text-muted">Only you and your opponent can join it.</p>
     </div>
   );

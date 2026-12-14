@@ -24,6 +24,14 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_INTERNAL_URL}/api/:path*` }];
   },
+  async redirects() {
+    // The IPL history section was removed; send old links and bookmarks to the league.
+    return [
+      { source: "/cricket-history", destination: "/league", permanent: true },
+      { source: "/cricket-history/:path*", destination: "/league", permanent: true },
+      { source: "/admin/history", destination: "/admin/league", permanent: true },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

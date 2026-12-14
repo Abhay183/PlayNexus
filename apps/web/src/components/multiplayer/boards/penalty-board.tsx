@@ -47,7 +47,7 @@ export function PenaltyBoard({ view, mySeat, canMove, finished, players, onMove 
   return (
     <div className="mx-auto w-full max-w-[640px] space-y-4">
       {/* Scoreboard */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-2xl border border-line bg-bg-2/70 px-4 py-3">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-md border border-line bg-bg-2/70 px-4 py-3">
         {[0, 1].map((seat) => (
           <div key={seat} className={cn("min-w-0", seat === 1 && "order-3 text-right")}>
             <p className="truncate text-xs font-semibold uppercase tracking-wider text-muted">{nameForSeat(players, seat, mySeat)}</p>
@@ -55,13 +55,13 @@ export function PenaltyBoard({ view, mySeat, canMove, finished, players, onMove 
           </div>
         ))}
         <div className="order-2 text-center">
-          <p className="font-gaming text-4xl font-bold tabular-nums">{view.goals[0]}<span className="mx-1.5 text-muted">–</span>{view.goals[1]}</p>
+          <p className="font-display text-4xl font-bold tabular-nums">{view.goals[0]}<span className="mx-1.5 text-muted">–</span>{view.goals[1]}</p>
           {view.suddenDeath && <p className="text-[10px] font-bold uppercase tracking-widest text-warning">Sudden death</p>}
         </div>
       </div>
 
       {/* Goal */}
-      <div className="relative overflow-hidden rounded-3xl border border-cyan/20 bg-[radial-gradient(120%_90%_at_50%_0%,#0d2c40_0%,#08111d_60%)] px-3 pt-4">
+      <div className="relative overflow-hidden rounded-md border border-line bg-[radial-gradient(120%_90%_at_50%_0%,#0d2c40_0%,#08111d_60%)] px-3 pt-4">
         <svg viewBox="0 0 400 230" className="w-full" role="group" aria-label="Goal – choose a zone">
           <defs>
             <pattern id="pd-net" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 0L14 14M14 0L0 14" stroke="#cfe6ff" strokeOpacity="0.18" strokeWidth="1" /></pattern>
@@ -75,7 +75,7 @@ export function PenaltyBoard({ view, mySeat, canMove, finished, players, onMove 
                 x={35 + z * 110} y={20} width={110} height={158} role="button" tabIndex={active ? 0 : -1}
                 aria-label={`${shooting ? "Aim" : "Dive"} ${ZONES[z].toLowerCase()}`}
                 onClick={() => active && onMove(z)} onKeyDown={(e) => { if (active && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onMove(z); } }}
-                className={cn("fill-transparent outline-none transition-colors", active && "cursor-pointer hover:fill-cyan/15 focus-visible:fill-cyan/20")}
+                className={cn("fill-transparent outline-none transition-colors", active && "cursor-pointer hover:fill-white/10 focus-visible:fill-white/15")}
               />
               {z > 0 && <line x1={35 + z * 110} y1={24} x2={35 + z * 110} y2={176} stroke="#00d4ff" strokeOpacity={active ? 0.35 : 0.12} strokeDasharray="5 6" pointerEvents="none" />}
               {active && <text x={ZONE_X[z]} y={108} textAnchor="middle" className="pointer-events-none fill-fg/50 font-display text-[15px] font-bold uppercase tracking-widest">{ZONES[z]}</text>}
@@ -98,7 +98,7 @@ export function PenaltyBoard({ view, mySeat, canMove, finished, players, onMove 
           <ellipse cx="200" cy="214" rx="9" ry="3.5" fill="#fff" fillOpacity="0.75" />
         </svg>
         {last && !active && (
-          <p key={`r${view.kicks.length}`} className={cn("animate-zoom absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-4 py-1 font-display text-lg font-extrabold tracking-tight shadow-lg",
+          <p key={`r${view.kicks.length}`} className={cn("animate-zoom absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-4 py-1 font-display text-lg font-bold tracking-tight shadow-lg",
             last.goal ? "bg-success text-bg" : "bg-danger text-white")}>
             {last.goal ? "GOAL!" : "SAVED!"}
           </p>
@@ -106,7 +106,7 @@ export function PenaltyBoard({ view, mySeat, canMove, finished, players, onMove 
       </div>
 
       {!finished && mySeat !== null && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/80 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-card/80 px-4 py-3">
           <div>
             <p className="font-display text-lg font-bold">{shooting ? "You're taking the kick" : "You're in goal"}</p>
             <p className="text-sm text-muted">{iLocked ? "Locked in – waiting for your opponent…" : shooting ? "Pick a zone to aim for. Beat the keeper's dive to score." : "Pick a zone to dive to. Match the striker's aim to save."}</p>
@@ -115,7 +115,7 @@ export function PenaltyBoard({ view, mySeat, canMove, finished, players, onMove 
             {iLocked && <Lock size={14} />}
             {[0, 1].map((s) => (
               <span key={s} className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-1", view.locked[s] ? "border-success/40 text-success" : "border-line")}>
-                {view.locked[s] ? <Check size={12} /> : <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted" />}{s === mySeat ? "You" : "Rival"}
+                {view.locked[s] ? <Check size={12} /> : <span className="h-1.5 w-1.5 rounded-full bg-muted" />}{s === mySeat ? "You" : "Rival"}
               </span>
             ))}
           </div>

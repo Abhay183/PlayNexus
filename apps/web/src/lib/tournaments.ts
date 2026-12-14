@@ -47,7 +47,7 @@ export const STATUS_LABEL: Record<TournamentStatus, string> = {
   DRAFT: "Draft", REGISTRATION: "Registration open", IN_PROGRESS: "Live", COMPLETED: "Completed", CANCELLED: "Cancelled",
 };
 
-export const STATUS_TONE = { DRAFT: "default", REGISTRATION: "cyan", IN_PROGRESS: "success", COMPLETED: "violet", CANCELLED: "danger" } as const;
+export const STATUS_TONE = { DRAFT: "neutral", REGISTRATION: "info", IN_PROGRESS: "success", COMPLETED: "accent", CANCELLED: "danger" } as const;
 
 /** Formats an admin may pick. Double elimination is not implemented server-side, so it's not offered. */
 export const SELECTABLE_FORMATS: TournamentFormat[] = ["SINGLE_ELIMINATION", "ROUND_ROBIN"];

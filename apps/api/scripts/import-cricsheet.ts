@@ -1,5 +1,5 @@
 /**
- * Import the Cricsheet IPL archive into the Hist* tables.
+ * Import the Cricsheet IPL archive into the Hist* tables (input for scripts/build-ipl-dataset.ts; not shown on the site).
  *   pnpm --filter api import:cricsheet                 # one download of https://cricsheet.org/downloads/ipl_json.zip
  *   pnpm --filter api import:cricsheet --file <path>   # use a local copy instead (no network)
  * Idempotent: the same archive (sha256) again is a no-op; a newer archive only rewrites changed matches.
@@ -7,7 +7,7 @@
 import "../src/load-env";
 import { resolve } from "node:path";
 import { PrismaClient } from "@prisma/client";
-import { ImportInProgressError, runImport } from "../src/cricket-history/importer";
+import { ImportInProgressError, runImport } from "./lib/cricsheet/importer";
 
 async function main() {
   const args = process.argv.slice(2);

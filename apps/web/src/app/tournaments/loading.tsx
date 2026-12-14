@@ -1,12 +1,14 @@
-import { PageShell } from "@/components/ui/skeletons";
+import { PageShell, TitleSkeleton } from "@/components/ui/skeletons";
 
 export default function Loading() {
   return (
-    <PageShell>
-      <div className="skeleton mb-10 h-56 rounded-3xl" />
-      <div className="mb-4 flex items-center gap-3"><div className="skeleton h-9 w-9 rounded-xl" /><div className="skeleton h-6 w-44 rounded-lg" /></div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-64 rounded-2xl" />)}
+    <PageShell narrow>
+      <div className="pt-2"><TitleSkeleton /></div>
+      <div className="skeleton mb-4 h-7 w-48 rounded" />
+      <div className="divide-y divide-line border-y border-line">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex items-center gap-4 py-4"><div className="skeleton aspect-[16/10] w-[88px] rounded sm:w-[120px]" /><div className="flex-1 space-y-2"><div className="skeleton h-5 w-1/2 rounded" /><div className="skeleton h-4 w-1/3 rounded" /></div></div>
+        ))}
       </div>
     </PageShell>
   );

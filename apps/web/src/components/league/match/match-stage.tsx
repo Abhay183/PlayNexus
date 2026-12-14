@@ -416,7 +416,7 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
   return (
     <div
       ref={wrap}
-      className={cn("relative w-full overflow-hidden bg-[#05070d]", className)}
+      className={cn("relative w-full overflow-hidden bg-[#0b0b0b]", className)}
       onPointerDown={(e) => { if (onTap && (e.target as HTMLElement).tagName === "CANVAS") { e.preventDefault(); onTap(); } }}
       data-stage={mode}
     >
@@ -426,7 +426,7 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
       )}
       {mode === "loading" && (
         <div className="absolute inset-0 grid place-items-center text-sm text-muted" role="status">
-          <span className="flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan border-t-transparent" /> Loading the stadium…</span>
+          <span className="flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-info border-t-transparent" /> Loading the stadium…</span>
         </div>
       )}
       {children}

@@ -13,17 +13,17 @@ export const PUBLISH_CONFIRM = `New seasons will use this data; existing seasons
 
 export function RightsNotice() {
   return (
-    <div role="note" className="flex gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning">
+    <div role="note" className="flex gap-2.5 rounded-md border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning">
       <Scale className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <p>{RIGHTS_NOTICE}</p>
     </div>
   );
 }
 
-const STATUS: Record<DatasetStatus, { label: string; tone: "success" | "violet" | "default" }> = {
+const STATUS: Record<DatasetStatus, { label: string; tone: "success" | "accent" | "neutral" }> = {
   PUBLISHED: { label: "Published", tone: "success" },
-  DRAFT: { label: "Draft", tone: "violet" },
-  ARCHIVED: { label: "Archived", tone: "default" },
+  DRAFT: { label: "Draft", tone: "accent" },
+  ARCHIVED: { label: "Archived", tone: "neutral" },
 };
 export function DatasetStatusBadge({ status }: { status: DatasetStatus }) {
   return <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>;
@@ -79,7 +79,7 @@ export function TemplateButtons() {
 /** Documents the CSV format (same columns as export and the templates). */
 export function CsvHelp() {
   return (
-    <details className="rounded-lg border border-line bg-bg-2/60 p-3 text-xs text-muted">
+    <details className="rounded-md border border-line bg-bg-2 p-3 text-xs text-muted">
       <summary className="cursor-pointer text-sm font-medium text-fg">CSV format</summary>
       <div className="mt-2 space-y-2">
         <p>UTF-8, comma-separated, first row = header, standard double-quote escaping. Max 1 MB per file.</p>

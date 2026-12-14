@@ -2,7 +2,7 @@
 /**
  * Over-by-over run chart for the two main innings: Worm (cumulative) or Manhattan (runs per over).
  * Follows the dataviz method: one y-axis, two validated series colours (blue/orange, checked on the
- * #171D2E surface), legend + direct labels, wicket markers, hover/focus tooltips and a table view.
+ * #1b1b1b surface), legend + direct labels, wicket markers, hover/focus tooltips and a table view.
  */
 import { useId, useState } from "react";
 import type { InningsCard } from "@/league/engine";
@@ -28,7 +28,7 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
   const [table, setTable] = useState(false);
   const titleId = useId();
   if (!main.length || main.every((i) => i.overByOver.length === 0)) {
-    return <p className="rounded-xl border border-line bg-bg-2/50 px-4 py-6 text-center text-sm text-muted">The chart fills in once the first over is complete.</p>;
+    return <p className="rounded-md border border-line bg-bg-2 px-4 py-6 text-center text-sm text-muted">The chart fills in once the first over is complete.</p>;
   }
   const overs = Math.max(maxOvers, ...main.map((i) => i.overByOver.length));
   const yMax = niceMax(mode === "worm" ? Math.max(...main.map((i) => i.overByOver.at(-1)?.cumulative ?? 0)) : Math.max(...main.flatMap((i) => i.overByOver.map((o) => o.runs))));
@@ -44,12 +44,12 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
       <div className="flex flex-wrap items-center justify-between gap-2">
         <figcaption id={titleId} className="text-sm font-semibold">{mode === "worm" ? "Worm – cumulative runs by over" : "Manhattan – runs in each over"}</figcaption>
         <div className="flex gap-1.5">
-          <div role="radiogroup" aria-label="Chart type" className="flex rounded-lg border border-line p-0.5 text-xs">
+          <div role="radiogroup" aria-label="Chart type" className="flex rounded-md border border-line p-0.5 text-xs">
             {(["worm", "manhattan"] as const).map((m) => (
-              <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-md px-2.5 py-1 font-semibold capitalize", mode === m ? "bg-violet/20 text-fg" : "text-muted hover:text-fg")}>{m}</button>
+              <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-md px-2.5 py-1 font-semibold capitalize", mode === m ? "bg-accent-soft text-fg" : "text-muted hover:text-fg")}>{m}</button>
             ))}
           </div>
-          <button onClick={() => setTable((t) => !t)} aria-pressed={table} className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:text-fg">{table ? "Chart" : "Table"}</button>
+          <button onClick={() => setTable((t) => !t)} aria-pressed={table} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:text-fg">{table ? "Chart" : "Table"}</button>
         </div>
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
@@ -62,7 +62,7 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
         <li className="flex items-center gap-1.5 text-muted"><span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-fg bg-bg" aria-hidden /> wicket(s) in the over</li>
       </ul>
       {table ? (
-        <div className="overflow-x-auto rounded-xl border border-line">
+        <div className="overflow-x-auto rounded-md border border-line">
           <table className="w-full text-sm">
             <caption className="sr-only">Runs per over</caption>
             <thead className="bg-white/[0.03] text-xs text-muted">
@@ -100,7 +100,7 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
                   return (
                     <g key={i}>
                       <polyline points={pts.map(([o, v]) => `${x(o)},${y(v)}`).join(" ")} fill="none" stroke={SERIES[i]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                      {inn.overByOver.filter((o) => o.wickets > 0).map((o) => <circle key={o.over} cx={x(o.over)} cy={y(o.cumulative)} r={4.5} fill="#171D2E" stroke={SERIES[i]} strokeWidth={2} />)}
+                      {inn.overByOver.filter((o) => o.wickets > 0).map((o) => <circle key={o.over} cx={x(o.over)} cy={y(o.cumulative)} r={4.5} fill="#1b1b1b" stroke={SERIES[i]} strokeWidth={2} />)}
                       {last && <text x={x(last.over) + 6} y={y(last.cumulative) + 4} fontSize={11} fontWeight={700} fill="#F7F8FC">{teamShort(inn.battingTeam)} {inn.runs}</text>}
                     </g>
                   );
@@ -112,7 +112,7 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
                   return (
                     <g key={`${i}-${o.over}`}>
                       <path d={`M${bx},${PAD.t + ph} v${-(h - Math.min(4, h / 2))} q0,${-Math.min(4, h / 2)} ${Math.min(4, bw / 2)},${-Math.min(4, h / 2)} h${bw - 2 * Math.min(4, bw / 2)} q${Math.min(4, bw / 2)},0 ${Math.min(4, bw / 2)},${Math.min(4, h / 2)} v${h - Math.min(4, h / 2)} z`} fill={SERIES[i]} />
-                      {o.wickets > 0 && <circle cx={bx + bw / 2} cy={PAD.t + ph - h - 8} r={4} fill="#171D2E" stroke={SERIES[i]} strokeWidth={2} />}
+                      {o.wickets > 0 && <circle cx={bx + bw / 2} cy={PAD.t + ph - h - 8} r={4} fill="#1b1b1b" stroke={SERIES[i]} strokeWidth={2} />}
                     </g>
                   );
                 }))}
@@ -121,7 +121,7 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
             ))}
           </svg>
           {hover !== null && (
-            <div className="pointer-events-none absolute top-2 rounded-lg border border-line bg-bg/95 px-3 py-2 text-xs shadow-xl" style={{ left: `${Math.min(70, Math.max(2, ((x(hover) + band) / VW) * 100))}%` }} role="status">
+            <div className="pointer-events-none absolute top-2 rounded-md border border-line bg-bg/95 px-3 py-2 text-xs shadow-xl" style={{ left: `${Math.min(70, Math.max(2, ((x(hover) + band) / VW) * 100))}%` }} role="status">
               <div className="mb-1 font-semibold">Over {hover + 1}</div>
               {main.map((inn, i) => {
                 const r = inn.overByOver[hover];

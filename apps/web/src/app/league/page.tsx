@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight, BookOpen, GitBranch, Shield, Trophy, Users } from "lucide-react";
 import { SectionHeader } from "@/components/ui/primitives";
-import { CrestFan, FranchiseGallery, HowItWorks, HubActions, HubHeading, MySeasons } from "@/components/league/hub";
+import { FranchiseGallery, MySeasons } from "@/components/league/hub";
+import { LeagueMasthead, SeasonFormat, TeamsGrid } from "@/components/league/hub-sections";
 import { MyTournaments } from "@/components/league/tournament/my-tournaments";
 
 export const metadata: Metadata = {
@@ -13,43 +12,34 @@ export const metadata: Metadata = {
 
 export default function LeagueHubPage() {
   return (
-    <div className="mx-auto max-w-[1400px] px-4 sm:px-6">
-      <section className="relative -mx-4 mb-10 overflow-hidden border-white/[0.07] bg-[radial-gradient(80%_120%_at_0%_0%,rgb(128_92_255/0.24),transparent_60%),radial-gradient(60%_100%_at_100%_100%,rgb(0_212_255/0.16),transparent_60%)] bg-bg-2/70 px-5 py-10 sm:mx-0 sm:mt-6 sm:rounded-3xl sm:border sm:px-10">
-        <div className="grid items-center gap-8 md:grid-cols-[1.25fr_1fr]">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-cyan/30 bg-cyan/10 px-3 py-1 text-xs font-semibold text-cyan">A PlayNexus T20 league · every stat from your own matches</p>
-            <HubHeading />
-            <HubActions />
-          </div>
-          <CrestFan className="hidden md:block" />
-        </div>
-      </section>
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <LeagueMasthead />
 
-      <div className="space-y-12 pb-12">
-        <section>
-          <SectionHeader icon={<Trophy />} title="Your seasons" subtitle="Pick up exactly where you left off – every ball is saved." />
+      <div className="space-y-14 py-10">
+        <section aria-labelledby="seasons-h">
+          <SectionHeader id="seasons-h" title="Your seasons" subtitle="Saved after every ball, so you can stop mid-over." />
           <MySeasons />
         </section>
-        <section id="tournaments" className="scroll-mt-20">
-          <SectionHeader icon={<GitBranch />} title="Custom tournaments" subtitle="Your own competition: 3–12 teams, knockout, round robin or groups → knockout. Saved after every ball." />
+        <section aria-labelledby="teams-h">
+          <SectionHeader id="teams-h" title="The teams" subtitle="Squad ratings are averages of each team's best XI. Pick a team to start a season with it." />
+          <TeamsGrid />
+          <details className="group mt-4 rounded-md border border-line">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              Compare every squad side by side
+              <span className="text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden>›</span>
+            </summary>
+            <div className="border-t border-line p-2 sm:p-3"><FranchiseGallery /></div>
+          </details>
+        </section>
+        <section aria-labelledby="format-h">
+          <SectionHeader id="format-h" title="Season format" subtitle="From the league stage to the final, the same route every season." />
+          <SeasonFormat />
+        </section>
+        <section id="tournaments" aria-labelledby="tournaments-h" className="scroll-mt-20">
+          <SectionHeader id="tournaments-h" title="Custom tournaments" subtitle="Three to twelve teams: knockout, round robin, or groups then knockout." />
           <MyTournaments />
         </section>
-        <section>
-          <SectionHeader icon={<Users />} title="The franchises" subtitle="Strengths are computed from each squad's player ratings." />
-          <FranchiseGallery />
-        </section>
-        <section className="rounded-2xl border border-line bg-card/50 p-5 text-sm text-muted">
-          <h2 className="mb-2 flex items-center gap-2 font-display text-base font-bold text-fg"><Shield className="h-4 w-4 text-violet-soft" /> How a season works</h2>
-          <HowItWorks />
-        </section>
-        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card/50 p-5 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="mb-1 flex items-center gap-2 font-display text-base font-bold text-fg"><BookOpen className="h-4 w-4 text-cyan" /> Real IPL history, 2008 onwards</h2>
-            <p>Separate from this game: real seasons, scorecards and player records from Cricsheet&apos;s open ball-by-ball data. PlayNexus is not affiliated with the IPL or BCCI.</p>
-          </div>
-          <Link href="/cricket-history" className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/5 px-4 py-2 font-semibold text-fg hover:bg-white/10 sm:self-center">Open IPL history <ArrowRight className="h-4 w-4" /></Link>
-        </section>
-        <p className="text-xs leading-relaxed text-muted">
+        <p className="border-t border-line pt-6 text-xs leading-relaxed text-muted">
           Team and player data:{" "}
           <a href="https://cricsheet.org/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">Cricsheet</a> (
           <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">ODC-By 1.0</a>),{" "}

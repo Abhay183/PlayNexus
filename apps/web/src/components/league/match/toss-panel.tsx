@@ -9,7 +9,7 @@ import { useLeague } from "../league-data";
 
 function Coin({ face, spinning, small }: { face: "heads" | "tails" | null; spinning: boolean; small?: boolean }) {
   return (
-    <div className={cn("relative mx-auto grid", small ? "h-14 w-14 text-xl" : "h-24 w-24 text-2xl", "place-items-center rounded-full border-4 border-warning/70 bg-[radial-gradient(circle_at_35%_30%,#FFE6A8,#D99A1E_60%,#8A5A08)] font-gaming font-extrabold text-[#5A3A00] shadow-[0_10px_40px_-10px_rgb(255_181_71/0.6)]", spinning && "npl-coin-spin")} aria-hidden>
+    <div className={cn("relative mx-auto grid", small ? "h-14 w-14 text-xl" : "h-24 w-24 text-2xl", "place-items-center rounded-full border-4 border-warning/70 bg-[radial-gradient(circle_at_35%_30%,#FFE6A8,#D99A1E_60%,#8A5A08)] font-display font-extrabold text-[#5A3A00]", spinning && "npl-coin-spin")} aria-hidden>
       {face ? (face === "heads" ? "H" : "T") : "?"}
       <style>{`.npl-coin-spin{animation:npl-coin .5s linear infinite}@keyframes npl-coin{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}`}</style>
     </div>
@@ -34,7 +34,7 @@ export function TossCallPanel({ home, away, busy, onCall, compact }: { home: str
     <div className={cn("mx-auto max-w-lg text-center", compact ? "space-y-3 sm:space-y-4 [@media(max-height:520px)]:space-y-2" : "space-y-5")}>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
         <TeamBadge id={home} small={compact} />
-        <span className="grid h-10 w-10 place-items-center rounded-full border border-line bg-bg/70 font-gaming text-sm font-bold text-muted">VS</span>
+        <span className="grid h-10 w-10 place-items-center font-display text-xl font-semibold text-subtle">v</span>
         <TeamBadge id={away} small={compact} />
       </div>
       <div className={cn(compact && "[@media(max-height:520px)]:hidden")}><Coin face={null} spinning={busy} small={compact} /></div>

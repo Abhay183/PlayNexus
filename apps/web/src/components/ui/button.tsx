@@ -2,32 +2,38 @@ import Link from "next/link";
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
-type Size = "sm" | "md" | "lg" | "icon";
+/**
+ * primary = amber (one per view, the main action), secondary = outline, ghost = text only, danger = destructive.
+ * "outline" is a legacy alias of secondary.
+ */
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
+/** "icon" = square icon-only button; always pass aria-label. */
+export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 select-none disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap";
-const variants: Record<Variant, string> = {
-  primary: "bg-violet text-white hover:bg-violet-soft shadow-[0_6px_20px_-6px_rgb(128_92_255/0.7)] active:scale-[0.98]",
-  secondary: "bg-card text-fg border border-line hover:bg-card-hover hover:border-violet/40",
-  ghost: "text-muted hover:text-fg hover:bg-white/5",
-  danger: "bg-danger/15 text-danger border border-danger/30 hover:bg-danger/25",
-  outline: "border border-violet/50 text-fg hover:bg-violet/10",
+  "inline-flex items-center justify-center gap-2 rounded font-semibold select-none whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-150 ease-out disabled:opacity-50 disabled:pointer-events-none aria-disabled:opacity-50 aria-disabled:pointer-events-none [&_svg]:shrink-0";
+const variants: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-accent-ink hover:bg-[#ffc233] active:bg-[#e69e00]",
+  secondary: "border border-line-strong text-fg hover:border-[#4a4a4a] hover:bg-card-hover",
+  ghost: "text-muted hover:bg-white/[0.06] hover:text-fg",
+  danger: "border border-danger/40 text-danger hover:border-danger hover:bg-danger/10",
+  outline: "border border-line-strong text-fg hover:border-[#4a4a4a] hover:bg-card-hover",
 };
-const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-sm",
-  md: "h-10 px-4 text-sm",
+// Coarse pointers (touch) get at least 40–44px of height so targets are easy to hit.
+const sizes: Record<ButtonSize, string> = {
+  sm: "h-8 px-3 text-sm pointer-coarse:min-h-10",
+  md: "h-10 px-4 text-sm pointer-coarse:min-h-11",
   lg: "h-12 px-6 text-base",
-  icon: "h-10 w-10",
+  icon: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11",
 };
 
-export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
+export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize = "md", className?: string) {
   return cn(base, variants[variant], sizes[size], className);
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   loading?: boolean;
 }
 
@@ -43,9 +49,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
-export function LinkButton({ href, variant = "primary", size = "md", className, children, prefetch }: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode; prefetch?: boolean }) {
+/** Icon-only button. aria-label is required because there is no visible text. */
+export const IconButton = forwardRef<HTMLButtonElement, Omit<ButtonProps, "size"> & { "aria-label": string }>(function IconButton(
+  { variant = "ghost", className, ...props },
+  ref,
+) {
+  return <Button ref={ref} variant={variant} size="icon" className={className} {...props} />;
+});
+
+export function LinkButton({ href, variant = "primary", size = "md", className, children, prefetch, "aria-label": ariaLabel }: {
+  href: string; variant?: ButtonVariant; size?: ButtonSize; className?: string; children: ReactNode; prefetch?: boolean; "aria-label"?: string;
+}) {
   return (
-    <Link href={href} className={buttonClass(variant, size, className)} prefetch={prefetch}>
+    <Link href={href} className={buttonClass(variant, size, className)} prefetch={prefetch} aria-label={ariaLabel}>
       {children}
     </Link>
   );

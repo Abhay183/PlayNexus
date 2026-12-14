@@ -18,7 +18,7 @@ export const SHOTS: { id: Shot; label: string; hint: string; key: string }[] = [
  */
 export function PhoneBar({ children }: { children: ReactNode }) {
   return (
-    <div className="mc-phone-bar pn-rise fixed inset-x-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] space-y-1.5 rounded-2xl border border-white/10 bg-[rgb(19_24_38)]/95 p-1.5 shadow-[0_-12px_30px_-12px_rgb(0_0_0/0.85)] backdrop-blur-md hidden max-sm:portrait:block" data-testid="phone-bar">
+    <div className="mc-phone-bar pn-rise fixed inset-x-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] space-y-1.5 rounded-md border border-white/10 bg-[rgb(19_24_38)]/95 p-1.5 shadow-[var(--shadow-float)] hidden max-sm:portrait:block" data-testid="phone-bar">
       {children}
     </div>
   );
@@ -41,16 +41,16 @@ const ARROWS = ["←", "↑", "→"];
 function ShotGrid({ shot, onShot, ids, disabled }: { shot: Shot; onShot: (s: Shot) => void; ids: { id: Shot; key: string; hint: string }[]; disabled?: boolean }) {
   const n = ids.length;
   return (
-    <div role="radiogroup" aria-label="Shot" aria-describedby="shot-hint" className={cn("grid gap-1 rounded-xl border border-line bg-bg/60 p-1", n === 7 ? "grid-cols-7 sm:grid-cols-12" : "grid-cols-3")}>
+    <div role="radiogroup" aria-label="Shot" aria-describedby="shot-hint" className={cn("grid gap-1 rounded-md border border-line bg-bg/60 p-1", n === 7 ? "grid-cols-7 sm:grid-cols-12" : "grid-cols-3")}>
       {ids.map((s, i) => {
         const on = shot === s.id;
         return (
           <button
             key={s.id} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onShot(s.id)} title={`${SHOT_SHORT[s.id]} (${s.key})`}
             className={cn(
-              "relative flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-0.5 text-[12px] font-semibold transition-colors touch-manipulation disabled:opacity-40 sm:text-[13px]",
+              "relative flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-md px-0.5 text-[12px] font-semibold transition-colors touch-manipulation disabled:opacity-40 sm:text-[13px]",
               n === 7 && (i < 4 ? "sm:col-span-3" : "sm:col-span-4"),
-              on ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/[0.05] hover:text-fg",
+              on ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/[0.05] hover:text-fg",
             )}
           >
             {SHOT_SHORT[s.id]}
@@ -104,7 +104,7 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
         <PhoneBar>
           {barExtra}
           <ShotGrid shot={shot} onShot={onShot} ids={shots} />
-          <button type="button" onPointerDown={(e) => { e.preventDefault(); onSwing(); }} className="flex h-12 w-full select-none items-center justify-center rounded-xl bg-warning font-display text-lg font-extrabold uppercase tracking-wide text-[#2A1A00] touch-manipulation active:scale-[0.98]">
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); onSwing(); }} className="flex h-12 w-full select-none items-center justify-center rounded-md bg-warning font-display text-lg font-extrabold uppercase tracking-wide text-[#2A1A00] touch-manipulation active:scale-[0.98]">
             SWING! · {SHOT_SHORT[shot]}
           </button>
         </PhoneBar>
@@ -204,11 +204,11 @@ export function SkillMeter({ onLock }: { onLock: (accuracy: number) => void }) {
   }, [onLock]);
   const lock = () => { if (locked.current) return; locked.current = true; onLock(Math.max(0, Math.min(1, 1 - Math.abs(posRef.current - 0.5) * 2))); };
   return (
-    <button type="button" onPointerDown={(e) => { e.preventDefault(); lock(); }} className="block h-14 w-full max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 touch-manipulation select-none rounded-2xl border border-white/10 bg-[#070a14] px-3 py-2 text-left shadow-inner [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10" aria-label="Accuracy meter – tap or press Space to release the ball">
-      <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em]"><span className="text-warning">Release</span><span className="text-muted">Stop in the green · Space / tap</span></div>
+    <button type="button" onPointerDown={(e) => { e.preventDefault(); lock(); }} className="block h-14 w-full max-sm:sticky max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:z-10 touch-manipulation select-none rounded-md border border-white/10 bg-[#111111] px-3 py-2 text-left shadow-inner [@media(orientation:landscape)_and_(max-height:520px)]:h-12 [@media(orientation:landscape)_and_(max-height:520px)]:sticky [@media(orientation:landscape)_and_(max-height:520px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-10" aria-label="Accuracy meter – tap or press Space to release the ball">
+      <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wide"><span className="text-warning">Release</span><span className="text-muted">Stop in the green · Space / tap</span></div>
       <div className="relative h-4 overflow-hidden rounded-full bg-[linear-gradient(90deg,#FF4D6D,#FFB547_30%,#22C98A_46%,#22C98A_54%,#FFB547_70%,#FF4D6D)]">
         <div className="absolute inset-y-0 left-1/2 w-[8%] -translate-x-1/2 border-x-2 border-white/80" aria-hidden />
-        <div className="absolute inset-y-[-2px] w-1.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_10px_white]" style={{ left: `${pos * 100}%` }} aria-hidden />
+        <div className="absolute inset-y-[-2px] w-1.5 -translate-x-1/2 rounded-full bg-white" style={{ left: `${pos * 100}%` }} aria-hidden />
       </div>
     </button>
   );

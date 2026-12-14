@@ -50,12 +50,12 @@ function MatchReport({ m }: { m: MatchView }) {
         <ResultCard card={card} userTeam={m.isUserMatch ? m.userTeamId : null}><div className="flex flex-wrap gap-2">{back}</div></ResultCard>
         <MatchSummary card={card} />
       </div>
-      <section className="rounded-2xl border border-line bg-card/60 p-2.5 sm:p-4" aria-label="Match report">
-        <div role="tablist" aria-label="Match report" className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-bg/60 p-1 scrollbar-thin">
+      <section className="rounded-md border border-line bg-card p-2.5 sm:p-4" aria-label="Match report">
+        <div role="tablist" aria-label="Match report" className="flex gap-1 overflow-x-auto rounded-md border border-line bg-bg/60 p-1 scrollbar-thin">
           {(["scorecard", "chart", "commentary"] as const).map((t) => {
             const { label, Icon } = TABS[t];
             return (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors ${tab === t ? "bg-violet text-white shadow-[0_4px_14px_-4px_rgb(128_92_255/0.8)]" : "text-muted hover:bg-white/5 hover:text-fg"}`}>
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors ${tab === t ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/[0.04] hover:text-fg"}`}>
                 <Icon className="h-4 w-4" aria-hidden />{label}
               </button>
             );

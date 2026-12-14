@@ -14,8 +14,8 @@ The browser only calls the Vercel domain for REST (the session cookie stays firs
    Both must contain `sslmode=require`.
 3. Load the schema and data – pick ONE:
    - **Fresh database:** from `apps/api` with the Neon values in `.env`:
-     `pnpm prisma:deploy` (migrations), `pnpm prisma:seed` (games + admin user), optional `pnpm import:cricsheet` (IPL history).
-   - **Copy the local data** (users, seasons, datasets, history): Neon database must be empty, docker Postgres running:
+     `pnpm prisma:deploy` (migrations), `pnpm prisma:seed` (games + admin user), optional `pnpm import:cricsheet` (only needed to rebuild the league dataset; nothing on the site reads it).
+   - **Copy the local data** (users, seasons, datasets, Cricsheet build data): Neon database must be empty, docker Postgres running:
      put the direct string in `NEON_DIRECT_URL` in `apps/api/.env`, then `sh scripts/copy-local-db-to-neon.sh`.
      It refuses a non-empty target and prints row counts local vs Neon.
 

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, FastForward, Flag, LogIn, Play, Trophy } from "lucide-react";
+import { ArrowRight, FastForward, Flag, LogIn, Play } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { DIFFICULTY_LABEL, leagueApi, STAGE_LABEL, type SeasonDetail } from "@/lib/league-api";
 import { cn } from "@/lib/format";
@@ -38,9 +38,8 @@ export function NextMatchCard({ d, onAdvance, advancing, what = "season" }: {
   if (d.season.status !== "ACTIVE") return null;
   if (!n) {
     return (
-      <div className="rounded-2xl border border-line bg-card/70 p-5">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-cyan">Up next</p>
-        <h3 className="mt-1 font-display text-lg font-bold">Your matches are done for this {what}</h3>
+      <div className="rounded-md border border-line bg-card p-5">
+        <h3 className="font-display text-[1.375rem] font-semibold leading-tight">Your matches are done for this {what}</h3>
         <p className="mt-1 text-sm text-muted">The remaining fixtures are AI v AI. Simulate them to finish the {what} and crown a champion.</p>
         {d.nextAction === "ADVANCE" && <Button className="mt-4" onClick={onAdvance} loading={advancing}><FastForward className="h-4 w-4" /> Simulate the rest of the {what}</Button>}
       </div>
@@ -51,28 +50,28 @@ export function NextMatchCard({ d, onAdvance, advancing, what = "season" }: {
   const stageText = n.stage === "LEAGUE" ? `${n.group ? `Group ${n.group} · ` : ""}Matchday ${n.matchday}` : n.label ?? STAGE_LABEL[n.stage];
   const sideBlock = (id: string, where: string) => (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-      <Crest teamId={id} size={72} className="drop-shadow-[0_10px_18px_rgba(0,0,0,0.5)]" />
+      <Crest teamId={id} size={64} />
       <div className="min-w-0">
-        <div className="font-display text-sm font-bold leading-tight sm:text-base" style={{ color: id === user ? inkOf(id) : undefined }}>{teamName(id)}</div>
-        <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{teamShort(id)} · {where}{id === user ? " · you" : ""}</div>
+        <div className="font-display text-lg font-semibold leading-tight sm:text-xl" style={{ color: id === user ? inkOf(id) : undefined }}>{teamName(id)}</div>
+        <div className="mt-0.5 text-xs text-muted">{teamShort(id)} · {where}{id === user ? " · you" : ""}</div>
       </div>
     </div>
   );
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-violet/30" style={{ background: `linear-gradient(110deg, ${inkOf(n.home)}2b, transparent 42%, transparent 58%, ${inkOf(n.away)}2b), #151B2C` }}>
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5 sm:px-5">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-cyan">Next match</p>
-        <p className={cn("truncate text-[11px] font-bold uppercase tracking-wider", n.stage === "LEAGUE" ? "text-muted" : "text-warning")}>{stageText}</p>
+    <div className="relative overflow-hidden rounded-md border border-line bg-card">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 sm:px-5">
+        <h3 className="font-display text-lg font-semibold">Next match</h3>
+        <p className={cn("truncate text-sm", n.stage === "LEAGUE" ? "text-muted" : "font-semibold text-accent")}>{stageText}</p>
       </div>
       <div className="flex items-center justify-center gap-3 px-4 py-5 sm:gap-6 sm:px-6">
         {sideBlock(n.home, "Home")}
-        <span className="shrink-0 font-gaming text-3xl font-bold text-white/30">VS</span>
+        <span className="shrink-0 font-display text-2xl font-semibold text-subtle">v</span>
         {sideBlock(n.away, "Away")}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-white/[0.06] bg-black/15 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-line bg-bg-2 px-4 py-3">
         {d.nextAction === "ADVANCE" ? (
           <>
-            <Button onClick={onAdvance} loading={advancing}><FastForward className="h-4 w-4" /> Simulate to my next match</Button>
+            <Button onClick={onAdvance} loading={advancing}><FastForward className="h-4 w-4" /> Simulate to my match</Button>
             <span className="text-xs text-muted">{n.pendingAiBefore} AI fixture{n.pendingAiBefore === 1 ? "" : "s"} to play first</span>
           </>
         ) : (
@@ -114,7 +113,7 @@ export function SeasonDashboard({ id }: { id: string }) {
   const completed = s.status === "COMPLETED";
   const playoffsReached = d.fixtures.some((f) => f.stage !== "LEAGUE") || d.playoffs.leagueComplete;
   const tabs: { id: Tab; label: string; icon?: React.ReactNode }[] = [
-    ...(completed && s.championTeamId ? [{ id: "champion" as Tab, label: "Champion", icon: <Trophy className="h-4 w-4 text-warning" aria-hidden /> }] : []),
+    ...(completed && s.championTeamId ? [{ id: "champion" as Tab, label: "Champion" }] : []),
     { id: "overview", label: "Overview" }, { id: "fixtures", label: "Fixtures & results" }, { id: "table", label: "Points table" },
     ...(playoffsReached ? [{ id: "playoffs" as Tab, label: "Playoffs" }] : []),
     { id: "stats", label: "Stats" }, { id: "squad", label: "Squad" },
@@ -129,7 +128,7 @@ export function SeasonDashboard({ id }: { id: string }) {
     <LeagueDataProvider datasetId={s.datasetId} fallback={<SeasonSkeleton />}>
     <div className="space-y-6 pb-12">
       <div className="space-y-3">
-        <BackLink href="/league">League hub</BackLink>
+        <BackLink href="/league">League</BackLink>
         <SeasonHero user={user} status={s.status} action={s.status === "ACTIVE" ? <Button variant="ghost" size="sm" onClick={() => setConfirmAbandon(true)}><Flag className="h-4 w-4" /> Abandon season</Button> : null}
           subtitle={<>{s.overs}-over {s.length === "QUICK" ? "Quick" : "Full"} season · {DIFFICULTY_LABEL[s.difficulty]}{completed && s.championTeamId ? <> · Champions: <TeamNameText id={s.championTeamId} className="font-semibold text-warning" /></> : null}</>}>
           <ProgressLine done={d.progress.completed} total={d.progress.total} />
@@ -153,13 +152,13 @@ export function SeasonDashboard({ id }: { id: string }) {
                 <ChampionBanner teamId={s.championTeamId} onOpen={() => setTab("champion")} />
               ) : <NextMatchCard d={d} onAdvance={() => advance.mutate()} advancing={advance.isPending} />}
               <section aria-labelledby="recent-h">
-                <SectionTitle id="recent-h" action={recent.length ? <button onClick={() => setTab("fixtures")} className="inline-flex items-center gap-1 text-sm font-semibold text-violet-soft hover:underline">All fixtures <ArrowRight className="h-4 w-4" /></button> : null}>Recent results</SectionTitle>
+                <SectionTitle id="recent-h" action={recent.length ? <button onClick={() => setTab("fixtures")} className="text-sm font-medium text-muted underline-offset-4 hover:text-accent hover:underline pointer-coarse:py-2">All fixtures</button> : null}>Recent results</SectionTitle>
                 {recent.length ? <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">{recent.map((f) => <FixtureRow key={f.id} f={f} userTeam={user} showMatchday />)}</div>
-                  : <EmptyState mascot="sleep" tone="cyan" title="No results yet" description="Results appear here as fixtures are played or simulated." />}
+                  : <EmptyState mascot="sleep" title="No results yet" description="Results appear here as fixtures are played or simulated." />}
               </section>
             </div>
             <section aria-labelledby="table-h">
-              <SectionTitle id="table-h" action={<button onClick={() => setTab("table")} className="inline-flex items-center gap-1 text-sm font-semibold text-violet-soft hover:underline">Full table <ArrowRight className="h-4 w-4" /></button>}>Points table</SectionTitle>
+              <SectionTitle id="table-h" action={<button onClick={() => setTab("table")} className="text-sm font-medium text-muted underline-offset-4 hover:text-accent hover:underline pointer-coarse:py-2">Full table</button>}>Points table</SectionTitle>
               <PointsTable rows={mini} userTeam={user} compact />
             </section>
           </div>
@@ -168,12 +167,12 @@ export function SeasonDashboard({ id }: { id: string }) {
         {active === "table" && <PointsTable rows={d.table} userTeam={user} pointsNote={pointsNote(d)} />}
         {active === "playoffs" && <PlayoffBracket playoffs={d.playoffs} userTeam={user} />}
         {(active === "stats" || active === "squad") && (
-          statsQ.isLoading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-44 rounded-2xl" />)}</div>
-            : statsQ.error || !statsQ.data ? <EmptyState mascot="oops" title="We can't load stats right now" description="Please try again in a moment." />
+          statsQ.isLoading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-44 rounded-md" />)}</div>
+            : statsQ.error || !statsQ.data ? <EmptyState mascot="oops" title="We can't load stats right now" description="Give it a minute and try again." />
             : active === "stats" ? (
               statsQ.data.players.length === 0 ? <EmptyState mascot="sleep" title="No stats yet" description="Player stats build up as matches are played or simulated." /> : (
                 <div className="space-y-6">
-                  {statsQ.data.provisional && <p className="inline-flex items-center gap-2 rounded-full border border-cyan/25 bg-cyan/[0.07] px-3 py-1 text-xs text-cyan"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cyan" />Season in progress – figures update after every completed match.</p>}
+                  {statsQ.data.provisional && <p className="inline-flex items-center gap-2 rounded-full border border-info/40 bg-info/15 px-3 py-1 text-xs text-info"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-info" />Season in progress – figures update after every completed match.</p>}
                   <Leaders players={statsQ.data.players} overs={s.overs} />
                   <section aria-labelledby="all-h"><SectionTitle id="all-h">All players</SectionTitle><StatsTable players={statsQ.data.players} userTeam={user} /></section>
                 </div>
@@ -184,9 +183,9 @@ export function SeasonDashboard({ id }: { id: string }) {
 
       {confirmAbandon && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="abandon-title">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-bg-2 p-5 shadow-2xl">
-            <h2 id="abandon-title" className="font-display text-lg font-bold">Abandon this season?</h2>
-            <p className="mt-1 text-sm text-muted">It stops counting towards your 3 active seasons and can&apos;t be resumed. Abandoned seasons don&apos;t appear in your history.</p>
+          <div className="w-full max-w-md rounded-md border border-line bg-bg-2 p-5 shadow-[var(--shadow-float)]">
+            <h2 id="abandon-title" className="font-display text-[1.75rem] font-semibold leading-none">Abandon this season?</h2>
+            <p className="mt-2 text-sm text-muted">It stops counting towards your 3 active seasons and can&apos;t be resumed. Abandoned seasons don&apos;t appear in your history.</p>
             {abandon.error && <div className="mt-3"><Alert>{abandon.error instanceof ApiError ? abandon.error.message : "Couldn't abandon – try again."}</Alert></div>}
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setConfirmAbandon(false)} autoFocus>Keep playing</Button>
@@ -203,7 +202,7 @@ export function SeasonDashboard({ id }: { id: string }) {
 /** Hero stat tiles from the user's real table row. */
 export function heroStats(r: { position: number; points: number; won: number; lost: number; tied?: number; played: number; nrr: number }, teams: number): StatItem[] {
   return [
-    { label: "Position", short: "Pos", value: <>{ordinal(r.position)}<span className="ml-1 hidden text-xs font-semibold text-muted sm:inline">/ {teams}</span></>, tone: "accent" },
+    { label: "Position", short: "Pos", value: <>{ordinal(r.position)}<span className="ml-1 hidden font-sans text-xs font-medium text-subtle sm:inline">of {teams}</span></>, tone: "accent" },
     { label: "Points", short: "Pts", value: r.points },
     { label: "Played", short: "P", value: r.played },
     { label: "W–L", hint: "Won – lost", value: `${r.won}–${r.lost}` },
@@ -225,13 +224,13 @@ export function SeasonHero({ user, action, children, eyebrow, status, subtitle }
 export function ChampionBanner({ teamId, onOpen }: { teamId: string; onOpen: () => void }) {
   const L = useLeague();
   return (
-    <button onClick={onOpen} className="group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-warning/35 p-4 text-left transition-colors hover:border-warning/60 sm:p-5" style={{ background: "radial-gradient(120% 140% at 0% 50%, rgb(255 181 71 / 0.18), transparent 60%), #171D2E" }}>
-      <Crest teamId={teamId} size={60} className="drop-shadow-[0_8px_16px_rgba(0,0,0,0.5)]" />
+    <button onClick={onOpen} className="group flex w-full items-center gap-4 rounded-md border border-line border-l-[3px] border-l-accent bg-card p-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-card-hover sm:p-5">
+      <Crest teamId={teamId} size={56} />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-warning"><Trophy className="h-3.5 w-3.5" aria-hidden /> Champions</span>
-        <span className="block break-words font-display text-xl font-bold">{L.teamName(teamId)}</span>
+        <span className="block text-sm font-semibold text-accent">Champions</span>
+        <span className="block break-words font-display text-2xl font-semibold leading-tight">{L.teamName(teamId)}</span>
       </span>
-      <ArrowRight className="h-5 w-5 shrink-0 text-warning transition-transform group-hover:translate-x-0.5" aria-hidden />
+      <ArrowRight className="h-5 w-5 shrink-0 text-subtle transition-colors group-hover:text-fg" aria-hidden />
     </button>
   );
 }

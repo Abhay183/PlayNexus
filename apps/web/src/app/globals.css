@@ -1,43 +1,76 @@
 @import "tailwindcss";
 
+/* ============================================================================================
+   PlayNexus design tokens – "arcade editorial": dark, warm, flat; amber is the one brand colour.
+   See components/ui/README.md for how to use them.
+   ============================================================================================ */
 @theme {
-  --color-bg: #090b14;
-  --color-bg-2: #101525;
-  --color-card: #171d2e;
-  --color-card-hover: #1d2438;
-  --color-line: #252d44;
-  --color-violet: #805cff;
-  --color-violet-soft: #9b80ff;
-  --color-cyan: #00d4ff;
-  --color-success: #22c98a;
-  --color-danger: #ff4d6d;
-  --color-warning: #ffb547;
-  --color-fg: #f7f8fc;
-  --color-muted: #969eb3;
+  /* Surfaces */
+  --color-bg: #111111;
+  --color-bg-2: #161616;
+  --color-card: #1b1b1b;
+  --color-card-hover: #222222;
+  --color-line: #2c2c2c;
+  --color-line-strong: #3a3a3a;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
-  --font-gaming: var(--font-rajdhani), var(--font-jakarta), sans-serif;
+  /* Text */
+  --color-fg: #f2efe9;
+  --color-muted: #9b968d;
+  --color-subtle: #6f6a62;
 
-  --tracking-tight: -0.02em;
-  --radius-card: 14px;
-  --shadow-glow: 0 0 0 1px rgb(128 92 255 / 0.35), 0 8px 30px -8px rgb(128 92 255 / 0.45);
+  /* Brand */
+  --color-accent: #ffb000;
+  --color-accent-ink: #111111;
+  --color-accent-soft: rgb(255 176 0 / 0.12);
+
+  /* Semantic (only where meaning needs it) */
+  --color-success: #3dbb78;
+  --color-danger: #ff5a4e;
+  --color-warning: #ffb000;
+  --color-info: #6ea8ff;
+
+  /* LEGACY aliases – kept only so pages that have not been migrated yet keep rendering.
+     violet -> accent, cyan -> info. Do not use in new code; remove once nothing references them. */
+  --color-violet: #ffb000;
+  --color-violet-soft: #ffc24d;
+  --color-cyan: #6ea8ff;
+
+  /* Type: Archivo for body/UI, Barlow Condensed for display. font-gaming is a legacy alias. */
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-barlow), "Arial Narrow", ui-sans-serif, sans-serif;
+  --font-gaming: var(--font-barlow), "Arial Narrow", ui-sans-serif, sans-serif;
+
+  --text-hero: 4rem;
+  --text-hero--line-height: 1;
+
+  --tracking-tight: -0.01em;
+  /* Legacy radius token (was 14px) – now the card radius. */
+  --radius-card: 6px;
+  /* Floating layers only: menus, dialogs, toasts. */
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.45);
+  /* Legacy: the glow is gone, the token stays so old classes compile to a plain 1px ring. */
+  --shadow-glow: 0 0 0 1px var(--color-line-strong);
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
   --animate-shimmer: shimmer 1.6s linear infinite;
-  --animate-pop: pop 0.28s cubic-bezier(.2,1.4,.4,1);
-  --animate-rise: rise 0.45s cubic-bezier(.2,.8,.2,1) both;
-  --animate-fade: fade 0.3s ease-out both;
-  --animate-zoom: zoom 0.35s cubic-bezier(.2,1.2,.4,1) both;
+  --animate-pop: pop 0.18s ease-out;
+  --animate-rise: rise 0.18s ease-out both;
+  --animate-fade: fade 0.16s ease-out both;
+  --animate-zoom: zoom 0.16s ease-out both;
   --animate-count: count 0.7s cubic-bezier(.2,.9,.3,1) both;
-  --animate-float: float 6s ease-in-out infinite;
-  --animate-glow: glow 2.4s ease-in-out infinite;
+  /* Legacy decorative loops: neutralised (no pulsing/bouncing for decoration). */
+  --animate-float: none;
+  --animate-glow: none;
 
-  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes zoom { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
-  @keyframes count { 0% { opacity: 0; transform: scale(2.2); filter: blur(6px); } 35% { opacity: 1; transform: scale(1); filter: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(.7); } }
-  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-  @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(128 92 255 / .55); } 50% { box-shadow: 0 0 0 10px rgb(128 92 255 / 0); } }
+  @keyframes hero-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes hero-progress { from { width: 0; } to { width: 100%; } }
+  @keyframes zoom { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes count { 0% { opacity: 0; transform: scale(2.2); } 35% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(.7); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 
   @keyframes c4drop { from { transform: translateY(var(--drop, -300%)); } to { transform: none; } }
   @keyframes fadeout { to { opacity: 0; visibility: hidden; } }
@@ -50,58 +83,79 @@
 
 :root {
   color-scheme: dark;
+  /* Height of the phone bottom tab bar (0 on desktop); pages can pad by it. */
+  --mobile-nav-h: 0px;
+}
+@media (max-width: 1023.98px) {
+  :root { --mobile-nav-h: calc(56px + env(safe-area-inset-bottom)); }
 }
 
+/* Base element styles live in the base layer so Tailwind utilities (truncate, hidden, leading-*) always win. */
+@layer base {
 html {
   background: var(--color-bg);
   color: var(--color-fg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   min-height: 100dvh;
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgb(128 92 255 / 0.12), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgb(0 212 255 / 0.07), transparent 60%),
-    var(--color-bg);
-  background-attachment: fixed;
+  background: var(--color-bg);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-x: clip;
+  /* viewport-fit=cover: keep content clear of notches in landscape. Fixed layers pad themselves. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
-h1, h2, h3, h4 { text-wrap: balance; }
-p { text-wrap: pretty; }
+/* text-wrap-style only – the text-wrap shorthand would also reset wrapping and break `truncate`. */
+h1, h2, h3, h4 { text-wrap-style: balance; }
+p { text-wrap-style: pretty; }
+}
 
-::selection { background: rgb(128 92 255 / 0.45); }
+/* Display headings: tight leading. In the base layer so leading-* utilities still win. */
+@layer base {
+  .font-display { line-height: 1.05; }
+}
 
-:focus-visible {
-  outline: 2px solid var(--color-cyan);
-  outline-offset: 2px;
-  border-radius: 6px;
+::selection { background: rgb(255 176 0 / 0.35); color: var(--color-fg); }
+
+/* Keyboard focus: 2px amber, offset 2px. In the base layer so a component can deliberately adjust it
+   with outline utilities (e.g. game stages); don't remove it without a visible replacement. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 /* Thin, unobtrusive scrollbars for horizontal rails */
-.scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-.glass {
-  background: rgb(23 29 46 / 0.6);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+@layer components {
+  /* LEGACY: "glass" is now a plain flat panel (no blur). */
+  .glass { background: var(--color-card); }
+  /* LEGACY: gradient text is gone – renders as the accent colour. */
+  .text-gradient { color: var(--color-accent); background: none; }
 }
+/* LEGACY shim: un-migrated "bg-violet text-white" buttons stay readable on amber. Remove with the aliases. */
+.bg-violet.text-white, .bg-violet-soft.text-white { color: var(--color-accent-ink); }
 
-.text-gradient {
-  background: linear-gradient(90deg, var(--color-violet-soft), var(--color-cyan));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* Select chevron (components/ui/primitives.tsx Select). */
+.pn-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239b968d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #171d2e 0px, #222a40 200px, #171d2e 400px);
+  background: linear-gradient(90deg, #1b1b1b 0px, #242424 200px, #1b1b1b 400px);
   background-size: 800px 100%;
   animation: var(--animate-shimmer);
 }
@@ -124,14 +178,14 @@ html[data-text="112"] { font-size: 112.5%; }
 html[data-text="125"] { font-size: 125%; }
 
 /* Reduced visual effects (also implied by Performance quality): no backdrop blur, no blurred
-   decorative backdrops, no drop shadows (rings are kept), no ambient looping decoration. */
+   decorative backdrops, no drop shadows (borders are kept), no ambient looping decoration,
+   no hover zoom on artwork. */
 html[data-effects="reduced"] *, html[data-effects="reduced"] *::before, html[data-effects="reduced"] *::after {
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important; --tw-shadow: 0 0 #0000 !important; text-shadow: none !important;
 }
 html[data-effects="reduced"] img[class*="blur-"] { display: none !important; }
-html[data-effects="reduced"] .glass { background: rgb(23 29 46 / 0.94); }
-html[data-effects="reduced"] body { background: var(--color-bg); background-attachment: scroll; }
-html[data-effects="reduced"] .animate-float, html[data-effects="reduced"] .animate-glow,
+html[data-effects="reduced"] .glass { background: var(--color-card); }
+html[data-effects="reduced"] [data-art-zoom] { transform: none !important; }
 html[data-effects="reduced"] .mascot-wave, html[data-effects="reduced"] .mascot-blink,
 html[data-effects="reduced"] .mascot-pulse, html[data-effects="reduced"] .mascot-z { animation: none !important; }
 
@@ -145,10 +199,10 @@ html[data-bandwidth="low"] img[class*="blur-"], html[data-bandwidth="low"] [data
   content: attr(data-tip);
   position: absolute; left: 50%; top: calc(100% + 8px); transform: translate(-50%, -4px);
   white-space: nowrap; pointer-events: none; opacity: 0; z-index: 60;
-  padding: 5px 9px; border-radius: 8px; font-size: 12px; font-weight: 500; line-height: 1.2;
-  color: var(--color-fg); background: #1f2740; border: 1px solid var(--color-line);
-  box-shadow: 0 8px 24px -8px rgb(0 0 0 / .6);
-  transition: opacity .15s ease, transform .15s ease;
+  padding: 5px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; line-height: 1.2;
+  color: var(--color-fg); background: #222222; border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-float);
+  transition: opacity .15s ease-out, transform .15s ease-out;
 }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
 /* Edge-aligned variants so tooltips never clip at a container edge. */
@@ -158,7 +212,7 @@ html[data-bandwidth="low"] img[class*="blur-"], html[data-bandwidth="low"] [data
 [data-tip][data-tip-align="end"]:hover::after, [data-tip][data-tip-align="end"]:focus-visible::after { transform: translate(0, 0); }
 @media (hover: none) { [data-tip]::after { display: none; } }
 
-/* Confetti pieces for celebrations (positions/colours set inline). */
+/* Confetti pieces for celebrations (positions/colours set inline). In-game only. */
 .confetti-piece {
   position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0;
   animation: confetti-fall var(--dur, 1.8s) cubic-bezier(.25,.6,.5,1) var(--delay, 0s) forwards;
@@ -178,14 +232,15 @@ html[data-bandwidth="low"] img[class*="blur-"], html[data-bandwidth="low"] [data
 .mascot-z { animation: mascot-z 2.4s ease-in-out infinite; }
 @keyframes mascot-z { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
 
+@layer components {
 /* Launcher toolbar icon button */
 .launcher-btn {
-  display: grid; place-items: center; height: 38px; width: 38px; border-radius: 10px;
-  color: var(--color-muted); transition: background-color .15s, color .15s, transform .1s;
+  display: grid; place-items: center; height: 40px; width: 40px; border-radius: 4px;
+  color: var(--color-muted); transition: background-color .15s ease-out, color .15s ease-out;
 }
-.launcher-btn:hover { background: rgb(255 255 255 / .08); color: var(--color-fg); }
-.launcher-btn:active { transform: scale(.94); }
+.launcher-btn:hover { background: rgb(255 255 255 / .06); color: var(--color-fg); }
 .launcher-btn:disabled { opacity: .35; pointer-events: none; }
+}
 
 /* Games manage their own focus; the page-level focus ring would frame the whole play area. */
 [data-game-stage] :focus, [data-game-stage] :focus-visible { outline: none; }

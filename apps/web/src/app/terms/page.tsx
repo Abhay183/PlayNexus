@@ -1,21 +1,54 @@
 import type { Metadata } from "next";
-import { PageHeading } from "@/components/games/game-browser";
+import { LegalPage } from "@/components/legal-page";
 
-export const metadata: Metadata = { title: "Terms and Conditions", alternates: { canonical: "/terms" } };
+export const metadata: Metadata = { title: "Terms and conditions", alternates: { canonical: "/terms" } };
 
 export default function TermsPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-10 sm:px-6">
-      <PageHeading eyebrow="Legal" title="Terms and Conditions" subtitle="Draft – to be reviewed by a qualified legal professional before public launch." />
-      <div className="space-y-6 text-sm leading-relaxed text-fg/85 [&_h2]:mb-2 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-fg">
-        <section><h2>The service</h2><p>PlayNexus provides free browser games, accounts, leaderboards and community features. Features may change and the service is provided “as is” without guarantees of availability.</p></section>
-        <section><h2>Your account</h2><p>Keep your password secret. You are responsible for activity on your account. One person, one account.</p></section>
-        <section><h2>Fair play</h2><p>Do not cheat, tamper with game requests, exploit bugs, automate play or manipulate rankings. Suspicious scores may be rejected, and accounts that cheat may be suspended or banned.</p></section>
-        <section><h2>Community conduct</h2><p>No harassment, hate speech, spam, impersonation or illegal content in usernames, profiles, reviews or messages. We may remove content and restrict accounts that break these rules.</p></section>
-        <section><h2>No gambling</h2><p>PlayNexus has no real-money wagering, betting or prizes with monetary value. XP and achievements have no cash value.</p></section>
-        <section><h2>Intellectual property</h2><p>Games, artwork and branding on PlayNexus belong to their respective owners. Do not copy or redistribute them without permission.</p></section>
-        <section><h2>Termination</h2><p>You can stop using the service at any time. We may suspend accounts that violate these terms.</p></section>
-      </div>
-    </div>
+    <LegalPage
+      title="Terms and conditions"
+      intro={<p>The rules for using PlayNexus. By making an account or playing, you agree to them.</p>}
+      note="This is a draft. It will be reviewed by a qualified legal professional before public launch."
+      sections={[
+        {
+          id: "service", title: "The service", body: (
+            <p>PlayNexus provides free browser games, accounts, leaderboards and community features. Features may change, and the service is provided “as is”, without guarantees of availability.</p>
+          ),
+        },
+        {
+          id: "account", title: "Your account", body: (
+            <p>Keep your password secret. You are responsible for activity on your account. One person, one account.</p>
+          ),
+        },
+        {
+          id: "fair-play", title: "Fair play", body: (
+            <>
+              <p>Don&apos;t cheat, tamper with game requests, exploit bugs, automate play or manipulate rankings.</p>
+              <p>Suspicious scores may be rejected, and accounts that cheat may be suspended or banned.</p>
+            </>
+          ),
+        },
+        {
+          id: "conduct", title: "How to behave", body: (
+            <p>No harassment, hate speech, spam, impersonation or illegal content in usernames, profiles, reviews or messages. We may remove content and restrict accounts that break these rules.</p>
+          ),
+        },
+        {
+          id: "gambling", title: "No gambling", body: (
+            <p>PlayNexus has no real-money wagering, betting or prizes with monetary value. XP and achievements have no cash value.</p>
+          ),
+        },
+        {
+          id: "ip", title: "Intellectual property", body: (
+            <p>Games, artwork and branding on PlayNexus belong to their respective owners. Don&apos;t copy or redistribute them without permission.</p>
+          ),
+        },
+        {
+          id: "termination", title: "Ending things", body: (
+            <p>You can stop using the service at any time. We may suspend accounts that break these terms.</p>
+          ),
+        },
+      ]}
+    />
   );
 }

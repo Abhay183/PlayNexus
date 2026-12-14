@@ -15,8 +15,8 @@ import { cn } from "@/lib/format";
 export type SetData = (fn: (d: LeagueDataset) => LeagueDataset) => void;
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const CARD = "#171D2E";
-const cell = "h-9 rounded-md border border-line bg-bg-2 px-2 text-sm text-fg focus:border-violet focus:outline-none focus:ring-2 focus:ring-violet/30 disabled:opacity-70";
+const CARD = "#1b1b1b";
+const cell = "h-9 rounded-md border border-line bg-bg-2 px-2 text-sm text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-70";
 
 /* ------------------------------ colour input ------------------------------ */
 
@@ -26,7 +26,7 @@ export function ColourInput({ id, label, value, onChange }: { id: string; label:
       <label htmlFor={id} className="block text-sm font-medium text-fg/90">{label}</label>
       <div className="flex items-center gap-2">
         <input type="color" aria-label={`${label} picker`} value={HEX.test(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value.toUpperCase())}
-          className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-line bg-bg-2 p-1 disabled:cursor-not-allowed" />
+          className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-line bg-bg-2 p-1 disabled:cursor-not-allowed" />
         <Input id={id} value={value} maxLength={7} onChange={(e) => onChange(e.target.value.trim())} className={cn("h-10 font-mono", !HEX.test(value) && "border-danger")} spellCheck={false} />
       </div>
     </div>
@@ -39,7 +39,7 @@ export function LeagueSection({ data, set }: { data: LeagueDataset; set: SetData
   const lg = (patch: Partial<LeagueDataset["league"]>) => set((d) => ({ ...d, league: { ...d.league, ...patch } }));
   const aw = <K extends keyof LeagueDataset["awards"]>(k: K, patch: Partial<LeagueDataset["awards"][K]>) => set((d) => ({ ...d, awards: { ...d.awards, [k]: { ...d.awards[k], ...patch } } }));
   const cap = (k: "runLeader" | "wicketLeader", title: string, a: CapAward) => (
-    <div id={`sec-awards-${k}`} className="rounded-xl border border-line bg-bg-2/50 p-3">
+    <div id={`sec-awards-${k}`} className="rounded-md border border-line bg-bg-2 p-3">
       <div className="mb-2 flex items-center gap-2"><CapIcon colour={a.colour} size={36} /><span className="text-sm font-semibold" style={{ color: capInk(a.colour) }}>{a.name || title}</span></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={`${title} – name`} htmlFor={`aw-${k}-name`} hint={k === "runLeader" ? "Most runs in the season" : "Most wickets in the season"}><Input id={`aw-${k}-name`} value={a.name} maxLength={40} onChange={(e) => aw(k, { name: e.target.value })} /></Field>
@@ -113,11 +113,11 @@ export function TeamsSection({ data, set, originalTeamIds, readOnly }: { data: L
         const squad = data.players.filter((p) => p.teamId === t.id).length;
         const lowContrast = HEX.test(t.colors.primary) && HEX.test(t.colors.accent) && HEX.test(t.colors.secondary) && [t.colors.primary, t.colors.accent, t.colors.secondary].every((c) => contrast(c, CARD) < 3);
         return (
-          <div key={i} id={`team-${i}`} className="scroll-mt-28 rounded-xl border border-line bg-bg-2/40 p-3 sm:p-4">
+          <div key={i} id={`team-${i}`} className="scroll-mt-28 rounded-md border border-line bg-bg-2 p-3 sm:p-4">
             <div className="mb-3 flex items-center gap-3">
               <Crest team={t} size={52} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-display font-bold">{t.name || <span className="text-muted">Unnamed team</span>}</p>
+                <p className="truncate font-display text-lg font-semibold">{t.name || <span className="text-muted">Unnamed team</span>}</p>
                 <p className="text-xs text-muted">{t.short || "–"} · {squad} player{squad === 1 ? "" : "s"} (needs {DATASET_LIMITS.minSquad}–{DATASET_LIMITS.maxSquad})</p>
               </div>
               {!readOnly && <Button size="sm" variant="danger" onClick={() => remove(i)} aria-label={`Remove ${t.name || t.id}`}><Trash2 size={14} /><span className="hidden sm:inline">Remove</span></Button>}
@@ -139,7 +139,7 @@ export function TeamsSection({ data, set, originalTeamIds, readOnly }: { data: L
         );
       })}
       {!readOnly && (
-        <div className="flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-line p-3">
+        <div className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-line p-3">
           <div className="min-w-48">
             <label htmlFor="copy-squad" className="mb-1 block text-xs text-muted">Start the new team&apos;s squad as a copy of</label>
             <Select id="copy-squad" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
@@ -209,10 +209,10 @@ export function SquadsSection({ data, set, teamId, setTeamId, originalPlayerIds,
         </Select>
         <span className="text-xs text-muted">{rows.length} players · {os} overseas · XI needs ≥1 keeper, ≥5 bowling options, ≤4 overseas</span>
       </div>
-      <div className="relative overflow-x-auto rounded-xl border border-line">
+      <div className="relative overflow-x-auto rounded-md border border-line">
         <table className="w-full min-w-[1180px] text-sm">
           <caption className="sr-only">Players of {team.name}</caption>
-          <thead><tr className="border-b border-line bg-bg-2/60 text-left text-xs text-muted">
+          <thead><tr className="border-b border-line bg-bg-2 text-left text-xs text-muted">
             <th className="p-2 font-medium">Name</th><th className="p-2 font-medium">Short</th><th className="p-2 font-medium">Role</th><th className="p-2 font-medium">Bat</th>
             <th className="p-2 font-medium">Bowling</th><th className="p-2 font-medium">Arm</th><th className="p-2 font-medium">Overseas</th><th className="p-2 font-medium">Nation</th>
             <th className="p-2 font-medium">Age</th>
@@ -230,7 +230,7 @@ export function SquadsSection({ data, set, teamId, setTeamId, originalPlayerIds,
                   <td className="p-1.5"><select aria-label={lbl("batting hand")} className={cn(cell, "w-14")} value={p.bat} onChange={(e) => setPlayer(gi, { bat: e.target.value as Hand })}>{HANDS.map((h) => <option key={h} value={h}>{h}</option>)}</select></td>
                   <td className="p-1.5"><select aria-label={lbl("bowling type")} className={cn(cell, "w-28")} value={p.bowl} onChange={(e) => setPlayer(gi, { bowl: e.target.value as BowlType })}>{BOWL_TYPES.map((b) => <option key={b} value={b}>{b}</option>)}</select></td>
                   <td className="p-1.5"><select aria-label={lbl("bowling arm")} className={cn(cell, "w-14")} value={p.arm || "R"} onChange={(e) => setPlayer(gi, { arm: e.target.value as Hand })}>{HANDS.map((h) => <option key={h} value={h}>{h}</option>)}</select></td>
-                  <td className="p-1.5 text-center"><input type="checkbox" aria-label={lbl("overseas")} className="h-4 w-4 accent-violet" checked={p.overseas} onChange={(e) => setPlayer(gi, { overseas: e.target.checked })} /></td>
+                  <td className="p-1.5 text-center"><input type="checkbox" aria-label={lbl("overseas")} className="h-4 w-4 accent-[#ffb000]" checked={p.overseas} onChange={(e) => setPlayer(gi, { overseas: e.target.checked })} /></td>
                   <td className="p-1.5"><input aria-label={lbl("nation")} className={cn(cell, "w-16 uppercase")} value={p.nation} maxLength={4} onChange={(e) => setPlayer(gi, { nation: e.target.value.toUpperCase() })} /></td>
                   <td className="p-1.5"><input type="number" aria-label={lbl("age")} className={cn(cell, "w-16")} min={DATASET_LIMITS.ageMin} max={DATASET_LIMITS.ageMax} value={p.age} onChange={(e) => setPlayer(gi, { age: num(e.target.value) })} /></td>
                   {RATING_KEYS.map((k) => (
