@@ -22,6 +22,7 @@ The browser only calls the Vercel domain for REST (the session cookie stays firs
 ## 2. Render (API)
 - New -> Blueprint (uses `render.yaml`), or a Docker web service with Dockerfile `apps/api/Dockerfile`, context = repo root.
 - Environment: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `WEB_ORIGIN=https://<app>.vercel.app`, `COOKIE_SECURE=true`, `TRUST_PROXY=2`, `NODE_ENV=production`, optional `SMTP_URL`.
+- Optional Google sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=https://<app>.vercel.app/api/auth/google/callback` (the **Vercel** domain: the callback goes through the web proxy so the session cookie is first-party). The same URI must be listed under "Authorized redirect URIs" on the Google OAuth client. Without all three the Google button is hidden.
 - On every start the container runs `prisma migrate deploy` (via `DIRECT_URL`) and then the API. Health check: `/api/health`.
 - In production the API refuses to start with a local database URL, without `sslmode=require`, or with `COOKIE_SECURE` not `true`.
 - Free plan: the service sleeps after ~15 min idle; the first request then takes ~1 min. Neon free also suspends compute when idle (first query slower).

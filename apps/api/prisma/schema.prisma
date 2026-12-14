@@ -132,6 +132,8 @@ model User {
   email           String     @unique
   username        String     @unique
   passwordHash    String
+  /// Google account id ("sub" claim) once the user signs in with Google. Google-only accounts get an unusable passwordHash.
+  googleSub       String?    @unique
   role            Role       @default(USER)
   status          UserStatus @default(ACTIVE)
   emailVerifiedAt DateTime?

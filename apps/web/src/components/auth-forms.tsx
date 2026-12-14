@@ -9,6 +9,7 @@ import { cn } from "@/lib/format";
 import { safeNext } from "@/lib/safe-next";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Alert, Input } from "@/components/ui/primitives";
+import { GoogleSignIn } from "@/components/google-sign-in";
 
 /* ------------------------------------------------------------------ shared form helpers (also used by settings) */
 
@@ -119,6 +120,7 @@ export function LoginForm() {
       m.mutate();
     }}>
       <Heading title="Log in">Scores, XP and friends are saved to your account.</Heading>
+      <GoogleSignIn label="Continue with Google" />
       <div className="space-y-4">
         {apiError && <Alert>{apiError}</Alert>}
         <FormField label="Email or username" htmlFor="identifier" error={show("identifier")}>
@@ -185,6 +187,7 @@ export function RegisterForm() {
       m.mutate();
     }}>
       <Heading title="Create an account">Free. You can play every single-player game without one; an account keeps your scores.</Heading>
+      <GoogleSignIn label="Sign up with Google" />
       <div className="space-y-4">
         {m.error && !conflict && <Alert>{errorMessage(m.error)}</Alert>}
         <FormField label="Email" htmlFor="email" error={show("email")}>

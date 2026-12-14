@@ -59,6 +59,9 @@ export interface Me {
   role: Role;
   emailVerifiedAt: string | null;
   createdAt: string;
+  /** False for accounts created with Google that never set a password. */
+  hasPassword?: boolean;
+  googleLinked?: boolean;
   profile: {
     displayName: string; avatarUrl: string | null; bio: string | null; country: string | null;
     isPrivate: boolean; showOnlineStatus: boolean; allowMessagesFrom: string; notificationPrefs: Record<string, boolean>;

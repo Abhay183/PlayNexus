@@ -7,8 +7,11 @@ import { MailerService } from "../common/mailer.service";
 import { AuditService } from "../common/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { RegisterDto } from "./auth.dto";
+import { usernameBase, type GoogleProfile } from "./google";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+/** Not an argon2 hash, so password login can never match it. Google-only users can set a password via "Forgot password". */
+export const NO_PASSWORD = "!no-password";
 // A real argon2 hash used to equalise timing when the user does not exist.
 let dummyHash: Promise<string> | null = null;
 
@@ -58,6 +61,57 @@ export class AuthService {
     return this.createSession(user.id, meta);
   }
 
+  /**
+   * Sign in with a verified Google identity:
+   *  1. a user already linked to this Google account → signed in;
+   *  2. a user with the same email → linked, then signed in. If that account's email was never verified,
+   *     whoever created it may not own the address, so its password is cleared and its sessions revoked
+   *     (blocks "pre-registering" someone else's email and keeping access after they link Google);
+   *  3. otherwise a new account is created with a unique username derived from the Google name.
+   */
+  async loginWithGoogle(g: GoogleProfile, meta: { ip?: string; ua?: string }) {
+    let user = await this.prisma.user.findUnique({ where: { googleSub: g.sub } });
+    if (!user) {
+      const byEmail = await this.prisma.user.findUnique({ where: { email: g.email } });
+      if (byEmail) {
+        if (byEmail.googleSub && byEmail.googleSub !== g.sub) throw new ConflictException("This email is linked to a different Google account");
+        const unverified = !byEmail.emailVerifiedAt;
+        const [updated] = await this.prisma.$transaction([
+          this.prisma.user.update({
+            where: { id: byEmail.id },
+            data: { googleSub: g.sub, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), ...(unverified ? { passwordHash: NO_PASSWORD } : {}) },
+          }),
+          ...(unverified ? [this.prisma.authSession.updateMany({ where: { userId: byEmail.id, revokedAt: null }, data: { revokedAt: new Date() } })] : []),
+        ]);
+        user = updated;
+        await this.audit.record(user.id, "auth.google_linked", "User", user.id, unverified ? { passwordCleared: true } : undefined, meta.ip);
+      } else {
+        const username = await this.freeUsername(usernameBase(g));
+        user = await this.prisma.user.create({
+          data: {
+            email: g.email, username, passwordHash: NO_PASSWORD, googleSub: g.sub, emailVerifiedAt: new Date(),
+            profile: { create: { displayName: g.name ?? username } },
+            stats: { create: {} },
+          },
+        });
+        await this.audit.record(user.id, "user.register", "User", user.id, { via: "google" }, meta.ip);
+      }
+    }
+    if (user.status === "BANNED") throw new ForbiddenException("This account has been banned");
+    if (user.status === "SUSPENDED") throw new ForbiddenException("This account is suspended");
+    return this.createSession(user.id, meta);
+  }
+
+  /** `base`, else `base` + 2–4 random digits, whichever is free (case-insensitive, like registration). */
+  private async freeUsername(base: string) {
+    for (let i = 0; i < 8; i++) {
+      const candidate = i === 0 ? base : `${base.slice(0, 16)}${Math.floor(10 ** Math.min(1 + i, 3) + Math.random() * 9 * 10 ** Math.min(1 + i, 3))}`;
+      const taken = await this.prisma.user.findFirst({ where: { username: { equals: candidate, mode: "insensitive" } }, select: { id: true } });
+      if (!taken) return candidate;
+    }
+    return `player_${randomBytes(5).toString("hex")}`;
+  }
+
   private async createSession(userId: string, meta: { ip?: string; ua?: string }) {
     const expiresAt = new Date(Date.now() + config.sessionDays * 86_400_000);
     const session = await this.prisma.authSession.create({
@@ -75,12 +129,14 @@ export class AuthService {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
-        id: true, email: true, username: true, role: true, emailVerifiedAt: true, createdAt: true,
+        id: true, email: true, username: true, role: true, emailVerifiedAt: true, createdAt: true, passwordHash: true, googleSub: true,
         profile: { select: { displayName: true, avatarUrl: true, bio: true, country: true, isPrivate: true, showOnlineStatus: true, allowMessagesFrom: true, notificationPrefs: true } },
         stats: { select: { xp: true, level: true, currentStreak: true } },
       },
     });
-    return user;
+    // Never send the hash or the Google id to the browser; only whether each sign-in method is set up.
+    const { passwordHash, googleSub, ...rest } = user;
+    return { ...rest, hasPassword: passwordHash !== NO_PASSWORD, googleLinked: !!googleSub };
   }
 
   /** Short-lived token the browser uses to authenticate its Socket.IO connection. */

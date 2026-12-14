@@ -23,7 +23,19 @@ export const config = {
     if (!Number.isInteger(n) || n < 0 || n > 5) throw new Error("TRUST_PROXY must be an integer 0-5");
     return n;
   },
+  /**
+   * Sign in with Google (optional). All three must be set, or the feature stays off and the button is hidden.
+   * GOOGLE_REDIRECT_URI is the web domain's proxied callback, e.g. https://<app>.vercel.app/api/auth/google/callback,
+   * so the session cookie is set first-party exactly like a password login.
+   */
+  get google() {
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI?.trim();
+    return clientId && clientSecret && redirectUri ? { clientId, clientSecret, redirectUri } : null;
+  },
   sessionCookie: "pn_session",
+  oauthCookie: "pn_oauth",
   sessionDays: 30,
   csrfHeader: "x-playnexus-client",
 };
@@ -31,6 +43,9 @@ export const config = {
 export function assertConfig() {
   void config.jwtSecret;
   void config.trustProxy;
+  const g = config.google;
+  if (g && !/^https?:\/\/[^/]+\/api\/auth\/google\/callback$/.test(g.redirectUri)) throw new Error("GOOGLE_REDIRECT_URI must end in /api/auth/google/callback");
+  if (g && config.isProd && !g.redirectUri.startsWith("https://")) throw new Error("GOOGLE_REDIRECT_URI must use https in production");
   const db = required("DATABASE_URL");
   required("DIRECT_URL"); // prisma migrate; same as DATABASE_URL when no pooler is used
   // ALLOW_LOCAL_PROD=true only for the docker-compose "full" profile (production build against the local Postgres).

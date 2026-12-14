@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Alert, Avatar, Input, Select, Switch, Textarea } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import { describedBy, errorMessage, FormField, PASSWORD_RE, PASSWORD_RULE, PasswordInput, USERNAME_RE } from "@/components/auth-forms";
@@ -200,6 +200,14 @@ function SecuritySection({ me }: { me: Me }) {
         )}
       </div>
       {resend.error && <div className="-mt-3 mb-5"><Alert>{errorMessage(resend.error)}</Alert></div>}
+      {me.googleLinked && <p className="-mt-2 mb-5 text-sm text-muted">Google sign-in is linked to this account.</p>}
+      {me.hasPassword === false ? (
+        <div className="rounded-md border border-line bg-bg-2 p-4 text-sm">
+          <p>You sign in with Google, so this account has no password yet.</p>
+          <p className="mt-1 text-muted">To log in with your email and a password as well, set one with a reset link sent to {me.email}.</p>
+          <LinkButton href="/forgot-password" variant="secondary" size="sm" className="mt-3">Set a password</LinkButton>
+        </div>
+      ) : (<>
       {/* Hidden username field so password managers file the new password under the right account. */}
       <form className="space-y-5" noValidate onSubmit={(e) => { e.preventDefault(); setSubmitted(true); if (!errors.next && !errors.confirm && f.current) m.mutate(); }}>
         <input type="text" name="username" autoComplete="username" value={me.username} readOnly hidden />
@@ -218,6 +226,7 @@ function SecuritySection({ me }: { me: Me }) {
         {m.error && !wrongCurrent && <Alert>{errorMessage(m.error)}</Alert>}
         <Button type="submit" variant="secondary" loading={m.isPending}>Change password</Button>
       </form>
+      </>)}
     </Section>
   );
 }

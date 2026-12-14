@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Logger, NotFoundException, Post, Query, Req, Res } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { config } from "../common/config";
@@ -6,12 +7,17 @@ import { CurrentUser, RequireAuth } from "../common/decorators";
 import type { AuthUser } from "../common/types";
 import { ChangePasswordDto, ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto, VerifyEmailDto } from "./auth.dto";
 import { AuthService } from "./auth.service";
+import { authUrl, exchangeCode, randomToken, safeNext } from "./google";
+
+interface OAuthState { typ: "oauth"; state: string; verifier: string; next: string }
+const OAUTH_PATH = "/api/auth/google";
 
 const AUTH_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  private readonly log = new Logger("GoogleAuth");
+  constructor(private auth: AuthService, private jwt: JwtService) {}
 
   private setCookie(res: Response, token: string, expires: Date) {
     res.cookie(config.sessionCookie, token, {
@@ -42,6 +48,51 @@ export class AuthController {
     const { token, expiresAt } = await this.auth.login(dto.identifier, dto.password, this.meta(req));
     this.setCookie(res, token, expiresAt);
     return { ok: true };
+  }
+
+  /** Which sign-in providers are configured, so the web can show or hide their buttons. */
+  @Get("providers")
+  providers() {
+    return { google: !!config.google };
+  }
+
+  /** Step 1: send the browser to Google. State + PKCE verifier live in a signed, short-lived cookie. */
+  @Get("google")
+  @Throttle(AUTH_LIMIT)
+  async google(@Query("next") next: string | undefined, @Res() res: Response) {
+    const g = config.google;
+    if (!g) throw new NotFoundException();
+    const st: OAuthState = { typ: "oauth", state: randomToken(), verifier: randomToken(), next: safeNext(next) };
+    const token = await this.jwt.signAsync(st, { expiresIn: "10m" });
+    res.cookie(config.oauthCookie, token, { httpOnly: true, secure: config.cookieSecure, sameSite: "lax", path: OAUTH_PATH, maxAge: 10 * 60_000 });
+    res.redirect(302, authUrl(g, st.state, st.verifier));
+  }
+
+  /** Step 2: Google sends the browser back here (through the web domain's /api proxy). */
+  @Get("google/callback")
+  @Throttle(AUTH_LIMIT)
+  async googleCallback(@Query("code") code: string | undefined, @Query("state") state: string | undefined, @Query("error") error: string | undefined, @Req() req: Request, @Res() res: Response) {
+    const g = config.google;
+    if (!g) throw new NotFoundException();
+    const fail = (reason: string) => res.redirect(302, `/login?error=${encodeURIComponent(reason)}`);
+    const raw = req.cookies?.[config.oauthCookie] as string | undefined;
+    res.clearCookie(config.oauthCookie, { path: OAUTH_PATH });
+    if (error) return fail(error === "access_denied" ? "google_cancelled" : "google_failed");
+    let st: OAuthState | null = null;
+    try { st = raw ? await this.jwt.verifyAsync<OAuthState>(raw) : null; } catch { st = null; }
+    if (!st || st.typ !== "oauth" || !code || !state || state !== st.state) return fail("google_expired");
+    try {
+      const profile = await exchangeCode(g, code, st.verifier);
+      const { token, expiresAt } = await this.auth.loginWithGoogle(profile, this.meta(req));
+      this.setCookie(res, token, expiresAt);
+      return res.redirect(302, st.next);
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 403) return fail("account_blocked");
+      if (status === 409) return fail("google_conflict");
+      this.log.warn(`Google sign-in failed: ${(e as Error).message}`);
+      return fail("google_failed");
+    }
   }
 
   @Post("logout")
