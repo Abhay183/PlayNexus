@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 // Server-side address of the NestJS API. The browser never talks to it directly
 // for REST: /api/* is proxied so the session cookie stays first-party.
-const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
+// Trailing slashes are stripped: "https://api.example.com/" would otherwise produce "//api/..." paths, which some hosts
+// answer with a redirect back to /api/... on this site – an endless redirect loop.
+const API_INTERNAL_URL = (process.env.API_INTERNAL_URL?.trim() || "http://localhost:4000").replace(/\/+$/, "");
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },

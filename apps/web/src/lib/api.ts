@@ -14,7 +14,7 @@ const isServer = typeof window === "undefined";
 
 function baseUrl() {
   if (!isServer) return "";
-  return process.env.API_INTERNAL_URL ?? "http://localhost:4000";
+  return (process.env.API_INTERNAL_URL?.trim() || "http://localhost:4000").replace(/\/+$/, "");
 }
 
 function messageFrom(body: unknown, fallback: string): string {

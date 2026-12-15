@@ -21,7 +21,7 @@ const SOCKET_URL = resolveSocketUrl(process.env.NEXT_PUBLIC_SOCKET_URL);
  * browser dial its own machine. Treat that as "realtime not configured" unless the page itself is served from localhost.
  */
 function resolveSocketUrl(configured: string | undefined): string | null {
-  const url = configured?.trim() || (process.env.NODE_ENV === "production" ? null : "http://localhost:4000");
+  const url = (configured?.trim() || (process.env.NODE_ENV === "production" ? "" : "http://localhost:4000")).replace(/\/+$/, "") || null;
   if (!url || process.env.NODE_ENV !== "production") return url;
   const local = (h: string) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
   try {
