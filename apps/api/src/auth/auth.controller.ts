@@ -121,8 +121,7 @@ export class AuthController {
   @HttpCode(200)
   @Throttle(AUTH_LIMIT)
   async verifyEmail(@Body() dto: VerifyEmailDto) {
-    await this.auth.verifyEmail(dto.token);
-    return { ok: true };
+    return { ok: true, ...(await this.auth.verifyEmail(dto.token)) };
   }
 
   @Post("resend-verification")

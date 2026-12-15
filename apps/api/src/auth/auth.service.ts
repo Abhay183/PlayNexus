@@ -169,13 +169,20 @@ export class AuthService {
     return this.mailer.send(email, mail.verifyEmail(username, `${origin}/verify-email?token=${raw}`, origin));
   }
 
-  async verifyEmail(raw: string) {
+  /**
+   * Confirms the address behind a verification link. Opening a link again (double click, a mail app pre-opening
+   * links to scan them, another tab) is not an error once the account is confirmed: it reports `alreadyVerified`.
+   */
+  async verifyEmail(raw: string): Promise<{ alreadyVerified: boolean; username: string }> {
+    const t = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash: sha256(raw) }, select: { purpose: true, usedAt: true, user: { select: { username: true, emailVerifiedAt: true } } } });
+    if (t?.purpose === "verify" && t.usedAt && t.user.emailVerifiedAt) return { alreadyVerified: true, username: t.user.username };
     const userId = await this.consumeToken(raw, "verify");
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, username: true, emailVerifiedAt: true } });
-    if (user.emailVerifiedAt) return;
+    if (user.emailVerifiedAt) return { alreadyVerified: true, username: user.username };
     await this.prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
     await this.audit.record(userId, "auth.email_verified", "User", userId);
     await this.mailer.send(user.email, mail.welcome(user.username, config.webOrigins[0]));
+    return { alreadyVerified: false, username: user.username };
   }
 
   /** Always resolves the same way so the endpoint cannot be used to enumerate accounts. */

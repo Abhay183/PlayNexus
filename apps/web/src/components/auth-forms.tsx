@@ -322,44 +322,6 @@ export function ResetForm() {
   );
 }
 
-/* ------------------------------------------------------------------ verify email */
-
-export function VerifyEmail() {
-  const params = useSearchParams();
-  const token = params.get("token") ?? "";
-  const qc = useQueryClient();
-  // A button, not an automatic request on load: mail scanners that pre-open links shouldn't use up the token.
-  const m = useMutation({ mutationFn: () => api("/auth/verify-email", { json: { token } }), onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }) });
-  if (!token) {
-    return (
-      <div>
-        <Heading title="This link is incomplete" />
-        <Alert>The verification link is missing part of its address. Open it again from the email, or send a new one from Settings.</Alert>
-        <LinkButton href="/settings" variant="secondary" className="mt-6">Go to settings</LinkButton>
-      </div>
-    );
-  }
-  if (m.isSuccess) {
-    return (
-      <div>
-        <Heading title="Email confirmed" />
-        <p role="status" className="text-sm text-muted">Thanks. Your address is verified.</p>
-        <LinkButton href="/" className="mt-6">Go to the games</LinkButton>
-      </div>
-    );
-  }
-  return (
-    <div>
-      <Heading title="Confirm your email">One click and your address is verified for your PlayNexus account.</Heading>
-      <div className="space-y-4">
-        {m.error && <Alert>{errorMessage(m.error)}</Alert>}
-        <Button size="lg" className="w-full" onClick={() => m.mutate()} loading={m.isPending}>{m.isPending ? "Confirming…" : "Confirm email"}</Button>
-      </div>
-      <p className="mt-6 border-t border-line pt-5 text-sm text-muted">Link expired? Send a new one from <Link href="/settings" className={textLink}>settings</Link>.</p>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ check your inbox (after sign-up) */
 
 export function CheckEmail() {

@@ -75,6 +75,7 @@
   @keyframes c4drop { from { transform: translateY(var(--drop, -300%)); } to { transform: none; } }
   @keyframes fadeout { to { opacity: 0; visibility: hidden; } }
   @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes verify-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
   @keyframes shimmer {
     from { background-position: -400px 0; }
     to { background-position: 400px 0; }
