@@ -56,7 +56,7 @@ export interface ClipDef {
   aim?: boolean;
   keys: Key[];
 }
-interface Clip { name: string; dur: number; loop: boolean; mark: number; aim: boolean; times: number[]; vals: Float32Array[] }
+interface Clip { name: string; dur: number; loop: boolean; mark: number; aim: boolean; times: number[]; vals: Float32Array[]; tans: Float32Array[] }
 
 const S = { lean: 0.32, hipFL: 0.25, hipFR: 0.2, kneeL: 0.42, kneeR: 0.4, hipAL: 0.16, hipAR: 0.14, headY: 1.32, headP: 0.12, twist: 0.12, ik: 1, hx: 0.06, hy: 0.3, hz: -0.22, batYaw: 2.2, batPitch: -1.25, batFace: 0 };
 const BACKLIFT = { ...S, hx: 0.12, hy: 0.12, hz: 0.18, batYaw: 2.6, batPitch: 0.55, twist: 0.05 };
@@ -66,7 +66,14 @@ const UMP = { shFL: 0.35, shFR: 0.35, elbL: 1.25, elbR: 1.25, shAL: -0.25, shAR:
 
 /** Every clip. Times in seconds. */
 export const CLIPS: Record<string, ClipDef> = {
-  idle: { dur: 3, loop: true, keys: [[0, {}], [1.5, { lean: 0.03, elbL: 0.25, elbR: 0.25 }], [3, {}]] },
+  // Relaxed stand: weight drifts onto the right leg and back, shoulders settle, head looks around a little.
+  idle: { dur: 6, loop: true, keys: [
+    [0, { hipAL: 0.06, hipAR: 0.04 }],
+    [1.6, { lean: 0.03, side: 0.03, bodyR: -0.025, kneeL: 0.16, kneeR: 0.04, elbL: 0.26, elbR: 0.24, headY: 0.12 }],
+    [3, { lean: 0.02, elbL: 0.24, elbR: 0.26, headY: 0.05 }],
+    [4.4, { lean: 0.035, side: -0.02, bodyR: 0.02, kneeL: 0.05, kneeR: 0.13, elbL: 0.22, elbR: 0.27, headY: -0.1, headP: 0.04 }],
+    [6, { hipAL: 0.06, hipAR: 0.04 }],
+  ] },
   // ---------------- batter
   stance: { dur: 2, loop: true, keys: [[0, S], [1, { ...S, hz: -0.2, kneeL: 0.45, kneeR: 0.43 }], [2, S]] },
   trigger: { dur: 0.5, keys: [[0, S], [0.22, { ...S, rt: 0.06, hz: -0.05, batPitch: -0.2, batYaw: 2.5 }], [0.5, BACKLIFT]] },
@@ -237,7 +244,28 @@ function compile(name: string, def: ClipDef): Clip {
     for (const key in k) v[P[key as PoseKey]] = k[key as PoseKey]!;
     times.push(t); vals.push(v); prev = v;
   }
-  return { name, dur: def.dur, loop: !!def.loop, mark: def.mark ?? 0, aim: !!def.aim, times, vals };
+  return { name, dur: def.dur, loop: !!def.loop, mark: def.mark ?? 0, aim: !!def.aim, times, vals, tans: tangents(times, vals) };
+}
+
+/**
+ * Monotone cubic (Fritsch–Butland) tangents per key and channel. Motion flows *through* interior keys
+ * with continuous velocity instead of stopping at each one, but never overshoots a key: a key that is a
+ * local extreme, or that holds the previous value, gets a zero tangent. Clips start and end at rest.
+ */
+function tangents(times: number[], vals: Float32Array[]): Float32Array[] {
+  const n = times.length;
+  const out = vals.map(() => new Float32Array(POSE_SIZE));
+  for (let i = 1; i < n - 1; i++) {
+    const h0 = times[i] - times[i - 1], h1 = times[i + 1] - times[i];
+    if (h0 <= 0 || h1 <= 0) continue;
+    for (let j = 0; j < POSE_SIZE; j++) {
+      if (j === P.ik) continue;
+      const d0 = (vals[i][j] - vals[i - 1][j]) / h0, d1 = (vals[i + 1][j] - vals[i][j]) / h1;
+      if (d0 * d1 <= 0) continue;
+      out[i][j] = (3 * (h0 + h1)) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1);
+    }
+  }
+  return out;
 }
 
 const COMPILED = new Map<string, Clip>();
@@ -261,9 +289,16 @@ export function sampleClip(name: string, t: number, out: Pose, aim = 0): Pose {
   else {
     let i = 0;
     while (i < n - 2 && tt >= c.times[i + 1]) i++;
-    const k = smooth((tt - c.times[i]) / (c.times[i + 1] - c.times[i]));
-    const a = c.vals[i], b = c.vals[i + 1];
-    for (let j = 0; j < POSE_SIZE; j++) out[j] = a[j] + (b[j] - a[j]) * k;
+    const h = c.times[i + 1] - c.times[i];
+    const u = (tt - c.times[i]) / h;
+    const a = c.vals[i], b = c.vals[i + 1], ma = c.tans[i], mb = c.tans[i + 1];
+    // Cubic Hermite basis; with zero tangents this is exactly the old smoothstep ease.
+    const u2 = u * u, u3 = u2 * u;
+    const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = 1 - h00, h11 = u3 - u2;
+    const k = smooth(u);
+    for (let j = 0; j < POSE_SIZE; j++) {
+      out[j] = j === P.ik ? a[j] + (b[j] - a[j]) * k : h00 * a[j] + h10 * h * ma[j] + h01 * b[j] + h11 * h * mb[j];
+    }
   }
   if (c.aim && aim) {
     const k = span(tt, c.mark, c.mark + 0.3);
@@ -279,25 +314,48 @@ export type Gait = "walk" | "jog" | "run" | "sprint" | "shuffle" | "back";
 export const GAIT_SPEED: Record<Gait, number> = { walk: 1.5, jog: 3.6, run: 6.2, sprint: 8, shuffle: 2.2, back: 2.4 };
 const STRIDE: Record<Gait, number> = { walk: 1.5, jog: 2.4, run: 3.4, sprint: 4.0, shuffle: 1.4, back: 1.3 };
 
-/** Writes a locomotion cycle for `dist` metres travelled (foot-locked phase) at intensity `k` (0 = standing). */
+/**
+ * Writes a locomotion cycle for `dist` metres travelled (foot-locked phase) at intensity `k` (0 = standing).
+ * Beyond the basic leg / arm swing it adds what makes a stride read as human: the swing knee folds most at
+ * mid-swing, the stance knee absorbs the landing, the pelvis rolls and the chest counter-rotates over the
+ * planted leg, elbows pump harder on the forward swing, the head stays level and the body bobs twice per
+ * cycle (lowest just after each foot strike).
+ */
 export function sampleGait(g: Gait, dist: number, k: number, out: Pose): Pose {
   basePose(out);
   const ph = (dist / STRIDE[g]) * Math.PI * 2;
   const s = Math.sin(ph), c = Math.cos(ph);
   const a = g === "walk" ? 0.45 : g === "jog" ? 0.65 : g === "shuffle" ? 0.3 : g === "back" ? -0.4 : g === "run" ? 0.85 : 1.0;
-  const amp = a * k;
+  const amp = a * k, mag = Math.abs(amp);
+  const walk = g === "walk";
   out[P.hipFL] = s * amp * 0.85;
   out[P.hipFR] = -s * amp * 0.85;
-  out[P.kneeL] = 0.1 + Math.max(0, -c) * Math.abs(amp) * 1.4 + (g === "walk" ? 0 : 0.25 * k);
-  out[P.kneeR] = 0.1 + Math.max(0, c) * Math.abs(amp) * 1.4 + (g === "walk" ? 0 : 0.25 * k);
+  // Swing knee: folds through mid-swing (higher heel recovery the faster the gait). Stance knee: a small
+  // flex just after the foot strike (shock absorption) instead of a locked leg.
+  const fold = walk ? 1.0 : 1.55;
+  const swingL = Math.max(0, -c), swingR = Math.max(0, c);
+  const loadL = Math.max(0, s) * Math.max(0, c), loadR = Math.max(0, -s) * Math.max(0, -c);
+  out[P.kneeL] = 0.1 + swingL * swingL * mag * fold + loadL * (walk ? 0.25 : 0.45) * k + (walk ? 0 : 0.2 * k);
+  out[P.kneeR] = 0.1 + swingR * swingR * mag * fold + loadR * (walk ? 0.25 : 0.45) * k + (walk ? 0 : 0.2 * k);
+  // Arms: opposite to the legs; elbows bend more as the arm comes forward.
   out[P.shFL] = -s * amp * 0.8;
   out[P.shFR] = s * amp * 0.8;
-  out[P.elbL] = 0.3 + (g === "walk" ? 0.1 : 1.1) * k;
-  out[P.elbR] = 0.3 + (g === "walk" ? 0.1 : 1.1) * k;
+  const elb = walk ? 0.12 : 1.05;
+  out[P.elbL] = 0.3 + elb * k + Math.max(0, -s) * mag * (walk ? 0.15 : 0.35);
+  out[P.elbR] = 0.3 + elb * k + Math.max(0, s) * mag * (walk ? 0.15 : 0.35);
+  out[P.shAL] = 0.1 + (walk ? 0 : 0.08 * k);
+  out[P.shAR] = 0.1 + (walk ? 0 : 0.08 * k);
   out[P.lean] = (g === "back" ? -0.05 : 0.04 + 0.2 * Math.abs(a)) * k;
-  out[P.hop] = (g === "walk" ? 0.015 : 0.07 * Math.abs(a)) * Math.abs(s) * k;
-  out[P.twist] = s * 0.12 * amp;
-  if (g === "shuffle") { out[P.hipAL] = 0.15 + 0.12 * s * k; out[P.hipAR] = 0.15 - 0.12 * s * k; out[P.lean] = 0.4; out[P.kneeL] += 0.4; out[P.kneeR] += 0.4; }
+  // Vertical bob at twice the stride frequency, lowest just after each foot strike.
+  const bob = 0.5 - 0.5 * Math.cos(2 * ph - 0.6);
+  out[P.hop] = (walk ? 0.022 : 0.075 * Math.abs(a)) * bob * k;
+  // Pelvis rotation follows the swing leg, the chest counter-rotates, the head stays on target.
+  out[P.twist] = s * 0.16 * amp;
+  out[P.bodyR] = c * (walk ? 0.035 : 0.05) * k;
+  out[P.side] = -c * (walk ? 0.03 : 0.045) * k;
+  out[P.headY] = -s * 0.1 * amp;
+  out[P.headP] = (walk ? 0 : -0.12) * k;
+  if (g === "shuffle") { out[P.hipAL] = 0.15 + 0.12 * s * k; out[P.hipAR] = 0.15 - 0.12 * s * k; out[P.lean] = 0.4; out[P.kneeL] += 0.4; out[P.kneeR] += 0.4; out[P.bodyR] = 0; }
   return out;
 }
 

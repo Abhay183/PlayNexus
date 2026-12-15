@@ -246,7 +246,7 @@ export class GameScene3D {
   /** Place an actor for this frame (created on first use). Actors not placed in a frame are hidden. */
   place(id: string, kind: ActorKind, side: ActorSide, pose: Pose, x: number, y: number, yaw: number, mirror = false, player = id): Rig {
     let r = this.rigs.get(id);
-    if (!r || r.kind !== kind) {
+    if (!r || r.kind !== kind || r.humanV !== this.assets.humanV) {
       if (r) { this.scene.remove(r.root, r.blob); r.dispose(); }
       r = new Rig(this.assets, kind, side, this.blobMat);
       r.setDetail(this.quality);
@@ -527,6 +527,7 @@ export class GameScene3D {
 
   private applyQuality() {
     const q = this.quality;
+    if (q !== "low") this.assets.ensureHumans();
     this.stadium.setQuality(q);
     for (const r of this.rigs.values()) r.setDetail(q);
     this.ball.castShadow = q === "high";

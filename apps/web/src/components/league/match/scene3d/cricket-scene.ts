@@ -900,8 +900,8 @@ export class CricketScene {
 
   private rigFor(tr: Track): Rig {
     let r = this.rigs.get(tr.id);
-    if (!r || r.kind !== tr.kind) {
-      if (r) { this.scene.remove(r.root, r.blob); r.dispose(); }
+    if (!r || r.kind !== tr.kind || r.humanV !== this.assets.humanV) {
+      if (r) { this.scene.remove(r.root, r.blob); r.dispose(); this.rigNumbers.delete(tr.id); }
       r = new Rig(this.assets, tr.kind, tr.side, this.blobMat);
       r.setDetail(this.quality);
       this.rigs.set(tr.id, r);
@@ -1033,6 +1033,7 @@ export class CricketScene {
 
   private applyQuality() {
     const q = this.quality;
+    if (q !== "low") this.assets.ensureHumans();
     this.stadium.setQuality(q);
     for (const r of this.rigs.values()) r.setDetail(q);
     this.ball.castShadow = q === "high";
