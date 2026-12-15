@@ -14,7 +14,26 @@ let socket: Socket | null = null;
  * an always-on API host – serverless hosts can't keep WebSocket connections). Without it, realtime is simply off:
  * pages fall back to polling and nothing tries to reach localhost.
  */
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || (process.env.NODE_ENV === "production" ? null : "http://localhost:4000");
+const SOCKET_URL = resolveSocketUrl(process.env.NEXT_PUBLIC_SOCKET_URL);
+
+/**
+ * A production build pointed at localhost (NEXT_PUBLIC_SOCKET_URL copied from a local .env) would make every visitor's
+ * browser dial its own machine. Treat that as "realtime not configured" unless the page itself is served from localhost.
+ */
+function resolveSocketUrl(configured: string | undefined): string | null {
+  const url = configured?.trim() || (process.env.NODE_ENV === "production" ? null : "http://localhost:4000");
+  if (!url || process.env.NODE_ENV !== "production") return url;
+  const local = (h: string) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+  try {
+    if (local(new URL(url).hostname) && !(typeof window !== "undefined" && local(window.location.hostname))) {
+      if (typeof window !== "undefined") console.error(`NEXT_PUBLIC_SOCKET_URL points at ${url}; set it to the public URL of the always-on API and redeploy.`);
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return url;
+}
 export const realtimeAvailable = SOCKET_URL !== null;
 
 export function getSocket(): Socket | null {
