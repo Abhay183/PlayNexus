@@ -12,6 +12,7 @@ import {
   buildRoundRobin, buildSingleElimination, computeStandings, eliminationRank, placeWinner, RR_POINTS, roundLabel, secureShuffle,
 } from "./bracket";
 import { MAX_PLAYERS, SUPPORTED_FORMATS, type CreateTournamentDto, type SupportedFormat, type UpdateTournamentDto } from "./tournaments.dto";
+import { assertCanPlayOnline } from "../common/verified";
 
 /**
  * Tournaments.
@@ -143,6 +144,7 @@ export class TournamentsService implements OnModuleInit, TournamentRoomHook {
   }
 
   async register(slug: string, userId: string) {
+    await assertCanPlayOnline(this.prisma, userId);
     const t = await this.prisma.tournament.findUnique({ where: { slug }, select: { id: true } });
     if (!t) throw new NotFoundException("Tournament not found");
     await this.prisma.$transaction(async (tx) => {

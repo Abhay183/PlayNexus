@@ -58,6 +58,8 @@ export interface Me {
   username: string;
   role: Role;
   emailVerifiedAt: string | null;
+  /** True when online play needs a confirmed email (server setting). */
+  verificationRequired?: boolean;
   createdAt: string;
   /** False for accounts created with Google that never set a password. */
   hasPassword?: boolean;

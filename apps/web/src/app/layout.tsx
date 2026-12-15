@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Barlow_Condensed } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/header";
+import { VerifyBanner } from "@/components/layout/verify-banner";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Footer } from "@/components/layout/footer";
 import { ToastProvider } from "@/components/ui/toast";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <ToastProvider>
             <Header />
+            <VerifyBanner />
             <main id="main" className="min-h-[60vh]">{children}</main>
             <Footer />
             <MobileNav />

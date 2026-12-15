@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { forwardRef, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -9,7 +9,8 @@ import { cn } from "@/lib/format";
 import { safeNext } from "@/lib/safe-next";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Alert, Input } from "@/components/ui/primitives";
-import { GoogleSignIn } from "@/components/google-sign-in";
+import { GoogleSignIn, useAuthProviders } from "@/components/google-sign-in";
+import { useMe } from "@/lib/hooks";
 
 /* ------------------------------------------------------------------ shared form helpers (also used by settings) */
 
@@ -82,14 +83,15 @@ function focusFirst(form: HTMLFormElement | null) {
   form?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
 }
 
-function useAfterAuth() {
+function useAfterAuth(to?: (next: string) => string) {
   const qc = useQueryClient();
   const router = useRouter();
   const params = useSearchParams();
   return async () => {
     await qc.invalidateQueries({ queryKey: ["me"] });
     qc.removeQueries({ queryKey: ["favorites"] });
-    router.replace(safeNext(params.get("next")));
+    const next = safeNext(params.get("next"));
+    router.replace(to ? to(next) : next);
     router.refresh();
   };
 }
@@ -143,7 +145,8 @@ export function LoginForm() {
 /* ------------------------------------------------------------------ sign up */
 
 export function RegisterForm() {
-  const after = useAfterAuth();
+  // New accounts land on "check your inbox" first; it forwards straight on when the server doesn't send email.
+  const after = useAfterAuth((next) => `/check-email?next=${encodeURIComponent(next)}`);
   const params = useSearchParams();
   const form = useRef<HTMLFormElement>(null);
   const [f, setF] = useState({ email: "", username: "", password: "", confirm: "" });
@@ -353,6 +356,50 @@ export function VerifyEmail() {
         <Button size="lg" className="w-full" onClick={() => m.mutate()} loading={m.isPending}>{m.isPending ? "Confirming…" : "Confirm email"}</Button>
       </div>
       <p className="mt-6 border-t border-line pt-5 text-sm text-muted">Link expired? Send a new one from <Link href="/settings" className={textLink}>settings</Link>.</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ check your inbox (after sign-up) */
+
+export function CheckEmail() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const next = safeNext(params.get("next"));
+  const me = useMe();
+  const providers = useAuthProviders();
+  const [cooldown, setCooldown] = useState(0);
+  const resend = useMutation({
+    mutationFn: () => api<{ ok: boolean; alreadyVerified?: boolean }>("/auth/resend-verification", { method: "POST" }),
+    onSuccess: () => setCooldown(60),
+  });
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+  // Nothing to wait for: not signed in, already verified, or this server doesn't send email.
+  const skip = me.isSuccess && (!me.data || !!me.data.emailVerifiedAt || providers.data?.email === false);
+  useEffect(() => { if (skip) router.replace(me.data ? next : "/login"); }, [skip, me.data, next, router]);
+  if (!me.data || skip) return <p role="status" className="text-sm text-muted">Loading…</p>;
+  return (
+    <div>
+      <Heading title="Check your inbox">
+        We sent a confirmation link to <span className="font-semibold text-fg break-all">{me.data.email}</span>. Open it to confirm your address{me.data.verificationRequired ? " and unlock online play" : ""}.
+      </Heading>
+      <ol className="mb-6 space-y-2 text-sm text-muted">
+        <li>1. Open the email from PlayNexus (check spam or promotions if you don&apos;t see it).</li>
+        <li>2. Click <span className="font-medium text-fg">Confirm email address</span>. The link works for 48 hours.</li>
+      </ol>
+      <div className="space-y-3">
+        {resend.error && <Alert>{errorMessage(resend.error)}</Alert>}
+        {resend.isSuccess && !resend.error && <Alert tone="success">{resend.data?.alreadyVerified ? "Your email is already confirmed." : "A new link is on its way. Older links no longer work."}</Alert>}
+        <LinkButton href={next} size="lg" className="w-full">Continue to PlayNexus</LinkButton>
+        <Button variant="secondary" size="lg" className="w-full" onClick={() => resend.mutate()} loading={resend.isPending} disabled={cooldown > 0}>
+          {cooldown > 0 ? `Resend available in ${cooldown}s` : "Resend the email"}
+        </Button>
+      </div>
+      <p className="mt-6 border-t border-line pt-5 text-sm text-muted">Single-player games work right away. Typed the wrong address? <Link href="/contact" className={textLink}>Contact us</Link> and we&apos;ll fix it.</p>
     </div>
   );
 }

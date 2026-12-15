@@ -67,7 +67,7 @@ export function Room({ code }: { code: string }) {
   const { data: me, isLoading } = useMe();
   const router = useRouter();
   const qc = useQueryClient();
-  const { socket, state: conn } = useSocket(!!me);
+  const { socket, state: conn, retry } = useSocket(!!me);
   const [snap, setSnap] = useState<{ room: RoomState; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
@@ -125,7 +125,17 @@ export function Room({ code }: { code: string }) {
     setTimeout(() => setCopied(null), 1500);
   };
 
-  if (fatal) return <EmptyState mascot="oops" title={fatal} description="Rooms close when everyone leaves or after a period of inactivity." action={<LinkButton href="/multiplayer">Back to lobby</LinkButton>} />;
+  if (fatal) {
+    const verify = /confirm your email/i.test(fatal);
+    return <EmptyState mascot="oops" title={fatal} description={verify ? "Open the link we emailed you, then open this room again. Single-player games work in the meantime." : "Rooms close when everyone leaves or after a period of inactivity."} action={<LinkButton href={verify ? "/check-email?next=/multiplayer" : "/multiplayer"}>{verify ? "Resend the email" : "Back to lobby"}</LinkButton>} />;
+  }
+  if (me && !room && (conn === "error" || conn === "unavailable")) {
+    return (
+      <EmptyState mascot="oops" title="Can't reach the game server"
+        description={conn === "unavailable" ? "Live multiplayer isn't running on this server." : "Check your connection and try again. If it keeps happening, the game server may be restarting – give it a minute."}
+        action={<div className="flex flex-wrap justify-center gap-2">{conn === "error" && <Button onClick={retry}>Try again</Button>}<LinkButton href="/multiplayer" variant="secondary">Back to lobby</LinkButton></div>} />
+    );
+  }
   if (!me || !room) {
     return (
       <div className="grid place-items-center py-28 text-center">

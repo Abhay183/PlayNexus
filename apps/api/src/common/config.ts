@@ -16,7 +16,30 @@ export const config = {
   },
   get webOrigins() { return (process.env.WEB_ORIGIN ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean); },
   get cookieSecure() { return process.env.COOKIE_SECURE === "true"; },
-  get smtpUrl() { return process.env.SMTP_URL || null; },
+  /**
+   * Outgoing email (optional). Either SMTP_URL (smtps://user:pass@host:465) or SMTP_HOST + SMTP_PORT + SMTP_USER + SMTP_PASS.
+   * Without either, emails are logged to the API console in development and skipped in production.
+   */
+  get smtp(): { url: string } | { host: string; port: number; secure: boolean; user?: string; pass?: string } | null {
+    const url = process.env.SMTP_URL?.trim();
+    if (url) return { url };
+    const host = process.env.SMTP_HOST?.trim();
+    if (!host) return null;
+    const port = Number(process.env.SMTP_PORT || 587);
+    const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE.trim() === "true" : port === 465;
+    return { host, port, secure, user: process.env.SMTP_USER?.trim() || undefined, pass: process.env.SMTP_PASS || undefined };
+  },
+  /** Sender shown on every email, e.g. "PlayNexus <no-reply@yourdomain.com>". Must be an address your SMTP provider lets you send from. */
+  get mailFrom() { return process.env.SMTP_FROM?.trim() || "PlayNexus <no-reply@playnexus.local>"; },
+  /**
+   * Whether accounts must confirm their email before playing online (multiplayer rooms, quick match, tournaments).
+   * EMAIL_VERIFICATION_REQUIRED=true|false; defaults to on only when email can actually be sent, so nobody gets locked out.
+   */
+  get emailVerificationRequired() {
+    const v = process.env.EMAIL_VERIFICATION_REQUIRED?.trim();
+    if (v === "true" || v === "false") return v === "true" && !!config.smtp;
+    return !!config.smtp;
+  },
   /** Number of reverse proxies in front of the API (express "trust proxy"); req.ip must be the real client for rate limits. */
   get trustProxy() {
     const n = Number(process.env.TRUST_PROXY ?? 1);
@@ -46,6 +69,9 @@ export function assertConfig() {
   const g = config.google;
   if (g && !/^https?:\/\/[^/]+\/api\/auth\/google\/callback$/.test(g.redirectUri)) throw new Error("GOOGLE_REDIRECT_URI must end in /api/auth/google/callback");
   if (g && config.isProd && !g.redirectUri.startsWith("https://")) throw new Error("GOOGLE_REDIRECT_URI must use https in production");
+  const port = process.env.SMTP_PORT?.trim();
+  if (port && !(Number.isInteger(Number(port)) && Number(port) > 0 && Number(port) < 65536)) throw new Error("SMTP_PORT must be a port number");
+  if (config.smtp && config.isProd && /@playnexus\.local>?$/.test(config.mailFrom)) console.warn("SMTP_FROM is not set: most providers reject mail from no-reply@playnexus.local");
   const db = required("DATABASE_URL");
   required("DIRECT_URL"); // prisma migrate; same as DATABASE_URL when no pooler is used
   // ALLOW_LOCAL_PROD=true only for the docker-compose "full" profile (production build against the local Postgres).

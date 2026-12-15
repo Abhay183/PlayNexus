@@ -4,6 +4,7 @@ import * as argon2 from "argon2";
 import { createHash, randomBytes } from "crypto";
 import { config } from "../common/config";
 import { MailerService } from "../common/mailer.service";
+import * as mail from "../common/email-templates";
 import { AuditService } from "../common/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { RegisterDto } from "./auth.dto";
@@ -36,7 +37,8 @@ export class AuthService {
         stats: { create: {} },
       },
     });
-    await this.sendVerification(user.id, user.email);
+    // Awaited so serverless hosts (Vercel) don't freeze the function before the mail is out; the mailer never throws.
+    await this.sendVerification(user.id, user.email, user.username).catch(() => false);
     await this.audit.record(user.id, "user.register", "User", user.id, undefined, meta.ip);
     return this.createSession(user.id, meta);
   }
@@ -136,7 +138,7 @@ export class AuthService {
     });
     // Never send the hash or the Google id to the browser; only whether each sign-in method is set up.
     const { passwordHash, googleSub, ...rest } = user;
-    return { ...rest, hasPassword: passwordHash !== NO_PASSWORD, googleLinked: !!googleSub };
+    return { ...rest, hasPassword: passwordHash !== NO_PASSWORD, googleLinked: !!googleSub, verificationRequired: config.emailVerificationRequired };
   }
 
   /** Short-lived token the browser uses to authenticate its Socket.IO connection. */
@@ -154,19 +156,26 @@ export class AuthService {
   private async consumeToken(raw: string, purpose: "reset" | "verify") {
     const t = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash: sha256(raw) } });
     if (!t || t.purpose !== purpose || t.usedAt || t.expiresAt < new Date()) throw new BadRequestException("This link is invalid or has expired");
-    await this.prisma.passwordResetToken.update({ where: { id: t.id }, data: { usedAt: new Date() } });
+    // Conditional update so two simultaneous clicks can't both use the same one-time link.
+    const used = await this.prisma.passwordResetToken.updateMany({ where: { id: t.id, usedAt: null }, data: { usedAt: new Date() } });
+    if (used.count !== 1) throw new BadRequestException("This link is invalid or has expired");
     return t.userId;
   }
 
-  async sendVerification(userId: string, email: string) {
+  /** Issues a fresh 48-hour link (older unused ones stop working) and emails it. Resolves false if the mail could not be sent. */
+  async sendVerification(userId: string, email: string, username: string) {
+    const origin = config.webOrigins[0];
     const raw = await this.issueToken(userId, "verify", 48 * 3600_000);
-    const link = `${config.webOrigins[0]}/verify-email?token=${raw}`;
-    await this.mailer.send(email, "Verify your PlayNexus email", `Welcome to PlayNexus!\n\nConfirm your email address:\n${link}\n\nThis link expires in 48 hours.`);
+    return this.mailer.send(email, mail.verifyEmail(username, `${origin}/verify-email?token=${raw}`, origin));
   }
 
   async verifyEmail(raw: string) {
     const userId = await this.consumeToken(raw, "verify");
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, username: true, emailVerifiedAt: true } });
+    if (user.emailVerifiedAt) return;
     await this.prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
+    await this.audit.record(userId, "auth.email_verified", "User", userId);
+    await this.mailer.send(user.email, mail.welcome(user.username, config.webOrigins[0]));
   }
 
   /** Always resolves the same way so the endpoint cannot be used to enumerate accounts. */
@@ -174,8 +183,9 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user || user.status === "BANNED") return;
     const raw = await this.issueToken(user.id, "reset", 3600_000);
-    const link = `${config.webOrigins[0]}/reset-password?token=${raw}`;
-    await this.mailer.send(email, "Reset your PlayNexus password", `Someone requested a password reset for your PlayNexus account.\n\nReset it here (valid for 1 hour):\n${link}\n\nIf this wasn't you, ignore this email.`);
+    const origin = config.webOrigins[0];
+    // Awaited (serverless hosts may stop the function once the response is sent). The endpoint is rate limited.
+    await this.mailer.send(email, mail.resetPassword(`${origin}/reset-password?token=${raw}`, origin));
   }
 
   async resetPassword(raw: string, password: string) {
@@ -187,6 +197,7 @@ export class AuthService {
       this.prisma.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.record(userId, "auth.password_reset", "User", userId);
+    await this.notifyPasswordChanged(userId);
   }
 
   async changePassword(userId: string, sessionId: string, current: string, next: string) {
@@ -198,5 +209,11 @@ export class AuthService {
       this.prisma.authSession.updateMany({ where: { userId, revokedAt: null, id: { not: sessionId } }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.record(userId, "auth.password_changed", "User", userId);
+    await this.notifyPasswordChanged(userId);
+  }
+
+  private async notifyPasswordChanged(userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, username: true } }).catch(() => null);
+    if (u) await this.mailer.send(u.email, mail.passwordChanged(u.username, config.webOrigins[0]));
   }
 }

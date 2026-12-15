@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Logger, NotFoundException, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Logger, NotFoundException, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
@@ -53,7 +53,8 @@ export class AuthController {
   /** Which sign-in providers are configured, so the web can show or hide their buttons. */
   @Get("providers")
   providers() {
-    return { google: !!config.google };
+    // email: whether verification/reset emails go out (in development they are printed to the API console instead).
+    return { google: !!config.google, email: !!config.smtp || !config.isProd };
   }
 
   /** Step 1: send the browser to Google. State + PKCE verifier live in a signed, short-lived cookie. */
@@ -130,7 +131,9 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 3600_000 } })
   async resend(@CurrentUser() user: AuthUser) {
     const me = await this.auth.me(user.id);
-    if (!me.emailVerifiedAt) await this.auth.sendVerification(user.id, me.email);
+    if (me.emailVerifiedAt) return { ok: true, alreadyVerified: true };
+    const sent = await this.auth.sendVerification(user.id, me.email, me.username);
+    if (!sent) throw new ServiceUnavailableException("We couldn't send the email right now. Please try again in a few minutes.");
     return { ok: true };
   }
 

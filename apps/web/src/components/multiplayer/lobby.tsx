@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe, Loader2, Lock, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { emitAck, useSocket } from "@/lib/socket";
@@ -71,7 +71,13 @@ export function Lobby() {
     enabled: !!game, refetchInterval: 5_000,
   });
 
-  const { socket, state } = useSocket(!!me);
+  const { socket, state, retry } = useSocket(!!me);
+  // Server-side rule: online play needs a confirmed email when the server requires it.
+  const needsVerify = !!me && !me.emailVerifiedAt && !!me.verificationRequired;
+  const resend = useMutation({ mutationFn: () => api("/auth/resend-verification", { method: "POST" }) });
+  // Our own connection changes the online count: refresh it now rather than at the next 10 s poll.
+  const qc = useQueryClient();
+  useEffect(() => { if (state === "connected") void qc.invalidateQueries({ queryKey: ["mp-stats"] }); }, [state, qc]);
   const [queuedAt, setQueuedAt] = useState<number | null>(null);
   const queued = queuedAt !== null;
   const searching = useElapsed(queuedAt);
@@ -152,7 +158,16 @@ export function Lobby() {
                 <h2 id="mp-play" className="truncate font-display text-[1.75rem] font-semibold leading-tight">{game.title}</h2>
               </div>
               <div className="space-y-6 p-4">
-                {me ? (
+                {me && needsVerify ? (
+                  <div className="space-y-3" role="status">
+                    <p className="font-semibold">Confirm your email to play online</p>
+                    <p className="text-sm text-muted">We sent a link to <span className="break-all text-fg">{me.email}</span>. Open it, then come back here – quick match, rooms and tournaments unlock straight away.</p>
+                    {resend.error && <Alert>{resend.error instanceof ApiError ? resend.error.message : "Couldn't send the email. Try again shortly."}</Alert>}
+                    <Button variant="secondary" className="w-full" onClick={() => resend.mutate()} loading={resend.isPending} disabled={resend.isSuccess}>
+                      {resend.isSuccess ? "Sent – check your inbox" : "Resend the link"}
+                    </Button>
+                  </div>
+                ) : me ? (
                   <>
                     <div>
                       {queued ? (
@@ -168,6 +183,7 @@ export function Lobby() {
                       <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted">
                         <span className={cn("h-2 w-2 rounded-full", state === "connected" ? "bg-success" : state === "error" || state === "unavailable" ? "bg-danger" : "bg-line-strong")} aria-hidden />
                         {state === "connected" ? "Connected to the game server" : state === "unavailable" ? "Live multiplayer isn't running on this server" : state === "error" ? "Can't reach the game server" : "Connecting…"}
+                        {state === "error" && <button type="button" onClick={retry} className="ml-1 font-semibold text-fg underline underline-offset-2 hover:text-accent">Try again</button>}
                       </p>
                     </div>
 

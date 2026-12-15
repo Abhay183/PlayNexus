@@ -6,6 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ProgressionService } from "../progression/progression.service";
 import { ENGINES } from "./engines";
 import { actingSeats, type Outcome, type TurnEngine } from "./engines/types";
+import { assertCanPlayOnline } from "../common/verified";
 
 /**
  * Live multiplayer rooms. Authoritative game state lives in this process's memory
@@ -114,6 +115,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async createRoom(userId: string, gameSlug: string, isPrivate: boolean) {
+    await assertCanPlayOnline(this.prisma, userId);
     if (this.rooms.size >= MAX_ROOMS) throw new BadRequestException("Multiplayer is at capacity right now. Please try again shortly.");
     const game = await this.prisma.game.findFirst({ where: { slug: gameSlug, status: "ACTIVE", multiplayer: true }, select: { id: true, slug: true, title: true, moduleKey: true, accentColor: true, thumbnailUrl: true } });
     if (!game || !ENGINES[game.moduleKey]) throw new NotFoundException("This game doesn't support online play");
@@ -175,6 +177,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     if (!r) throw new NotFoundException("Room not found or closed");
     let p = r.players.find((x) => x.userId === userId);
     if (!p) {
+      await assertCanPlayOnline(this.prisma, userId);
       const seats = this.engine(r).seats;
       if (r.tournament && !r.tournament.allowed.includes(userId)) throw new ForbiddenException("This room is reserved for a tournament match");
       if (r.players.length >= seats) throw new ForbiddenException("This room is full");
@@ -445,6 +448,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
   /** Returns a room code when matched, otherwise null (waiting). */
   async enqueue(userId: string, gameSlug: string): Promise<string | null> {
+    await assertCanPlayOnline(this.prisma, userId);
     this.leaveQueues(userId);
     const q = this.queues.get(gameSlug) ?? [];
     let opponent: string | undefined;

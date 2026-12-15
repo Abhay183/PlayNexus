@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export function useAuthProviders() {
-  return useQuery({ queryKey: ["auth", "providers"], queryFn: () => api<{ google: boolean }>("/auth/providers"), staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: ["auth", "providers"], queryFn: () => api<{ google: boolean; email?: boolean }>("/auth/providers"), staleTime: 5 * 60_000 });
 }
 
 /** "Continue with Google" plus an "or" divider. Renders nothing unless the API has Google configured. */

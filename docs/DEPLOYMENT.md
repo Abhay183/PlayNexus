@@ -6,6 +6,12 @@ browser ──HTTPS──> Vercel (Next.js, apps/web) ──/api/* rewrite──
 ```
 The browser only calls the Vercel domain for REST (the session cookie stays first-party); Socket.IO connects to Render directly with a short-lived token.
 
+> **The API must run on an always-on server (Render, Railway, Fly.io, a VM) – not on Vercel.** Multiplayer uses
+> WebSockets (Socket.IO) and keeps live rooms, matchmaking queues and the "players online" count in the API process's
+> memory. Vercel Functions can't hold WebSocket connections and run many short-lived instances, so on Vercel the lobby
+> stays on "Connecting…", the counters read 0 and rooms vanish. Run exactly **one** API instance (the in-memory state
+> isn't shared between instances) and keep the web app on Vercel.
+
 ## 1. Neon
 1. Create a project (Postgres 16 or 17) and a database.
 2. Dashboard -> **Connect** -> copy two strings:
@@ -21,11 +27,12 @@ The browser only calls the Vercel domain for REST (the session cookie stays firs
 
 ## 2. Render (API)
 - New -> Blueprint (uses `render.yaml`), or a Docker web service with Dockerfile `apps/api/Dockerfile`, context = repo root.
-- Environment: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `WEB_ORIGIN=https://<app>.vercel.app`, `COOKIE_SECURE=true`, `TRUST_PROXY=2`, `NODE_ENV=production`, optional `SMTP_URL`.
+- Environment: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `WEB_ORIGIN=https://<app>.vercel.app`, `COOKIE_SECURE=true`, `TRUST_PROXY=2`, `NODE_ENV=production`, plus email (below).
 - Optional Google sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=https://<app>.vercel.app/api/auth/google/callback` (the **Vercel** domain: the callback goes through the web proxy so the session cookie is first-party). The same URI must be listed under "Authorized redirect URIs" on the Google OAuth client. Without all three the Google button is hidden.
+- **Email** (sign-up verification, password reset, "password changed" notices): `SMTP_HOST`, `SMTP_PORT` (587, or 465 with `SMTP_SECURE=true`), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM="PlayNexus <no-reply@your-domain>"` – or a single `SMTP_URL`. Any SMTP provider works (Brevo, Resend, Mailgun, SendGrid, SES). Verify your sending domain with the provider (SPF + DKIM records) or mail lands in spam. On start the log shows `SMTP connection verified` or `SMTP check failed: …`. With SMTP set, `EMAIL_VERIFICATION_REQUIRED` (default `true`) makes accounts confirm their email before online play; without SMTP it is never enforced.
 - On every start the container runs `prisma migrate deploy` (via `DIRECT_URL`) and then the API. Health check: `/api/health`.
 - In production the API refuses to start with a local database URL, without `sslmode=require`, or with `COOKIE_SECURE` not `true`.
-- Free plan: the service sleeps after ~15 min idle; the first request then takes ~1 min. Neon free also suspends compute when idle (first query slower).
+- Free plan: the service sleeps after ~15 min idle; the first request then takes ~1 min, and live games are dropped when it sleeps or redeploys. A paid always-on instance avoids both. Neon free also suspends compute when idle (first query slower).
 
 ## 3. Vercel (web)
 - Import the repo, **Root Directory = `apps/web`**, framework Next.js (pnpm workspace is detected).
@@ -34,7 +41,8 @@ The browser only calls the Vercel domain for REST (the session cookie stays firs
 
 ## 4. After the first deploy – check
 - `https://<api>.onrender.com/api/health` -> `{"status":"ok"}`.
-- Sign up / log in on the Vercel URL, play a game, open a multiplayer room (Socket.IO).
+- Sign up on the Vercel URL: you land on "Check your inbox"; the email arrives and its button confirms the address.
+- Open /multiplayer: the panel says "Connected to the game server" (not "Connecting…"). Quick match from two browsers pairs them.
 - **Rate limiting / client IP:** confirm the API sees real client IPs (e.g. two different networks are not rate-limited together). If all users share one IP, adjust `TRUST_PROXY` (1–3) – this depends on the headers Vercel and Render add and has not been verified yet.
 - Change the seeded admin password immediately.
 

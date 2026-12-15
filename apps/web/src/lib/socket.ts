@@ -1,6 +1,6 @@
 "use client";
 import { io, type Socket } from "socket.io-client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 
 /**
@@ -44,25 +44,45 @@ export function disconnectSocket() {
 
 export type ConnState = "connecting" | "connected" | "disconnected" | "error" | "unavailable";
 
-/** Connects while mounted (if `enabled`) and reports connection state ("unavailable" when realtime is off). */
+const CONNECT_TIMEOUT_MS = 15_000;
+
+/**
+ * Connects while mounted (if `enabled`) and reports connection state ("unavailable" when realtime is off).
+ * A connection that hasn't come up within 15 s is reported as "error" instead of spinning on "connecting" forever,
+ * and `retry()` starts a fresh attempt (e.g. from a "Try again" button).
+ */
 export function useSocket(enabled: boolean) {
   const [state, setState] = useState<ConnState>(() => (!realtimeAvailable ? "unavailable" : socket?.connected ? "connected" : "connecting"));
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     const s = getSocket();
     if (!s) return;
-    const on = () => setState("connected");
-    const off = () => setState("disconnected");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { if (!s.connected) setState("error"); }, CONNECT_TIMEOUT_MS); };
+    const on = () => { clearTimeout(timer); setState("connected"); };
+    const off = (reason: string) => {
+      // The server (or our own disconnect) ended the session: socket.io won't reconnect by itself.
+      if (reason === "io server disconnect") { setState("error"); return; }
+      setState("disconnected");
+      arm();
+    };
     const err = () => setState("error");
-    const gaveUp = () => setState("error");
     s.on("connect", on);
     s.on("disconnect", off);
     s.on("connect_error", err);
-    s.io.on("reconnect_failed", gaveUp);
-    if (!s.connected) s.connect();
-    return () => { s.off("connect", on); s.off("disconnect", off); s.off("connect_error", err); s.io.off("reconnect_failed", gaveUp); };
-  }, [enabled]);
-  return { socket: enabled ? getSocket() : null, state };
+    s.io.on("reconnect_failed", err);
+    if (!s.connected) { arm(); s.connect(); }
+    return () => { clearTimeout(timer); s.off("connect", on); s.off("disconnect", off); s.off("connect_error", err); s.io.off("reconnect_failed", err); };
+  }, [enabled, attempt]);
+  const retry = useCallback(() => {
+    const s = getSocket();
+    if (!s) return;
+    s.disconnect();
+    setState("connecting");
+    setAttempt((n) => n + 1);
+  }, []);
+  return { socket: enabled ? getSocket() : null, state, retry };
 }
 
 export function emitAck<T = unknown>(s: Socket, event: string, body?: unknown, timeoutMs = 8000): Promise<{ ok: boolean; error?: string; data?: T }> {
