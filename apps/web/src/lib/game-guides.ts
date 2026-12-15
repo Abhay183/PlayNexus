@@ -137,16 +137,25 @@ export const GAME_GUIDES: Record<string, GameGuide> = {
     ],
   },
   "four-in-a-row": {
-    goal: "Connect four of your discs in a line before your opponent does.",
+    goal: "Connect four of your discs in a line before the CPU or your online opponent does.",
     steps: [
       "Choose a column to drop your disc into its lowest free slot.",
       "Lines count horizontally, vertically or diagonally.",
       "Block your opponent's lines before they complete them.",
       "If the grid fills with no line, the game is a draw.",
+      "Against the CPU the match is first to 2 games (at most 5), and the starting player alternates each game.",
     ],
-    scoring: ["Played online against a real opponent: win, lose or draw."],
-    notes: ["You have 30 seconds per move. Running out of time forfeits the match."],
-    controls: [{ action: "Drop a disc", keys: ["1–7"], pointer: "Click or tap a column" }],
+    scoring: [
+      "Vs CPU, game won: 200 + 10 for each of your 21 discs you didn't need. Draw: 60. Match won: +300.",
+      "Vs CPU, all points are multiplied by the level: Easy ×0.6, Medium ×1, Hard ×1.5.",
+      "Online: win, lose or draw against a real opponent.",
+    ],
+    notes: ["Online you have 30 seconds per move. Running out of time forfeits the match."],
+    controls: [
+      { action: "Drop a disc", keys: ["1–7"], pointer: "Click or tap a column" },
+      { action: "Move, then drop (vs CPU)", keys: ["←", "→", "A", "D", "Space", "Enter", "↓"] },
+      PAUSE,
+    ],
   },
   "boundary-blitz": {
     goal: "Chase down the target in 3 overs (18 balls) before losing 3 wickets.",
@@ -196,16 +205,20 @@ export const GAME_GUIDES: Record<string, GameGuide> = {
     ],
   },
   "cricket-duel": {
-    goal: "Outscore a real opponent in a two-innings duel of guesses.",
+    goal: "Outscore the CPU or a real opponent in a two-innings duel of guesses.",
     steps: [
       "When batting, pick a shot: 1, 2, 3, 4 or 6.",
       "When bowling, pick the shot you think the batter will play. A correct read takes a wicket.",
-      "Picks stay hidden until both players lock in.",
+      "Picks stay hidden until both sides lock in.",
       "Each innings lasts 12 balls or 3 wickets. The second innings ends as soon as the target is passed.",
+      "Against the CPU a coin toss decides who bats first.",
     ],
-    scoring: ["The higher total wins. Equal scores are a tie."],
-    notes: ["You have 20 seconds per ball."],
-    controls: [{ action: "Pick a shot or a read", keys: ["1", "2", "3", "4", "6"], pointer: "Click or tap" }],
+    scoring: [
+      "The higher total wins. Equal scores are a tie.",
+      "Vs CPU, your points: every run you score, 15 per wicket you take, +150 for a win or +50 for a tie.",
+    ],
+    notes: ["On Medium and Hard the CPU bowler starts reading your favourite shots.", "Online you have 20 seconds per ball."],
+    controls: [{ action: "Pick a shot or a read", keys: ["1", "2", "3", "4", "6"], pointer: "Click or tap" }, PAUSE],
   },
   "neon-dash": {
     goal: "Run as far as you can without hitting anything.",
@@ -395,16 +408,19 @@ export const GAME_GUIDES: Record<string, GameGuide> = {
     ],
   },
   "penalty-duel": {
-    goal: "Win a penalty shootout against a real opponent.",
+    goal: "Win a penalty shootout against the CPU or a real opponent.",
     steps: [
       "As the striker, pick the zone you aim for. As the keeper, pick the zone you dive to.",
       "Zones are as seen from the penalty spot.",
       "Same zone and it's saved; otherwise it's a goal.",
       "Roles swap every kick: five kicks each, then sudden death in pairs.",
     ],
-    scoring: ["More goals after the kicks wins."],
-    notes: ["You have 15 seconds per kick."],
-    controls: [{ action: "Aim or dive", keys: ["←", "↓", "→"], pointer: "Click or tap a zone" }],
+    scoring: [
+      "More goals after the kicks wins. The shootout stops early once one side can't catch up.",
+      "Vs CPU, your points: 100 per goal you score, 150 per save, +400 for winning the shootout.",
+    ],
+    notes: ["On Medium and Hard the CPU learns which zones you favour.", "Online you have 15 seconds per kick."],
+    controls: [{ action: "Aim or dive", keys: ["←", "↓", "→", "1", "2", "3"], pointer: "Click or tap a zone" }, PAUSE],
   },
   "penalty-kings": {
     goal: "Win the shootout by scoring more and saving more.",

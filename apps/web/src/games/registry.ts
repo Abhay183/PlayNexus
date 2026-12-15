@@ -36,6 +36,9 @@ export const GAME_LOADERS: Record<string, Loader> = {
   "math-sprint": () => import("./math-sprint"),
   "trivia-quiz": () => import("./trivia-quiz"),
   "chroma-clash": () => import("./chroma-clash"),
+  "connect-four": () => import("./connect-four"),
+  "cricket-duel": () => import("./cricket-duel"),
+  "penalty-duel": () => import("./penalty-duel"),
 };
 
 import snakeMeta from "./snake/meta.json";
@@ -66,10 +69,14 @@ import powerLinkMeta from "./power-link/meta.json";
 import mathSprintMeta from "./math-sprint/meta.json";
 import triviaQuizMeta from "./trivia-quiz/meta.json";
 import chromaClashMeta from "./chroma-clash/meta.json";
+import connectFourMeta from "./connect-four/meta.json";
+import cricketDuelMeta from "./cricket-duel/meta.json";
+import penaltyDuelMeta from "./penalty-duel/meta.json";
 
 const metas = [
   snakeMeta, brickMeta, shooterMeta, glideMeta, racerMeta, runnerMeta, fruitMeta,
   mergeMeta, minesMeta, memoryMeta, sudokuMeta, penaltyMeta, basketMeta, tttMeta, boundaryBlitzMeta, wicketHunterMeta, tableTennisMeta, miniGolfMeta, chessMeta, patternMindMeta, worldQuizMeta, wordForgeMeta, nonogramMeta, cipherCrackMeta, powerLinkMeta, mathSprintMeta, triviaQuizMeta, chromaClashMeta,
+  connectFourMeta, cricketDuelMeta, penaltyDuelMeta,
 ];
 
 export const GAME_CLIENT_META: Record<string, GameClientMeta> = Object.fromEntries(
