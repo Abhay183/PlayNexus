@@ -7,6 +7,7 @@ import { useMe } from "@/lib/hooks";
 import { Sheet } from "@/components/ui/dialog";
 import { LinkButton } from "@/components/ui/button";
 import { MOBILE_NAV, MORE_ICON, SITE_LINKS, isActive } from "./nav-items";
+import { ThemeSwitch } from "./theme-toggle";
 
 /**
  * Phone/tablet tab bar (below lg). 56px + the bottom safe area; the page reserves the same space via
@@ -24,7 +25,7 @@ export function MobileNav() {
   const MoreIcon = MORE_ICON;
   return (
     <>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden" aria-label="Sections">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden" aria-label="Sections">
         <ul className="mx-auto grid max-w-xl grid-cols-5">
           {MOBILE_NAV.map((n) => {
             const active = isActive(pathname, n.href);
@@ -60,6 +61,10 @@ export function MobileNav() {
             ))}
           </ul>
         )}
+        <div className="mb-5 flex items-center justify-between gap-3 border-b border-line pb-4">
+          <p className="text-sm font-medium">Theme</p>
+          <ThemeSwitch />
+        </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-5">
           {SITE_LINKS.slice(0, 2).map((c) => (
             <div key={c.title}>

@@ -358,10 +358,10 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   const live = phase === "playing";
 
   return (
-    <div ref={shellRef} data-fullscreen={fsMode} className={cn("@container flex flex-col overflow-hidden bg-[#0b0b0b]",
+    <div ref={shellRef} data-fullscreen={fsMode} className={cn("theme-dark @container flex flex-col overflow-hidden bg-[#0c0d0f]",
       fullscreen
         ? "fixed inset-0 z-[1000] h-dvh w-full pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
-        : "relative rounded-md border border-line")}>
+        : "relative rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-lift)]")}>
       {fsMode === "css" && <style>{IMMERSIVE_CSS}</style>}
       {/* Toolbar */}
       <div className="relative z-40 flex items-center gap-1 border-b border-line bg-bg-2 px-1.5 py-1.5 sm:gap-2 sm:px-3 [@media(max-height:500px)]:py-1">

@@ -40,7 +40,7 @@ export function StrengthBars({ teamId }: { teamId: string }) {
       {rows.map(([label, k]) => (
         <div key={k} className="flex items-center gap-2 text-xs">
           <span className="w-16 shrink-0 text-muted">{label}</span>
-          <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/10"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${s[k]}%`, background: teamInk(L.team(teamId)) }} /></span>
+          <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-fg/10"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${s[k]}%`, background: teamInk(L.team(teamId)) }} /></span>
           <span className="w-9 shrink-0 text-right tabular-nums">{s[k].toFixed(0)}</span>
           <span className="w-11 shrink-0 text-right text-muted" title={`Rank ${rank(L, k, teamId)} of ${L.teams.length}`}>#{rank(L, k, teamId)}/{L.teams.length}</span>
         </div>

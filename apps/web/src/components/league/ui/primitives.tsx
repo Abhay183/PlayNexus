@@ -37,7 +37,7 @@ export function StatusChip({ status, className }: { status: CompetitionStatus; c
   const map = {
     ACTIVE: { text: "In progress", cls: "bg-accent-soft text-accent" },
     COMPLETED: { text: "Completed", cls: "bg-success/15 text-success" },
-    ABANDONED: { text: "Abandoned", cls: "bg-white/[0.06] text-muted" },
+    ABANDONED: { text: "Abandoned", cls: "bg-fg/[0.06] text-muted" },
   }[status];
   return (
     <span className={cn("inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded px-2 text-xs font-semibold", map.cls, className)}>
@@ -101,7 +101,7 @@ export function ProgressLine({ done, total, label = "matches" }: { done: number;
   const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
     <div className="flex items-center gap-3">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08] sm:max-w-md" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={`${done} of ${total} ${label} played`}>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-fg/[0.08] sm:max-w-md" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={`${done} of ${total} ${label} played`}>
         <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
       </div>
       <span className="shrink-0 text-xs tabular-nums text-muted"><b className="font-semibold text-fg">{done}</b>/{total} {label}</span>

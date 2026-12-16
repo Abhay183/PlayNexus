@@ -4,6 +4,10 @@ services:
   - type: web
     name: playnexus-api
     runtime: docker
+    # Same region as Vercel (sin1) and Neon (ap-southeast-1): every request makes several DB round trips,
+    # so a US-hosted API adds ~1 s or more per uncached request. Region is fixed at creation time on Render.
+    region: singapore
+    # Free instances sleep after ~15 min idle and take ~30-60 s to wake. Use a paid plan for an always-on API.
     plan: free
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .

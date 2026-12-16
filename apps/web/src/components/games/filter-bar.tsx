@@ -34,7 +34,7 @@ export function FilterBar({ categories, hideCategory, hideSort }: { categories: 
       <form className="relative min-w-0 flex-1" role="search" onSubmit={(e) => { e.preventDefault(); update({ q: q.trim() || null }); }}>
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" aria-hidden />
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} placeholder="Search by name or description" aria-label="Search games" type="search" enterKeyHint="search"
-          className="h-10 w-full rounded border border-line-strong bg-bg-2 pl-9 pr-3 text-sm text-fg placeholder:text-subtle transition-colors duration-150 hover:border-[#4a4a4a] focus:border-accent focus:outline-none pointer-coarse:h-11" />
+          className="h-10 w-full rounded border border-line-strong bg-bg-2 pl-9 pr-3 text-sm text-fg placeholder:text-subtle transition-colors duration-150 hover:border-fg/30 focus:border-accent focus:outline-none pointer-coarse:h-11" />
       </form>
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         {!hideCategory && (

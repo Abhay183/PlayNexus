@@ -42,19 +42,19 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       onCancel={(e) => { e.preventDefault(); if (dismissible) onClose(); }}
       onClick={(e) => { if (dismissible && e.target === e.currentTarget) onClose(); }}
       className={cn(
-        "m-0 max-h-none max-w-none border-0 bg-transparent p-0 text-fg backdrop:bg-black/70 open:flex",
+        "m-0 max-h-none max-w-none border-0 bg-transparent p-0 text-fg backdrop:bg-black/50 backdrop:backdrop-blur-[2px] open:flex",
         sheet ? "fixed inset-0 h-dvh w-full items-end md:items-stretch md:justify-end" : "fixed inset-0 h-dvh w-full items-center justify-center p-4",
       )}
     >
       <div className={cn(
-        "flex max-h-full w-full flex-col overflow-hidden border border-line-strong bg-bg-2 shadow-[var(--shadow-float)]",
-        sheet ? "max-h-[88dvh] animate-[sheet-up_.18s_ease-out] rounded-t-md pb-[env(safe-area-inset-bottom)] md:h-full md:max-h-none md:max-w-md md:animate-fade md:rounded-none md:border-y-0 md:border-r-0"
-          : "max-w-lg animate-zoom rounded-md",
+        "flex max-h-full w-full flex-col overflow-hidden border border-line bg-card shadow-[var(--shadow-float)]",
+        sheet ? "max-h-[88dvh] animate-[sheet-up_.18s_ease-out] rounded-t-[1.5rem] pb-[env(safe-area-inset-bottom)] md:h-full md:max-h-none md:max-w-md md:animate-fade md:rounded-none md:border-y-0 md:border-r-0"
+          : "max-w-lg animate-zoom rounded-[1.5rem]",
         className,
       )}>
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-2xl font-semibold">{title}</h2>
+            <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight">{title}</h2>
             {description && <p id={descId} className="mt-1 text-sm text-muted">{description}</p>}
           </div>
           {dismissible && <IconButton aria-label="Close" onClick={onClose} className="-mr-2 -mt-1"><X size={18} /></IconButton>}

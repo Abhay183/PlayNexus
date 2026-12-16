@@ -77,7 +77,7 @@ export function LeagueDataOverview() {
                   <h2 className="font-display text-[1.375rem] font-semibold leading-tight">{published.name}</h2>
                   <p className="text-sm text-muted">League: <span className="text-fg">{published.leagueName}</span> · version {published.version} · published {fmt(published.publishedAt)}</p>
                 </div>
-                <Link href={`/admin/league/${published.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm text-muted hover:bg-white/5 hover:text-fg"><Eye size={14} /> View</Link>
+                <Link href={`/admin/league/${published.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm text-muted hover:bg-fg/5 hover:text-fg"><Eye size={14} /> View</Link>
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[["Teams", published.counts.teams], ["Players", published.counts.players], ["Overseas players", published.counts.overseas], ["Seasons using it", published.seasons]].map(([k, v]) => (
@@ -112,7 +112,7 @@ export function LeagueDataOverview() {
                         <td className="p-3 text-muted">{fmt(d.status === "DRAFT" ? d.updatedAt : d.publishedAt ?? d.updatedAt)}</td>
                         <td className="p-3">
                           <div className="flex flex-wrap justify-end gap-1.5">
-                            <Link href={`/admin/league/${d.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted hover:bg-white/5 hover:text-fg">{d.status === "DRAFT" ? <><Pencil size={14} /> Edit</> : <><Eye size={14} /> View</>}</Link>
+                            <Link href={`/admin/league/${d.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted hover:bg-fg/5 hover:text-fg">{d.status === "DRAFT" ? <><Pencil size={14} /> Edit</> : <><Eye size={14} /> View</>}</Link>
                             <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(d, "draft")}><CopyPlus size={14} /> New draft</Button>
                             {d.status !== "PUBLISHED" && <Button size="sm" disabled={busy || (d.status === "DRAFT" && d.errors > 0)} title={d.errors > 0 ? "Fix validation errors first" : undefined} onClick={() => run(d, "publish")}>{d.status === "ARCHIVED" ? "Re-publish" : "Publish"}</Button>}
                             {d.status === "DRAFT" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(d, "archive")}>Archive</Button>}

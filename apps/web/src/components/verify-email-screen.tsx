@@ -7,7 +7,8 @@ import { Check, MailWarning, RotateCw } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { Button, LinkButton } from "@/components/ui/button";
-import { Mascot, type MascotPose } from "@/components/ui/mascot";
+import type { MascotPose } from "@/components/ui/mascot";
+import { EmptyDoodle } from "@/components/ui/doodle";
 
 type Result = { ok: true; alreadyVerified: boolean; username: string };
 
@@ -138,7 +139,7 @@ function Screen({ pose, eyebrow, title, busy, done, children }: { pose: MascotPo
     <section className="mx-auto flex min-h-[calc(100vh-12rem)] max-w-xl flex-col items-center justify-center px-5 py-14 text-center" aria-busy={busy || undefined}>
       <div key={title} className="flex w-full flex-col items-center animate-[rise_.35s_ease-out] motion-reduce:animate-none">
         <div className="relative">
-          <Mascot pose={pose} size={132} float={!busy} />
+          <EmptyDoodle kind={pose} className="h-28 w-28" />
           {done && (
             <span className="absolute -right-1 bottom-2 grid h-9 w-9 place-items-center rounded-full border-4 border-bg bg-success text-bg animate-[pop_.4s_ease-out_.15s_both] motion-reduce:animate-none" aria-hidden>
               <Check size={18} strokeWidth={3} />

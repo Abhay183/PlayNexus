@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Barlow_Condensed } from "next/font/google";
+import { Archivo, Instrument_Sans } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/header";
 import { VerifyBanner } from "@/components/layout/verify-banner";
@@ -8,12 +8,14 @@ import { Footer } from "@/components/layout/footer";
 import { ToastProvider } from "@/components/ui/toast";
 import { siteUrl } from "@/lib/format";
 import { BOOT_SCRIPT } from "@/lib/preferences-boot";
+import { THEME_BOOT } from "@/lib/theme-boot";
 import "./globals.css";
 
 // Open-licensed (OFL) fonts, self-hosted by next/font at build time.
-// Archivo is a variable font (all weights in one file); Barlow Condensed is static, so only 600/700 ship.
-const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo", display: "swap" });
-const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-barlow", display: "swap" });
+// Both are variable fonts (every weight in one file): Instrument Sans for body and UI, Archivo for headings
+// (its width axis lets headings run slightly expanded – see .font-display in globals.css).
+const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument", display: "swap" });
+const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo", display: "swap", axes: ["wdth"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -25,13 +27,14 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-export const viewport: Viewport = { themeColor: "#111111", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = {
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f5f2" }, { media: "(prefers-color-scheme: dark)", color: "#0f1012" }], width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${barlow.variable}`} suppressHydrationWarning>
-      {/* Applies saved comfort preferences (data-* on <html>) before first paint – see lib/preferences-boot.ts. */}
-      <head><script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} /></head>
+    <html lang="en" className={`${instrument.variable} ${archivo.variable}`} suppressHydrationWarning>
+      {/* Applies the saved theme and comfort preferences (data-* on <html>) before first paint – see lib/theme.ts and lib/preferences-boot.ts. */}
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT + BOOT_SCRIPT }} /></head>
       <body className="font-sans">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-accent focus:px-4 focus:py-2 focus:font-semibold focus:text-accent-ink">Skip to content</a>
         <Providers>

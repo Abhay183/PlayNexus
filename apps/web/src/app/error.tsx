@@ -1,12 +1,12 @@
 "use client";
 import { RotateCcw } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui/button";
-import { Mascot } from "@/components/ui/mascot";
+import { EmptyDoodle } from "@/components/ui/doodle";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <div className="mx-auto flex min-h-[65dvh] max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
-      <Mascot pose="oops" size={150} float={false} />
+      <EmptyDoodle kind="oops" className="h-28 w-28" />
       <h1 className="mt-5 font-display text-[2.25rem] font-bold leading-none">This page broke</h1>
       <p className="mt-3 text-muted">Something failed while loading it. Trying again usually fixes it. If it keeps happening, tell us on the contact page.</p>
       {error.digest && <p className="mt-2 text-xs text-subtle">Reference: <span className="font-mono">{error.digest}</span></p>}

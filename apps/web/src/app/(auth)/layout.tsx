@@ -1,4 +1,3 @@
-import { Mascot } from "@/components/ui/mascot";
 
 const ACCOUNT_GETS = [
   ["Scores that count", "Finished runs are checked by the server and put on the leaderboards."],
@@ -25,10 +24,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             </div>
           ))}
         </dl>
-        <figure className="mt-8 flex items-center gap-4">
-          <Mascot pose="wave" size={88} float={false} />
-          <figcaption className="max-w-xs text-sm text-muted">Nexo here. Log in once and your scores follow you to any device.</figcaption>
-        </figure>
       </aside>
     </div>
   );

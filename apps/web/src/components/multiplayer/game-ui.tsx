@@ -31,7 +31,7 @@ export interface GameUi<V = unknown> {
  */
 const defineUi = <V,>(ui: GameUi<V>) => ui as unknown as GameUi;
 
-const dot = (cls: string) => <span className={cn("block h-6 w-6 rounded-full ring-2 ring-white/10", cls)} />;
+const dot = (cls: string) => <span className={cn("block h-6 w-6 rounded-full ring-2 ring-fg/10", cls)} />;
 
 export const GAME_UI: Record<string, GameUi> = {
   "tic-tac-toe": defineUi<TicTacToeView>({

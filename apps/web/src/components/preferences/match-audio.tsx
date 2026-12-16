@@ -20,7 +20,7 @@ export function MatchAudioSettings() {
         <label key={key} className="block">
           <span className="mb-1 flex justify-between text-xs text-muted"><span>{label}</span><span className="tabular-nums">{Math.round(p[key] * 100)}%</span></span>
           <input type="range" min={0} max={100} step={5} value={Math.round(p[key] * 100)} aria-label={`${label} volume`} disabled={key === "matchCommentary" && !p.matchSpeech}
-            onChange={(e) => preferences.set({ [key]: Number(e.target.value) / 100 })} className="h-6 w-full accent-[#ffb000] disabled:opacity-40 pointer-coarse:h-9" />
+            onChange={(e) => preferences.set({ [key]: Number(e.target.value) / 100 })} className="h-6 w-full accent-[var(--color-accent)] disabled:opacity-40 pointer-coarse:h-9" />
         </label>
       ))}
       <Checkbox id="match-speech" checked={p.matchSpeech} onChange={(e) => preferences.set({ matchSpeech: e.target.checked })}

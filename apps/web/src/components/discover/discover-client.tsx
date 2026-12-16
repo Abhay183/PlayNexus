@@ -73,7 +73,7 @@ function ChipGroup<K extends keyof Answers>({ legend, name, options, answers, on
               onClick={() => onChange({ ...answers, [name]: on ? undefined : o.value })}
               className={cn(
                 "inline-flex min-h-10 items-center rounded border px-3.5 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11",
-                on ? "border-accent bg-accent-soft text-fg" : "border-line-strong text-muted hover:border-[#4a4a4a] hover:bg-card-hover hover:text-fg",
+                on ? "border-accent bg-accent-soft text-fg" : "border-line-strong text-muted hover:border-fg/30 hover:bg-card-hover hover:text-fg",
               )}
             >
               {o.label}

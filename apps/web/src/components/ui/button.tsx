@@ -3,7 +3,8 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 
 /**
- * primary = amber (one per view, the main action), secondary = outline, ghost = text only, danger = destructive.
+ * primary = the signal colour (one per view, the main action), secondary = bordered, ghost = text only,
+ * danger = destructive. Colours come from tokens, so the same variants work in light, dark and .theme-dark.
  * "outline" is a legacy alias of secondary.
  */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
@@ -11,19 +12,20 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outl
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded font-semibold select-none whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-150 ease-out disabled:opacity-50 disabled:pointer-events-none aria-disabled:opacity-50 aria-disabled:pointer-events-none [&_svg]:shrink-0";
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold select-none whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-150 ease-out active:translate-y-px disabled:opacity-50 disabled:pointer-events-none aria-disabled:opacity-50 aria-disabled:pointer-events-none [&_svg]:shrink-0";
+const secondary = "border border-line-strong bg-card text-fg hover:border-fg/30 hover:bg-card-hover";
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-accent-ink hover:bg-[#ffc233] active:bg-[#e69e00]",
-  secondary: "border border-line-strong text-fg hover:border-[#4a4a4a] hover:bg-card-hover",
-  ghost: "text-muted hover:bg-white/[0.06] hover:text-fg",
-  danger: "border border-danger/40 text-danger hover:border-danger hover:bg-danger/10",
-  outline: "border border-line-strong text-fg hover:border-[#4a4a4a] hover:bg-card-hover",
+  primary: "bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-press",
+  secondary,
+  ghost: "text-muted hover:bg-fg/[0.06] hover:text-fg",
+  danger: "border border-danger/40 bg-card text-danger hover:border-danger hover:bg-danger/10",
+  outline: secondary,
 };
 // Coarse pointers (touch) get at least 40–44px of height so targets are easy to hit.
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-sm pointer-coarse:min-h-10",
+  sm: "h-9 px-3.5 text-sm pointer-coarse:min-h-10",
   md: "h-10 px-4 text-sm pointer-coarse:min-h-11",
-  lg: "h-12 px-6 text-base",
+  lg: "h-12 px-6 text-[0.9375rem]",
   icon: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11",
 };
 

@@ -154,10 +154,10 @@ export function StatsTable({ players, userTeam }: { players: PlayerSeasonStats[]
           </thead>
           <tbody>
             {rows.map((p) => (
-              <tr key={p.playerId} className={cn("border-t border-line hover:bg-white/[0.02]", p.teamId === userTeam && "bg-[#2a2415]")}>
-                <td className={cn("sticky left-0 z-[1] px-3 py-2", p.teamId === userTeam ? "bg-[#2a2415]" : "bg-bg")}><span className="flex items-center gap-2 whitespace-nowrap"><Crest teamId={p.teamId} size={16} /><span>{p.name}</span></span></td>
+              <tr key={p.playerId} className={cn("border-t border-line hover:bg-fg/[0.02]", p.teamId === userTeam && "bg-highlight")}>
+                <td className={cn("sticky left-0 z-[1] px-3 py-2", p.teamId === userTeam ? "bg-highlight" : "bg-bg")}><span className="flex items-center gap-2 whitespace-nowrap"><Crest teamId={p.teamId} size={16} /><span>{p.name}</span></span></td>
                 {COLS.slice(1).map((c) => (
-                  <td key={c.key} className={cn("whitespace-nowrap px-2 py-2 text-right tabular-nums", sort.key === c.key ? "bg-white/[0.03] font-semibold text-fg" : (c.key === "runs" || c.key === "wickets") ? "font-semibold" : "text-fg/85")}>{cell(p, c.key)}</td>
+                  <td key={c.key} className={cn("whitespace-nowrap px-2 py-2 text-right tabular-nums", sort.key === c.key ? "bg-fg/[0.03] font-semibold text-fg" : (c.key === "runs" || c.key === "wickets") ? "font-semibold" : "text-fg/85")}>{cell(p, c.key)}</td>
                 ))}
               </tr>
             ))}
@@ -174,7 +174,7 @@ function Rating({ label, value }: { label: string; value: number }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1.5">
       <span className="w-8 shrink-0 text-xs text-subtle">{label}</span>
-      <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.08]"><span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(4, Math.min(100, value))}%` }} /></span>
+      <span className="h-1 flex-1 overflow-hidden rounded-full bg-fg/[0.08]"><span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(4, Math.min(100, value))}%` }} /></span>
       <b className="w-6 shrink-0 text-right text-sm font-semibold tabular-nums">{value}</b>
     </span>
   );
@@ -203,7 +203,7 @@ export function SquadView({ teamId, players }: { teamId: string; players: Player
                 <div key={p.id} className="flex flex-col gap-2.5 rounded-md border border-line bg-card p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5"><span className="truncate font-semibold" title={p.name}>{p.name}</span>{p.overseas && <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-px text-xs font-semibold leading-4 text-fg/80" title="Overseas player">OS</span>}</div>
+                      <div className="flex items-center gap-1.5"><span className="truncate font-semibold" title={p.name}>{p.name}</span>{p.overseas && <span className="shrink-0 rounded bg-fg/[0.06] px-1.5 py-px text-xs font-semibold leading-4 text-fg/80" title="Overseas player">OS</span>}</div>
                       <div className="truncate text-xs text-muted">{playerLine(p)}</div>
                     </div>
                     <span className="shrink-0 text-xs tabular-nums text-muted">Age {p.age}</span>

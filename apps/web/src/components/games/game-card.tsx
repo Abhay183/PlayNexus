@@ -41,8 +41,8 @@ export function FavoriteButton({ slug, title, className }: { slug: string; title
       disabled={fav.isPending}
       aria-pressed={on}
       aria-label={on ? `Remove${name} from favourites` : `Save${name} to favourites`}
-      className={cn("grid h-9 w-9 place-items-center rounded bg-black/65 transition-[color,opacity,background-color] duration-150 hover:bg-black/85 pointer-coarse:h-11 pointer-coarse:w-11",
-        on ? "text-danger" : "text-fg/85 hover:text-fg", className)}
+      className={cn("grid h-9 w-9 place-items-center rounded-full bg-white/95 shadow-[var(--shadow-card)] transition-[color,opacity,background-color] duration-150 hover:bg-white pointer-coarse:h-11 pointer-coarse:w-11",
+        on ? "text-[#d43a2a]" : "text-[#15161a]/70 hover:text-[#15161a]", className)}
     >
       <Heart size={16} fill={on ? "currentColor" : "none"} aria-hidden />
     </button>
@@ -51,12 +51,12 @@ export function FavoriteButton({ slug, title, className }: { slug: string; title
 
 /** Catalogue card: the kit GameCard plus a favourite toggle. One meta line: category, then plays when there are any. */
 export function GameCard({ game, size = "md", meta, aspect }: { game: Game; size?: "md" | "lg"; meta?: string; aspect?: "16/10" | "4/3" }) {
-  const line = meta ?? [game.category?.name ?? "Game", game.multiplayer ? "online" : null, game.playCount > 0 ? `${formatNumber(game.playCount)} plays` : null].filter(Boolean).join(" · ");
+  const line = meta ?? [game.category?.name ?? "Game", game.multiplayer ? "online" : null, game.playCount > 0 ? `${formatNumber(game.playCount)} ${game.playCount === 1 ? "play" : "plays"}` : null].filter(Boolean).join(" · ");
   return (
     <div className={cn("group/fav relative min-w-0", size === "lg" ? "w-[280px] sm:w-[320px]" : "w-full")}>
       <BaseCard game={game} meta={line} aspect={aspect} />
       <FavoriteButton slug={game.slug} title={game.title}
-        className="absolute right-2 top-2 z-[3] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:aria-pressed:opacity-100 pointer-fine:group-hover/fav:opacity-100" />
+        className="absolute right-2.5 top-2.5 z-[3] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:aria-pressed:opacity-100 pointer-fine:group-hover/fav:opacity-100" />
     </div>
   );
 }

@@ -28,7 +28,7 @@ export function ValidationPanel({ errors, warnings, fileIssues = [], counts, onJ
     return (
       <li>
         {onJump && i.path ? (
-          <button type="button" onClick={() => onJump(i.path)} className="flex w-full gap-2 rounded-md px-1.5 py-1 text-left hover:bg-white/5">{body}</button>
+          <button type="button" onClick={() => onJump(i.path)} className="flex w-full gap-2 rounded-md px-1.5 py-1 text-left hover:bg-fg/5">{body}</button>
         ) : <div className="flex gap-2 px-1.5 py-1">{body}</div>}
       </li>
     );

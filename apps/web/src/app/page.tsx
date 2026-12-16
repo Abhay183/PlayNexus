@@ -11,6 +11,7 @@ import { LeagueFeature } from "@/components/home/league-feature";
 import { CommunityStrip, type Highlights } from "@/components/home/community-strip";
 import { PuzzleList } from "@/components/home/puzzle-list";
 import { WorldsList } from "@/components/home/worlds-list";
+import { GenreChips } from "@/components/home/genre-chips";
 
 // ISR: the HTML is identical for every visitor (personal parts load client-side after hydration),
 // so it is served from the CDN and regenerated in the background at most once a minute.
@@ -34,7 +35,7 @@ export default async function HomePage() {
   if (!home) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
-        <EmptyState mascot="oops" title="We can't reach the game server" description="That's on us, not you. Give it a minute and reload." action={<LinkButton href="/">Reload</LinkButton>} />
+        <EmptyState mascot="oops" title="The game server isn't answering" description="Try again in a minute." action={<LinkButton href="/">Reload</LinkButton>} />
       </div>
     );
   }
@@ -84,7 +85,7 @@ export default async function HomePage() {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       {announcements && announcements.length > 0 && (
-        <section aria-label="Announcements" className="mt-4 divide-y divide-line rounded-md border border-line border-l-[3px] border-l-accent bg-bg-2">
+        <section aria-label="Announcements" className="mt-4 divide-y divide-line rounded-xl border border-line border-l-[3px] border-l-accent bg-card">
           {announcements.slice(0, 3).map((a) => (
             <p key={a.id} className="px-4 py-3 text-sm"><span className="font-semibold">{a.title}</span> <span className="whitespace-pre-line text-muted">{a.body}</span></p>
           ))}
@@ -93,7 +94,7 @@ export default async function HomePage() {
 
       {heroGames.length > 0 && <FeaturedHero games={heroGames} start={heroStart} />}
 
-      <div className="mt-10" />
+      <GenreChips />
       <ContinuePlaying />
 
       <NewGamesRow title={newTitle} games={newGames} href="/new" />
@@ -102,7 +103,7 @@ export default async function HomePage() {
 
       <GameGridSection id="grid-games" ranked={ranked} games={gridGames} href="/games"
         title={ranked ? "Most played" : "Picked by us"}
-        subtitle={ranked ? "All-time plays across every player." : "Not enough plays yet to rank anything, so here are the ones we'd start with."} />
+        subtitle={ranked ? "All-time plays across every player." : "Our favourites to start with."} />
 
       <CommunityStrip challenges={challenges} leaders={leaders} highlights={highlights} />
 

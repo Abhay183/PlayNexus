@@ -48,7 +48,7 @@ export function BarChart({ bars, title, unit = "", height = 200, labelEvery = 1 
               <g key={b.key} tabIndex={0} className="outline-none focus-visible:[&>rect:first-child]:fill-white/10" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}>
                 <rect x={PAD_L + slot * i} y={PAD_T} width={slot} height={plotH} fill={hover === i ? "rgba(255,255,255,0.04)" : "transparent"} />
                 {b.value > 0 && (
-                  <path d={`M${x},${PAD_T + plotH} v${-(h - r)} q0,${-r} ${r},${-r} h${barW - 2 * r} q${r},0 ${r},${r} v${h - r} z`} fill="#ffb000" opacity={hover === null || hover === i ? 1 : 0.55} />
+                  <path d={`M${x},${PAD_T + plotH} v${-(h - r)} q0,${-r} ${r},${-r} h${barW - 2 * r} q${r},0 ${r},${r} v${h - r} z`} fill="#5b3df5" opacity={hover === null || hover === i ? 1 : 0.55} />
                 )}
                 {i % labelEvery === 0 && <text x={PAD_L + slot * i + slot / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="#9b968d">{b.label}</text>}
               </g>

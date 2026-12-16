@@ -25,7 +25,7 @@ export function TurnTimer({ endsAt, totalMs, className }: { endsAt: number | nul
   const urgent = left <= Math.min(10_000, totalMs * 0.25);
   return (
     <div className={cn("flex items-center gap-2", className)} role="timer" aria-label={`${secs} seconds left`}>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-fg/10">
         <div className={cn("h-full rounded-full transition-[width] duration-300 ease-linear", urgent ? "bg-danger" : "bg-accent")} style={{ width: `${frac * 100}%` }} />
       </div>
       <span className={cn("w-10 text-right font-display text-base font-semibold tabular-nums", urgent ? "text-danger" : "text-fg/80")}>

@@ -1,4 +1,5 @@
 import { canvasGame, clamp, PALETTE, rand, type CanvasApi } from "../engine/canvas-game";
+import { burst, createFx, drawFx, popup, shake, shakeOffset, stepFx, type Fx } from "../engine/fx";
 
 /** Sky Glide – guide a paper glider through gaps between neon towers. One button. */
 const W = 360;
@@ -17,6 +18,9 @@ interface S {
   y: number; vy: number; started: boolean;
   towers: Tower[]; city: Building[]; trail: Trail[];
   speed: number; gap: number; score: number; scroll: number; flash: number;
+  fx: Fx;
+  /** Crash moment: seconds left before the run ends, and the glider's tumble spin (null while flying). */
+  dying: number | null; spin: number;
 }
 
 const HUES = [PALETTE.violet, PALETTE.cyan, "#FF7AD9"];
@@ -30,7 +34,10 @@ function addTower(s: S, x: number) {
 }
 
 function flap(s: S, api: CanvasApi) {
+  if (s.dying !== null) return;
   s.started = true;
+  // A little puff of air under the wings.
+  burst(s.fx, GX - 10, s.y + 6, { color: ["rgba(201,207,240,0.9)", "rgba(0,212,255,0.7)"], count: 6, speed: [30, 90], angle: Math.PI * 0.65, spread: 1.2, life: [0.25, 0.45], gravity: 40, size: [1.5, 3] });
   s.vy = FLAP;
   // Soft flutter with a little pitch wobble so rapid flaps don't sound identical.
   const f = 420 + Math.random() * 60;
@@ -57,6 +64,17 @@ function drawTower(g: CanvasRenderingContext2D, x: number, top: number, bottom: 
   g.globalAlpha = 1;
 }
 
+function crash(s: S, api: CanvasApi, sound: "hit" | "thud") {
+  api.ctx.sound.play(sound);
+  api.ctx.sound.play("lose");
+  shake(s.fx, 9);
+  // Paper scraps and a few sparks where it hit.
+  burst(s.fx, GX, s.y, { color: ["#F7F8FC", "#C9CFF0", PALETTE.cyan], count: 18, speed: [60, 220], gravity: 380, size: [1.5, 3.5], life: [0.5, 0.9] });
+  burst(s.fx, GX + 10, s.y, { color: [PALETTE.amber, "#ffffff"], count: 8, speed: [120, 260], gravity: 200, shape: "spark", life: [0.2, 0.4] });
+  s.vy = Math.min(s.vy, -120);
+  s.dying = 0.8;
+}
+
 export default canvasGame<S>({
   width: W,
   height: H,
@@ -67,7 +85,7 @@ export default canvasGame<S>({
       y: H * 0.42, vy: 0, started: false, towers: [], city: [], trail: [],
       speed: d === "EASY" ? 135 : d === "HARD" ? 185 : 155,
       gap: d === "EASY" ? 190 : d === "HARD" ? 150 : 168,
-      score: 0, scroll: 0, flash: 0,
+      score: 0, scroll: 0, flash: 0, fx: createFx(), dying: null, spin: 0,
     };
     for (let i = 0; i < 4; i++) addTower(s, W + 120 + i * SPACING);
     for (let layer = 0; layer < 2; layer++) {
@@ -80,6 +98,16 @@ export default canvasGame<S>({
   onPointerDown(s, _p, api) { flap(s, api); },
   update(s, dt, api) {
     s.flash = Math.max(0, s.flash - dt);
+    stepFx(s.fx, dt);
+    if (s.dying !== null) {
+      // Tumble down to the ground, then end the run.
+      s.vy = Math.min(s.vy + GRAVITY * dt, 700);
+      s.y = Math.min(GROUND - 8, s.y + s.vy * dt);
+      s.spin += dt * 9;
+      s.dying -= dt;
+      if (s.dying <= 0) { s.dying = null; api.end({ score: s.score }); }
+      return;
+    }
     const t = performance.now() / 1000;
     if (!s.started) { s.y = H * 0.42 + Math.sin(t * 3) * 8; return; }
     s.vy = Math.min(s.vy + GRAVITY * dt, 620);
@@ -107,6 +135,9 @@ export default canvasGame<S>({
         tw.passed = true;
         s.score++;
         s.flash = 0.25;
+        const cy = tw.gapY;
+        burst(s.fx, tw.x + TOWER_W / 2, cy, { color: [tw.hue, "#ffffff"], count: 10, speed: [50, 160], gravity: 0, shape: "spark", life: [0.25, 0.5] });
+        popup(s.fx, GX + 28, s.y - 22, tw.close ? "Close one! +1" : "+1", tw.close ? PALETTE.amber : "#ffffff", tw.close ? 15 : 17);
         api.setScore(s.score);
         // Ascending notes within each block of five, then a level-up chime as the pace increases.
         if (s.score % 5 === 0) api.ctx.sound.play("levelup");
@@ -116,18 +147,26 @@ export default canvasGame<S>({
       }
       const inX = hx + hw > tw.x - 5 && hx < tw.x + TOWER_W + 5;
       const top = tw.gapY - s.gap / 2, bot = tw.gapY + s.gap / 2;
-      if (inX && (hy < top || hy + hh > bot)) { api.ctx.sound.play("hit"); api.ctx.sound.play("lose"); api.end({ score: s.score }); return; }
+      if (inX && (hy < top || hy + hh > bot)) { crash(s, api, "hit"); return; }
       if (inX && Math.min(hy - top, bot - (hy + hh)) < 10) tw.close = true; // near miss: skimmed the gap edge
     }
-    if (s.y + 7 >= GROUND) { api.ctx.sound.play("thud"); api.ctx.sound.play("lose"); api.end({ score: s.score }); }
+    if (s.y + 7 >= GROUND) crash(s, api, "thud");
   },
   render(s, g) {
+    const [shx, shy] = shakeOffset(s.fx);
+    g.save();
+    g.translate(shx, shy);
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, "#0b0f2a"); sky.addColorStop(0.6, "#2a1450"); sky.addColorStop(1, "#4a1d5c");
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
     // moon + stars
     g.fillStyle = "rgba(247,248,252,0.7)";
-    for (let i = 0; i < 40; i++) g.fillRect((i * 97 + 13) % W, (i * 53) % 300, 1.5, 1.5);
+    const tw0 = performance.now() / 1000;
+    for (let i = 0; i < 40; i++) {
+      g.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(tw0 * (0.6 + (i % 5) * 0.3) + i)); // gentle twinkle
+      g.fillRect((i * 97 + 13) % W, (i * 53) % 300, 1.5, 1.5);
+    }
+    g.globalAlpha = 1;
     g.shadowColor = PALETTE.amber; g.shadowBlur = 40; g.fillStyle = "#FFE3B0";
     g.beginPath(); g.arc(W - 70, 110, 34, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
     // parallax skyline
@@ -154,7 +193,7 @@ export default canvasGame<S>({
     // paper glider
     g.save();
     g.translate(GX, s.y);
-    g.rotate(clamp(s.vy / 900, -0.45, 0.7));
+    g.rotate(s.dying !== null ? s.spin : clamp(s.vy / 900, -0.45, 0.7));
     g.shadowColor = PALETTE.cyan; g.shadowBlur = 14;
     g.fillStyle = "#F7F8FC";
     g.beginPath(); g.moveTo(18, 0); g.lineTo(-16, -11); g.lineTo(-8, 0); g.closePath(); g.fill();
@@ -165,6 +204,8 @@ export default canvasGame<S>({
     g.beginPath(); g.moveTo(18, 0); g.lineTo(-8, 0); g.stroke();
     g.restore();
 
+    drawFx(g, s.fx);
+    g.restore();
     if (s.flash > 0) { g.fillStyle = `rgba(0,212,255,${s.flash * 0.25})`; g.fillRect(0, 0, W, H); }
     if (!s.started) {
       g.fillStyle = PALETTE.text; g.font = "600 16px system-ui, sans-serif"; g.textAlign = "center";

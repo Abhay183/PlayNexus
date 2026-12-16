@@ -41,12 +41,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 px-4 bottom-[calc(var(--mobile-nav-h)+12px)] lg:bottom-6 lg:items-end lg:px-6">
         {items.map((t) => (
           <div key={t.id} className={cn(
-            "pointer-events-auto flex w-full max-w-sm animate-rise items-center gap-3 rounded-md border border-line-strong border-l-[3px] bg-[#222] px-4 py-3 text-sm shadow-[var(--shadow-float)]",
+            "pointer-events-auto flex w-full max-w-sm animate-rise items-center gap-3 theme-dark rounded-2xl border border-line border-l-4 bg-bg px-4 py-3 text-sm shadow-[var(--shadow-float)]",
             t.tone === "success" ? "border-l-success" : t.tone === "danger" ? "border-l-danger" : "border-l-accent",
           )}>
             <div className="min-w-0 flex-1">{t.message}</div>
             {t.action && <button type="button" className="shrink-0 font-semibold text-accent hover:underline" onClick={() => { t.action!.onClick(); dismiss(t.id); }}>{t.action.label}</button>}
-            <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded text-muted hover:bg-white/[0.06] hover:text-fg"><X size={16} /></button>
+            <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fg/[0.08] hover:text-fg"><X size={16} /></button>
           </div>
         ))}
       </div>

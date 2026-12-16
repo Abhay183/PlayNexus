@@ -60,7 +60,7 @@ export function ConditionsPicker({ mode, onMode, value, onChange }: { mode: Cond
           </div>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Weather">
             {WEATHERS.map((w) => <button key={w} role="radio" aria-checked={value.weather === w} onClick={() => onChange({ ...value, weather: w })} className={seg(value.weather === w)} title={WEATHER_NOTES[w]}>{WEATHER_LABELS[w]}</button>)}
-            <label className="ml-1 flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={value.night} onChange={(e) => onChange({ ...value, night: e.target.checked })} className="accent-[#ffb000]" /> Night match</label>
+            <label className="ml-1 flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={value.night} onChange={(e) => onChange({ ...value, night: e.target.checked })} className="accent-[var(--color-accent)]" /> Night match</label>
           </div>
           <p className="text-xs text-muted">{PITCH_NOTES[value.pitch]} {WEATHER_NOTES[value.weather]}</p>
         </div>

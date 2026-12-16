@@ -1,4 +1,5 @@
 import { canvasGame, clamp, PALETTE, pick, rand, randInt, rectsOverlap, type CanvasApi } from "../engine/canvas-game";
+import { burst, createFx, drawFx, popup, shake, shakeOffset, stepFx, type Fx } from "../engine/fx";
 
 /** Neon Dash – synthwave endless runner: jump, double-jump, duck and collect orbs. */
 const W = 800;
@@ -24,14 +25,21 @@ interface S {
   obstacles: Obstacle[]; orbs: Orb[]; trail: Trail[]; pops: Pop[]; run: number; scroll: number;
   /** Orbs collected in quick succession (sound pitch only) and time left to extend the chain. */
   orbChain: number; orbT: number;
+  fx: Fx; dustT: number;
+  /** Seconds left in the crash moment before the run ends (null while running). */
+  dying: number | null;
 }
 
 function jump(s: S, api: CanvasApi) {
-  if (s.jumps >= 2) return;
+  if (s.jumps >= 2 || s.dying !== null) return;
   s.vy = s.jumps === 0 ? JUMP : DJUMP;
   s.jumps++;
   if (s.jumps === 1) api.ctx.sound.play("jump");
-  else api.ctx.sound.tone(520, 140, { type: "square", volume: 0.28, slideTo: 1250 });
+  else {
+    api.ctx.sound.tone(520, 140, { type: "square", volume: 0.28, slideTo: 1250 });
+    // A ring of sparks pushes off from under the feet on the double jump.
+    burst(s.fx, PX, s.y, { color: [PALETTE.cyan, "#ffffff"], count: 12, speed: [90, 200], angle: Math.PI / 2, spread: Math.PI * 1.1, gravity: 0, shape: "spark", life: [0.2, 0.35] });
+  }
 }
 
 function spawn(s: S, x: number) {
@@ -58,6 +66,7 @@ export default canvasGame<S>({
       accel: d === "EASY" ? 9 : d === "HARD" ? 16 : 12,
       dist: 0, orbPts: 0, score: 0, nextAt: W + 200,
       obstacles: [], orbs: [], trail: [], pops: [], run: 0, scroll: 0, orbChain: 0, orbT: 0,
+      fx: createFx(), dustT: 0, dying: null,
     };
   },
   onKeyDown(s, key, api) { if (key === " " || key === "ArrowUp" || key === "w" || key === "W") jump(s, api); },
@@ -68,6 +77,15 @@ export default canvasGame<S>({
   onPointerUp(s) { s.pointerDuck = false; },
   update(s, dt, api) {
     const snd = api.ctx.sound;
+    stepFx(s.fx, dt);
+    if (s.dying !== null) {
+      // World stops; debris settles; then the results screen.
+      for (const t of s.trail) t.life -= dt;
+      s.trail = s.trail.filter((t) => t.life > 0);
+      s.dying -= dt;
+      if (s.dying <= 0) { s.dying = null; api.end({ score: s.score }); }
+      return;
+    }
     s.speed = Math.min(MAX_SPEED, s.speed + s.accel * dt);
     const move = s.speed * dt;
     s.dist += move;
@@ -82,11 +100,21 @@ export default canvasGame<S>({
     if (!onGround || s.vy < 0) {
       s.vy += GRAVITY * (downHeld ? 2.4 : 1) * dt;
       s.y += s.vy * dt;
-      if (s.y >= GY) { s.y = GY; s.vy = 0; s.jumps = 0; snd.play("land"); }
+      if (s.y >= GY) {
+        const hard = s.vy > 700;
+        s.y = GY; s.vy = 0; s.jumps = 0; snd.play("land");
+        burst(s.fx, PX, GY, { color: ["rgba(255,77,154,0.8)", "rgba(201,207,240,0.7)"], count: hard ? 12 : 7, speed: [40, hard ? 170 : 110], angle: -Math.PI / 2, spread: Math.PI * 0.9, gravity: 320, size: [1.5, 3], life: [0.25, 0.45] });
+      }
     }
     s.orbT = Math.max(0, s.orbT - dt);
     if (s.orbT === 0) s.orbChain = 0;
     s.run += dt * s.speed / 40;
+    // Kick up a little dust behind the runner while on the ground.
+    s.dustT -= dt;
+    if (onGround && !s.ducking && s.dustT <= 0) {
+      s.dustT = 0.09;
+      burst(s.fx, PX - 10, GY - 2, { color: "rgba(201,207,240,0.45)", count: 1, speed: [40, 90], angle: Math.PI * 1.1, spread: 0.6, gravity: -30, size: [1.5, 2.5], life: [0.2, 0.35] });
+    }
 
     // spawning (gap scales with speed so reaction time stays fair)
     s.nextAt -= move;
@@ -105,11 +133,21 @@ export default canvasGame<S>({
     const me = { x: PX - pw / 2 + 3, y: s.y - ph + 3, w: pw - 6, h: ph - 4 };
     for (const o of s.obstacles) {
       const box = o.kind === "bar" ? { x: o.x, y: 0, w: o.w, h: o.h } : o.kind === "spike" ? { x: o.x + 5, y: GY - o.h + 10, w: o.w - 10, h: o.h - 10 } : { x: o.x, y: GY - o.h, w: o.w, h: o.h };
-      if (rectsOverlap(me, box)) { snd.play("explode"); snd.play("lose"); api.end({ score: s.score }); return; }
+      if (rectsOverlap(me, box)) {
+        snd.play("explode"); snd.play("lose");
+        shake(s.fx, 11);
+        const cy = s.y - ph / 2;
+        burst(s.fx, PX, cy, { color: [PALETTE.cyan, PALETTE.violet, "#ffffff"], count: 26, speed: [80, 320], gravity: 700, size: [2, 4.5], life: [0.5, 0.9] });
+        burst(s.fx, PX + 10, cy, { color: [PALETTE.amber, "#FF4D9A"], count: 10, speed: [150, 300], gravity: 0, shape: "spark", life: [0.2, 0.4] });
+        s.dying = 0.85;
+        return;
+      }
     }
     for (const o of s.orbs) {
       if (Math.abs(o.x - PX) < 22 && o.y > me.y - 12 && o.y < me.y + me.h + 12) {
         o.taken = true; s.orbPts += 5; s.pops.push({ x: o.x, y: o.y, life: 0.4 });
+        burst(s.fx, o.x, o.y, { color: [PALETTE.cyan, "#ffffff"], count: 6, speed: [40, 120], gravity: 0, shape: "spark", life: [0.15, 0.3] });
+        popup(s.fx, o.x, o.y - 18, "+5", PALETTE.cyan, 14);
         // Each orb in a quick run sounds a whole tone higher (capped at an octave).
         s.orbChain = Math.min(s.orbChain + 1, 7);
         s.orbT = 0.6;
@@ -124,7 +162,10 @@ export default canvasGame<S>({
 
     const score = Math.floor(s.dist / 40) + s.orbPts;
     if (score !== s.score) {
-      if (Math.floor(score / 250) > Math.floor(s.score / 250)) snd.play("levelup");
+      if (Math.floor(score / 250) > Math.floor(s.score / 250)) {
+        snd.play("levelup");
+        popup(s.fx, W / 2, 90, `${Math.floor(score / 250) * 250}!`, PALETTE.amber, 26);
+      }
       s.score = score; api.setScore(score);
     }
   },
@@ -158,6 +199,9 @@ export default canvasGame<S>({
     g.strokeStyle = PALETTE.cyan; g.lineWidth = 2; g.shadowColor = PALETTE.cyan; g.shadowBlur = 12;
     g.beginPath(); g.moveTo(0, GY); g.lineTo(W, GY); g.stroke(); g.shadowBlur = 0;
 
+    const [shx, shy] = shakeOffset(s.fx);
+    g.save();
+    g.translate(shx, shy);
     // obstacles
     for (const o of s.obstacles) {
       if (o.kind === "block") {
@@ -188,23 +232,28 @@ export default canvasGame<S>({
 
     // runner trail + body
     for (const t of s.trail) { g.fillStyle = `rgba(128,92,255,${t.life * 1.2})`; g.fillRect(t.x - 10, t.y - t.h, 20, t.h); }
-    const ph = s.ducking ? DUCK_H : STAND_H;
-    const pw = s.ducking ? 36 : 26;
-    g.save();
-    g.translate(PX, s.y);
-    const body = g.createLinearGradient(0, -ph, 0, 0);
-    body.addColorStop(0, PALETTE.cyan); body.addColorStop(1, PALETTE.violet);
-    g.fillStyle = body; g.shadowColor = PALETTE.cyan; g.shadowBlur = 18;
-    g.beginPath(); g.roundRect(-pw / 2, -ph, pw, ph - 10, 9); g.fill();
-    g.shadowBlur = 0; g.fillStyle = PALETTE.bg;
-    g.beginPath(); g.roundRect(-pw / 2 + 8, -ph + 6, pw - 10, 8, 4); g.fill();
-    g.fillStyle = PALETTE.text; g.fillRect(pw / 2 - 8, -ph + 8, 4, 4);
-    // legs
-    const air = s.y < GY;
-    const a = air ? 0.6 : Math.sin(s.run) * 0.8;
-    g.strokeStyle = PALETTE.text; g.lineWidth = 4; g.lineCap = "round";
-    g.beginPath(); g.moveTo(-4, -10); g.lineTo(-4 + Math.sin(a) * 9, -1);
-    g.moveTo(4, -10); g.lineTo(4 - Math.sin(a) * 9, -1); g.stroke();
+    // Once the runner has shattered, only its debris is drawn.
+    if (s.dying === null) {
+      const ph = s.ducking ? DUCK_H : STAND_H;
+      const pw = s.ducking ? 36 : 26;
+      g.save();
+      g.translate(PX, s.y);
+      const body = g.createLinearGradient(0, -ph, 0, 0);
+      body.addColorStop(0, PALETTE.cyan); body.addColorStop(1, PALETTE.violet);
+      g.fillStyle = body; g.shadowColor = PALETTE.cyan; g.shadowBlur = 18;
+      g.beginPath(); g.roundRect(-pw / 2, -ph, pw, ph - 10, 9); g.fill();
+      g.shadowBlur = 0; g.fillStyle = PALETTE.bg;
+      g.beginPath(); g.roundRect(-pw / 2 + 8, -ph + 6, pw - 10, 8, 4); g.fill();
+      g.fillStyle = PALETTE.text; g.fillRect(pw / 2 - 8, -ph + 8, 4, 4);
+      // legs
+      const air = s.y < GY;
+      const a = air ? 0.6 : Math.sin(s.run) * 0.8;
+      g.strokeStyle = PALETTE.text; g.lineWidth = 4; g.lineCap = "round";
+      g.beginPath(); g.moveTo(-4, -10); g.lineTo(-4 + Math.sin(a) * 9, -1);
+      g.moveTo(4, -10); g.lineTo(4 - Math.sin(a) * 9, -1); g.stroke();
+      g.restore();
+    }
+    drawFx(g, s.fx);
     g.restore();
 
     // HUD: speed meter

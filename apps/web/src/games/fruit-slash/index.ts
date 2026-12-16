@@ -1,4 +1,5 @@
 import { canvasGame, clamp, difficultyFactor, PALETTE, rand, randInt, type CanvasApi } from "../engine/canvas-game";
+import { createFx, shake, shakeOffset, stepFx, type Fx } from "../engine/fx";
 
 /** Fruit Slash – swipe to slice tossed fruit, dodge bombs, chain multi-slices for combos. */
 const W = 640;
@@ -19,6 +20,7 @@ const KINDS: FruitKind[] = [
 interface Item { x: number; y: number; vx: number; vy: number; rot: number; vr: number; kind: number; bomb: boolean; dead: boolean }
 interface Half { x: number; y: number; vx: number; vy: number; rot: number; vr: number; kind: number; flip: boolean; life: number }
 interface Drop { x: number; y: number; vx: number; vy: number; life: number; color: string }
+interface Splat { x: number; y: number; r: number; color: string; life: number; seed: number }
 interface TrailPt { x: number; y: number; age: number }
 interface Popup { x: number; y: number; text: string; life: number; color: string }
 interface S {
@@ -26,6 +28,9 @@ interface S {
   last: { x: number; y: number } | null; swipeCount: number; swipeT: number;
   blade: { x: number; y: number }; keyBlade: boolean; kbUsed: boolean;
   score: number; misses: number; spawnT: number; elapsed: number; diff: number; flash: number;
+  splats: Splat[]; fx: Fx;
+  /** Seconds left in the bomb explosion before the run ends (null while playing). */
+  dying: number | null; boom: { x: number; y: number; t: number } | null;
 }
 
 /** Per-effect cooldowns so fast blade movement never stacks the same sound. */
@@ -78,6 +83,7 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 }
 
 function cut(s: S, x: number, y: number, api: CanvasApi) {
+  if (s.dying !== null) return;
   const from = s.last ?? { x, y };
   s.last = { x, y };
   s.blade = { x, y };
@@ -95,7 +101,11 @@ function cut(s: S, x: number, y: number, api: CanvasApi) {
       for (let i = 0; i < 40; i++) { const a = rand(0, 6.28), v = rand(80, 400); s.drops.push({ x: it.x, y: it.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.4, 1), color: i % 2 ? PALETTE.amber : PALETTE.red }); }
       api.ctx.sound.play("explode");
       api.ctx.sound.play("lose");
-      api.end({ score: s.score });
+      shake(s.fx, 14);
+      // Hold on the explosion for a beat so the player sees what happened, then end.
+      s.dying = 1.1;
+      s.boom = { x: it.x, y: it.y, t: 0 };
+      s.trail = [];
       return;
     }
     const ang = Math.atan2(y - from.y, x - from.x);
@@ -105,6 +115,10 @@ function cut(s: S, x: number, y: number, api: CanvasApi) {
       s.halves.push({ x: it.x, y: it.y, vx: it.vx + nx * sgn, vy: it.vy * 0.4 + ny * sgn, rot: ang, vr: sgn * rand(2, 4), kind: it.kind, flip, life: 2 });
     }
     for (let i = 0; i < 14; i++) { const a = rand(0, 6.28), v = rand(40, 220); s.drops.push({ x: it.x, y: it.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: rand(0.3, 0.7), color: KINDS[it.kind].flesh }); }
+    // Juice stain left on the board where the fruit was cut.
+    if (s.splats.length > 18) s.splats.shift();
+    s.splats.push({ x: it.x, y: it.y, r: KINDS[it.kind].r * rand(1.1, 1.5), color: KINDS[it.kind].flesh, life: 2.5, seed: Math.random() * 6 });
+    shake(s.fx, 1.5);
     s.score += 10;
     s.swipeCount++;
     s.swipeT = 0.35;
@@ -134,6 +148,7 @@ export default canvasGame<S>({
       items: [], halves: [], drops: [], trail: [], popups: [],
       last: null, swipeCount: 0, swipeT: 0, blade: { x: W / 2, y: H / 2 }, keyBlade: false, kbUsed: false,
       score: 0, misses: 0, spawnT: 0.8, elapsed: 0, diff: difficultyFactor(api.ctx.difficulty), flash: 0,
+      splats: [], fx: createFx(), dying: null, boom: null,
     };
   },
   onPointerDown(s, p) { s.last = { x: p.x, y: p.y }; s.blade = { x: p.x, y: p.y }; s.trail = [{ x: p.x, y: p.y, age: 0 }]; },
@@ -142,6 +157,21 @@ export default canvasGame<S>({
   onKeyDown(s, key) { if (key === " ") { s.keyBlade = true; s.kbUsed = true; s.last = { ...s.blade }; } },
   onKeyUp(s, key, api) { if (key === " ") { s.keyBlade = false; s.last = null; endSwipe(s, api); } },
   update(s, dt, api) {
+    stepFx(s.fx, dt);
+    for (const sp of s.splats) sp.life -= dt;
+    s.splats = s.splats.filter((sp) => sp.life > 0);
+    if (s.dying !== null) {
+      // Slow-motion explosion: debris keeps drifting, nothing new spawns.
+      const slow = dt * 0.25;
+      s.flash = Math.max(0, s.flash - dt * 1.2);
+      if (s.boom) s.boom.t += dt;
+      for (const it of s.items) { it.vy += GRAVITY * slow; it.x += it.vx * slow; it.y += it.vy * slow; it.rot += it.vr * slow; }
+      for (const d of s.drops) { d.vy += GRAVITY * 0.6 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; }
+      s.drops = s.drops.filter((d) => d.life > 0);
+      s.dying -= dt;
+      if (s.dying <= 0) { s.dying = null; api.end({ score: s.score }); }
+      return;
+    }
     s.elapsed += dt;
     s.flash = Math.max(0, s.flash - dt * 2);
     // keyboard blade
@@ -169,6 +199,7 @@ export default canvasGame<S>({
           s.popups.push({ x: clamp(it.x, 40, W - 40), y: H - 30, text: "MISS", life: 0.9, color: PALETTE.red });
           if (s.misses >= MAX_MISSES) { api.ctx.sound.play("lose"); api.end({ score: s.score }); return; }
           api.ctx.sound.play("error");
+          shake(s.fx, 4);
         }
       }
     }
@@ -188,6 +219,21 @@ export default canvasGame<S>({
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     g.strokeStyle = "rgba(128,92,255,0.07)"; g.lineWidth = 1;
     for (let x = 0; x < W; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+
+    const [shx, shy] = shakeOffset(s.fx);
+    g.save();
+    g.translate(shx, shy);
+    // Juice stains: a soft blob with a few droplets, fading out.
+    for (const sp of s.splats) {
+      g.globalAlpha = clamp(sp.life / 2.5, 0, 1) * 0.28;
+      g.fillStyle = sp.color;
+      g.beginPath(); g.ellipse(sp.x, sp.y, sp.r, sp.r * 0.8, sp.seed, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 5; i++) {
+        const a = sp.seed + i * 1.3, d = sp.r * (1.15 + (i % 3) * 0.25);
+        g.beginPath(); g.arc(sp.x + Math.cos(a) * d, sp.y + Math.sin(a) * d, 3 + (i % 2) * 2, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
 
     for (const h of s.halves) {
       const k = KINDS[h.kind];
@@ -213,6 +259,13 @@ export default canvasGame<S>({
     }
     for (const d of s.drops) { g.globalAlpha = clamp(d.life * 2, 0, 1); g.fillStyle = d.color; g.beginPath(); g.arc(d.x, d.y, 3, 0, Math.PI * 2); g.fill(); }
     g.globalAlpha = 1;
+    if (s.boom) {
+      // Expanding shockwave ring from the bomb.
+      const k = clamp(s.boom.t / 0.6, 0, 1);
+      g.strokeStyle = `rgba(255,200,61,${1 - k})`; g.lineWidth = 10 * (1 - k) + 2;
+      g.beginPath(); g.arc(s.boom.x, s.boom.y, 20 + k * 220, 0, Math.PI * 2); g.stroke();
+    }
+    g.restore();
 
     // blade trail
     if (s.trail.length > 1) {

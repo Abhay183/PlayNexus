@@ -17,7 +17,7 @@ function Stars({ value, onChange, size = 16 }: { value: number; onChange?: (v: n
     <div className="flex gap-0.5" role={onChange ? "radiogroup" : undefined} aria-label={onChange ? "Rating" : `${value} out of 5 stars`}>
       {[1, 2, 3, 4, 5].map((i) =>
         onChange ? (
-          <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} star${i > 1 ? "s" : ""}`} onClick={() => onChange(i)} className="grid h-10 w-10 place-items-center rounded text-accent transition-colors hover:bg-white/[0.06] pointer-coarse:h-11 pointer-coarse:w-11">
+          <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} star${i > 1 ? "s" : ""}`} onClick={() => onChange(i)} className="grid h-10 w-10 place-items-center rounded text-accent transition-colors hover:bg-fg/[0.06] pointer-coarse:h-11 pointer-coarse:w-11">
             <Star size={size} fill={i <= value ? "currentColor" : "none"} />
           </button>
         ) : (

@@ -31,7 +31,7 @@ export function AudioMixer({ compact = false }: { compact?: boolean }) {
               onChange={(e) => audioSettings.set({ [c]: Number(e.target.value) / 100 })}
               onPointerUp={() => preview(c)}
               onKeyUp={(e) => { if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") preview(c); }}
-              className="h-6 w-full accent-[#ffb000] disabled:opacity-40 pointer-coarse:h-9" />
+              className="h-6 w-full accent-[var(--color-accent)] disabled:opacity-40 pointer-coarse:h-9" />
           </label>
         );
       })}

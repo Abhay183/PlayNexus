@@ -104,7 +104,7 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
         <PhoneBar>
           {barExtra}
           <ShotGrid shot={shot} onShot={onShot} ids={shots} />
-          <button type="button" onPointerDown={(e) => { e.preventDefault(); onSwing(); }} className="flex h-12 w-full select-none items-center justify-center rounded-md bg-warning font-display text-lg font-extrabold uppercase tracking-wide text-[#2A1A00] touch-manipulation active:scale-[0.98]">
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); onSwing(); }} className="flex h-12 w-full select-none items-center justify-center rounded-md bg-warning font-display text-lg font-bold uppercase tracking-wide text-[#2A1A00] touch-manipulation active:scale-[0.98]">
             SWING! · {SHOT_SHORT[shot]}
           </button>
         </PhoneBar>

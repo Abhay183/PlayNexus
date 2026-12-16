@@ -126,9 +126,9 @@ export function Crest({ teamId, team, size = 48, className, title }: { teamId?: 
       {emblem ? (
         <g transform="translate(14 8) scale(0.72)"><path d={emblem} fill={ink} fillOpacity={0.92} stroke={ink} strokeOpacity={0.92} strokeWidth={t.id === "kites" ? 3 : 0} strokeLinecap="round" /></g>
       ) : (
-        <text x="50" y="62" textAnchor="middle" fontFamily="var(--font-barlow), sans-serif" fontWeight={700} fontSize={34} letterSpacing={1} fill={ink} fillOpacity={0.92}>{monogram(t.name)}</text>
+        <text x="50" y="62" textAnchor="middle" fontFamily="var(--font-archivo), sans-serif" fontWeight={700} fontSize={34} letterSpacing={1} fill={ink} fillOpacity={0.92}>{monogram(t.name)}</text>
       )}
-      <text x="50" y="92" textAnchor="middle" fontFamily="var(--font-barlow), sans-serif" fontWeight={700} fontSize={17} letterSpacing={1.5} fill={ink}>{t.short}</text>
+      <text x="50" y="92" textAnchor="middle" fontFamily="var(--font-archivo), sans-serif" fontWeight={700} fontSize={17} letterSpacing={1.5} fill={ink}>{t.short}</text>
     </svg>
   );
 }

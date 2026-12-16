@@ -22,14 +22,14 @@ export function CommunityStrip({ challenges, leaders, highlights }: { challenges
     : [];
 
   return (
-    <section aria-label="Today on PlayNexus" className="mb-14 grid gap-10 border-y border-line py-10 lg:grid-cols-3 lg:gap-0 lg:divide-x lg:divide-line">
+    <section aria-label="Today on PlayNexus" className="mb-14 grid gap-4 lg:grid-cols-3">
       {/* Daily challenge */}
-      <div id="daily-challenge" className="scroll-mt-24 lg:pr-8">
+      <div id="daily-challenge" className="scroll-mt-24 rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)] sm:p-6">
         <h2 className={colTitle}>Daily challenge</h2>
         {main ? (
           <>
             <Link href={`/play/${main.game.slug}`} className="group mt-4 block">
-              <div className="aspect-[16/9] overflow-hidden rounded-md border border-line" style={{ backgroundColor: `${main.game.accentColor}22` }}>
+              <div className="aspect-[16/9] overflow-hidden rounded-xl" style={{ backgroundColor: `${main.game.accentColor}22` }}>
                 {main.game.thumbnailUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={main.game.thumbnailUrl} alt="" loading="lazy" data-art-zoom className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]" />
@@ -57,10 +57,10 @@ export function CommunityStrip({ challenges, leaders, highlights }: { challenges
       </div>
 
       {/* Weekly leaders */}
-      <div className="lg:px-8">
+      <div className="rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)] sm:p-6">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className={colTitle}>This week&apos;s leaders</h2>
-          <Link href="/leaderboards" className="text-sm font-medium text-muted hover:text-accent">Full table</Link>
+          <Link href="/leaderboards" className="text-sm font-semibold text-accent hover:underline">Full table</Link>
         </div>
         <p className="mt-1.5 text-sm text-muted">XP earned since Monday.</p>
         {leaders?.items.length ? (
@@ -77,14 +77,14 @@ export function CommunityStrip({ challenges, leaders, highlights }: { challenges
             ))}
           </ol>
         ) : (
-          <EmptyState compact mascot="cheer" className="mt-4" title="Nobody on the board yet"
-            description="No one has earned XP this week. Play anything while signed in and you're on it."
+          <EmptyState compact mascot="cheer" className="mt-4 border-0 bg-bg" title="Nobody on the board yet"
+            description="Play any game while signed in to get on this week's board."
             action={<LinkButton href="/games" size="sm" variant="secondary">Pick a game</LinkButton>} />
         )}
       </div>
 
       {/* Recent activity */}
-      <div className="lg:pl-8">
+      <div className="rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)] sm:p-6">
         <h2 className={colTitle}>Recent activity</h2>
         {activity.length ? (
           <ul className="mt-4">
@@ -99,7 +99,7 @@ export function CommunityStrip({ challenges, leaders, highlights }: { challenges
             ))}
           </ul>
         ) : (
-          <p className="mt-4 text-sm text-muted">New high scores and unlocked achievements show up here as they happen. It&apos;s quiet right now.</p>
+          <p className="mt-4 text-sm text-muted">Nothing yet today. New high scores and achievements will show up here.</p>
         )}
       </div>
     </section>

@@ -1,0 +1,402 @@
+{
+  "basketball": {
+    "src": "/games/basketball/demo.mp4",
+    "poster": "/games/basketball/demo.jpg",
+    "durationSec": 22.53,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Drag back and release to shoot",
+      "The dotted arc previews the shot",
+      "A clean swish is worth 150",
+      "3 in a row raises the multiplier"
+    ]
+  },
+  "brick-breaker": {
+    "src": "/games/brick-breaker/demo.mp4",
+    "poster": "/games/brick-breaker/demo.jpg",
+    "durationSec": 22.03,
+    "width": 718,
+    "height": 960,
+    "captions": [
+      "Move the paddle to keep the ball up",
+      "Where it hits the paddle sets the angle",
+      "Green capsule: wider paddle",
+      "Clear every brick to level up"
+    ]
+  },
+  "chess": {
+    "src": "/games/chess/demo.mp4",
+    "poster": "/games/chess/demo.jpg",
+    "durationSec": 24.33,
+    "width": 960,
+    "height": 768,
+    "captions": [
+      "Click a piece, then a highlighted square",
+      "There is no undo, so check each move",
+      "Hunt down the king and checkmate the CPU"
+    ]
+  },
+  "chroma-clash": {
+    "src": "/games/chroma-clash/demo.mp4",
+    "poster": "/games/chroma-clash/demo.jpg",
+    "durationSec": 24.8,
+    "width": 960,
+    "height": 612,
+    "captions": [
+      "Match the top card by colour or symbol",
+      "Down to two cards? Call Last card",
+      "Wilds go on anything and pick the colour",
+      "Go out first to score the cards left"
+    ]
+  },
+  "code-breaker": {
+    "src": "/games/code-breaker/demo.mp4",
+    "poster": "/games/code-breaker/demo.jpg",
+    "durationSec": 16.43,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Fill the row with symbols, then submit",
+      "EXACT: right symbol in the right slot",
+      "PARTIAL: in the code but in another slot",
+      "Cracked in 4 tries. Fewer tries score more"
+    ]
+  },
+  "connect-four": {
+    "src": "/games/connect-four/demo.mp4",
+    "poster": "/games/connect-four/demo.jpg",
+    "durationSec": 18.73,
+    "width": 960,
+    "height": 824,
+    "captions": [
+      "Click a column to drop your disc",
+      "Block the CPU before it lines up four",
+      "Four in a row in any direction wins"
+    ]
+  },
+  "cricket-batting": {
+    "src": "/games/cricket-batting/demo.mp4",
+    "poster": "/games/cricket-batting/demo.jpg",
+    "durationSec": 21.73,
+    "width": 960,
+    "height": 594,
+    "captions": [
+      "Pick a direction: lofted or along the ground",
+      "Press Space as the ball reaches you",
+      "Loft it with good timing for a six",
+      "Chase the target within 18 balls"
+    ]
+  },
+  "cricket-bowling": {
+    "src": "/games/cricket-bowling/demo.mp4",
+    "poster": "/games/cricket-bowling/demo.jpg",
+    "durationSec": 22.27,
+    "width": 960,
+    "height": 594,
+    "captions": [
+      "Pick a delivery and set your mark",
+      "Release when the needle is in the green",
+      "Mix it up: pace, swing, spin, yorker, bouncer",
+      "Take three wickets to defend the total"
+    ]
+  },
+  "cricket-duel": {
+    "src": "/games/cricket-duel/demo.mp4",
+    "poster": "/games/cricket-duel/demo.jpg",
+    "durationSec": 19.63,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Batting: pick a shot worth 1, 2, 3, 4 or 6",
+      "If the CPU reads your shot, you're out",
+      "Bowling: guess the CPU's shot to take a wicket"
+    ]
+  },
+  "endless-runner": {
+    "src": "/games/endless-runner/demo.mp4",
+    "poster": "/games/endless-runner/demo.jpg",
+    "durationSec": 22,
+    "width": 960,
+    "height": 480,
+    "captions": [
+      "Jump over blocks and spikes",
+      "Duck under the amber barriers",
+      "The pace keeps rising as you run",
+      "Cyan orbs add 5 points each"
+    ]
+  },
+  "fruit-slash": {
+    "src": "/games/fruit-slash/demo.mp4",
+    "poster": "/games/fruit-slash/demo.jpg",
+    "durationSec": 21.97,
+    "width": 960,
+    "height": 720,
+    "captions": [
+      "Swipe across fruit to slice it",
+      "Three in one swipe makes a combo",
+      "Never slice a bomb",
+      "Combos add 10 points per fruit"
+    ]
+  },
+  "highway-racer": {
+    "src": "/games/highway-racer/demo.mp4",
+    "poster": "/games/highway-racer/demo.jpg",
+    "durationSec": 20,
+    "width": 600,
+    "height": 960,
+    "captions": [
+      "Steer to dodge the traffic",
+      "Pass close: near-miss bonus",
+      "Chain them for up to x5",
+      "Speed rises. A crash ends it"
+    ]
+  },
+  "math-sprint": {
+    "src": "/games/math-sprint/demo.mp4",
+    "poster": "/games/math-sprint/demo.jpg",
+    "durationSec": 21.97,
+    "width": 960,
+    "height": 612,
+    "captions": [
+      "Type the answer. It locks in when right",
+      "Answer in a row to build a combo bonus",
+      "Hit the target score within 60 seconds",
+      "Harder levels and combos score more"
+    ]
+  },
+  "memory-match": {
+    "src": "/games/memory-match/demo.mp4",
+    "poster": "/games/memory-match/demo.jpg",
+    "durationSec": 23.8,
+    "width": 960,
+    "height": 800,
+    "captions": [
+      "Click a card to flip it. Two per move",
+      "No match? Remember where they were",
+      "A matching pair stays face up",
+      "Clear every pair in as few moves as you can"
+    ]
+  },
+  "merge-2048": {
+    "src": "/games/merge-2048/demo.mp4",
+    "poster": "/games/merge-2048/demo.jpg",
+    "durationSec": 24.47,
+    "width": 822,
+    "height": 960,
+    "captions": [
+      "Slide all tiles with arrows or a swipe",
+      "Equal numbers merge into double",
+      "A new tile appears after every move",
+      "Keep merging up toward 2048"
+    ]
+  },
+  "minesweeper": {
+    "src": "/games/minesweeper/demo.mp4",
+    "poster": "/games/minesweeper/demo.jpg",
+    "durationSec": 21.8,
+    "width": 846,
+    "height": 960,
+    "captions": [
+      "Click a square to reveal it",
+      "Numbers count the mines around them",
+      "Right-click to flag a mine",
+      "Clear every safe square to win"
+    ]
+  },
+  "mini-golf": {
+    "src": "/games/mini-golf/demo.mp4",
+    "poster": "/games/mini-golf/demo.jpg",
+    "durationSec": 15.53,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Drag back from the ball and release to putt",
+      "Hole in one: 200 bonus points",
+      "The dotted guide shows the line",
+      "Finish gently, or the ball lips out"
+    ]
+  },
+  "nonogram": {
+    "src": "/games/nonogram/demo.mp4",
+    "poster": "/games/nonogram/demo.jpg",
+    "durationSec": 23.4,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Clues give the filled runs in each line",
+      "Click, or drag along a line, to fill cells",
+      "A finished grid reveals the picture",
+      "Solve all three to finish the run"
+    ]
+  },
+  "pattern-mind": {
+    "src": "/games/pattern-mind/demo.mp4",
+    "poster": "/games/pattern-mind/demo.jpg",
+    "durationSec": 23.33,
+    "width": 960,
+    "height": 612,
+    "captions": [
+      "Number sequence: pick what comes next",
+      "Shape matrix: each row follows one rule",
+      "Odd one out: spot the one that differs",
+      "Quick answers and streaks score more"
+    ]
+  },
+  "penalty-duel": {
+    "src": "/games/penalty-duel/demo.mp4",
+    "poster": "/games/penalty-duel/demo.jpg",
+    "durationSec": 24.83,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Roles swap after every kick, five kicks each",
+      "Your kick: click the zone you want to aim for",
+      "In goal: guess the striker's zone and dive",
+      "Same zone is a save. Most goals wins"
+    ]
+  },
+  "penalty-shootout": {
+    "src": "/games/penalty-shootout/demo.mp4",
+    "poster": "/games/penalty-shootout/demo.jpg",
+    "durationSec": 20,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Tap to lock your aim, then tap again for power",
+      "In goal, tap where you want to dive",
+      "Aim near the posts. Those are harder to save",
+      "Every goal and every save is 100 points"
+    ]
+  },
+  "power-link": {
+    "src": "/games/power-link/demo.mp4",
+    "poster": "/games/power-link/demo.jpg",
+    "durationSec": 17.83,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Click a tile to turn it clockwise",
+      "Connect every pipe back to the core",
+      "Solve within par turns for a bonus",
+      "Every bulb lit: board solved"
+    ]
+  },
+  "sky-glide": {
+    "src": "/games/sky-glide/demo.mp4",
+    "poster": "/games/sky-glide/demo.jpg",
+    "durationSec": 20.03,
+    "width": 538,
+    "height": 960,
+    "captions": [
+      "Tap or press Space to lift",
+      "Fly through each gap: 1 point",
+      "Every 5 points it gets faster",
+      "Hitting a tower ends the run"
+    ]
+  },
+  "snake": {
+    "src": "/games/snake/demo.mp4",
+    "poster": "/games/snake/demo.jpg",
+    "durationSec": 20.03,
+    "width": 960,
+    "height": 960,
+    "captions": [
+      "Steer with the arrow keys or WASD",
+      "Eat red orbs to grow. Each one is 10 points",
+      "The serpent speeds up as it gets longer",
+      "Never hit a wall or your own tail"
+    ]
+  },
+  "space-shooter": {
+    "src": "/games/space-shooter/demo.mp4",
+    "poster": "/games/space-shooter/demo.jpg",
+    "durationSec": 22.03,
+    "width": 718,
+    "height": 960,
+    "captions": [
+      "W pickup: spread shot for 10 s",
+      "Steer with the arrow keys or drag",
+      "Waves get bigger and faster",
+      "S pickup: a shield for one hit"
+    ]
+  },
+  "sudoku": {
+    "src": "/games/sudoku/demo.mp4",
+    "poster": "/games/sudoku/demo.jpg",
+    "durationSec": 22.47,
+    "width": 734,
+    "height": 960,
+    "captions": [
+      "Select a cell, then type a digit",
+      "Each row, column and box: 1 to 9",
+      "Correct digits lock in place",
+      "Fill every cell to solve it"
+    ]
+  },
+  "table-tennis": {
+    "src": "/games/table-tennis/demo.mp4",
+    "poster": "/games/table-tennis/demo.jpg",
+    "durationSec": 22.33,
+    "width": 960,
+    "height": 600,
+    "captions": [
+      "Move the mouse to line up your paddle",
+      "Your paddle hits the ball after it bounces",
+      "Win the point when the CPU misses or hits out",
+      "First to 11 points, by two clear"
+    ]
+  },
+  "tic-tac-toe": {
+    "src": "/games/tic-tac-toe/demo.mp4",
+    "poster": "/games/tic-tac-toe/demo.jpg",
+    "durationSec": 24.47,
+    "width": 822,
+    "height": 960,
+    "captions": [
+      "You are X. Click a cell to play",
+      "Three in a row wins the round",
+      "Who starts alternates each round",
+      "First to win 3 rounds takes the match"
+    ]
+  },
+  "trivia-quiz": {
+    "src": "/games/trivia-quiz/demo.mp4",
+    "poster": "/games/trivia-quiz/demo.jpg",
+    "durationSec": 22,
+    "width": 960,
+    "height": 612,
+    "captions": [
+      "Pick the right answer before time runs out",
+      "50:50 removes two wrong answers, once a run",
+      "Quick answers earn up to 100 bonus points",
+      "Answer in a row to raise your multiplier"
+    ]
+  },
+  "word-forge": {
+    "src": "/games/word-forge/demo.mp4",
+    "poster": "/games/word-forge/demo.jpg",
+    "durationSec": 20.53,
+    "width": 960,
+    "height": 612,
+    "captions": [
+      "Unscramble the word using the category",
+      "Tap tiles in order to fill the slots",
+      "50 points a letter, plus a time bonus",
+      "Solve 7 of 10 words to win the run"
+    ]
+  },
+  "world-quiz": {
+    "src": "/games/world-quiz/demo.mp4",
+    "poster": "/games/world-quiz/demo.jpg",
+    "durationSec": 21.5,
+    "width": 960,
+    "height": 612,
+    "captions": [
+      "Choose the answer before the timer runs out",
+      "Each correct answer is 100, plus speed bonus",
+      "Three in a row starts a streak multiplier",
+      "Get 8 of 12 right to complete the run"
+    ]
+  }
+}

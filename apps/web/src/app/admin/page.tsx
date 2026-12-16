@@ -79,7 +79,7 @@ export default function AdminOverviewPage() {
               {data.categories.map((c) => (
                 <li key={c.name} className="text-sm">
                   <div className="mb-1 flex justify-between gap-3"><span>{c.name}</span><span className="tabular-nums text-muted">{formatNumber(c.plays)}</span></div>
-                  <div className="h-1.5 rounded-full bg-white/[0.08]" aria-hidden><div className="h-1.5 rounded-full bg-accent" style={{ width: `${(c.plays / topCat) * 100}%` }} /></div>
+                  <div className="h-1.5 rounded-full bg-fg/[0.08]" aria-hidden><div className="h-1.5 rounded-full bg-accent" style={{ width: `${(c.plays / topCat) * 100}%` }} /></div>
                 </li>
               ))}
             </ul>

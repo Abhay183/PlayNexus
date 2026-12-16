@@ -55,7 +55,7 @@ function MatchReport({ m }: { m: MatchView }) {
           {(["scorecard", "chart", "commentary"] as const).map((t) => {
             const { label, Icon } = TABS[t];
             return (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors ${tab === t ? "bg-accent text-accent-ink" : "text-muted hover:bg-white/[0.04] hover:text-fg"}`}>
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors ${tab === t ? "bg-accent text-accent-ink" : "text-muted hover:bg-fg/[0.04] hover:text-fg"}`}>
                 <Icon className="h-4 w-4" aria-hidden />{label}
               </button>
             );

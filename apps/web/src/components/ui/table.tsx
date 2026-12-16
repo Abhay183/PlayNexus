@@ -8,8 +8,8 @@ import { cn } from "@/lib/format";
  */
 export function Table({ children, className, caption }: { children: ReactNode; className?: string; caption?: string }) {
   return (
-    <div className={cn("relative overflow-x-auto rounded-md border border-line", className)}>
-      <table className="w-full border-collapse text-sm [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_tbody_tr:hover]:bg-white/[0.02]">
+    <div className={cn("relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-card", className)}>
+      <table className="w-full border-collapse text-sm [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_tbody_tr:hover]:bg-fg/[0.025]">
         {caption && <caption className="sr-only">{caption}</caption>}
         {children}
       </table>

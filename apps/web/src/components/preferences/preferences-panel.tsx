@@ -9,6 +9,7 @@ import { cn } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { AudioMixer } from "./audio-mixer";
 import { MatchAudioSettings } from "./match-audio";
+import { ThemeSwitch } from "@/components/layout/theme-toggle";
 
 /* ---------- small building blocks ---------- */
 
@@ -37,7 +38,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange,
           const on = o.value === value;
           return (
             <button key={String(o.value)} type="button" role="radio" aria-checked={on} data-value={String(o.value)} onClick={() => onChange(o.value)}
-              className={cn("min-h-11 rounded border px-3 py-2.5 text-left transition-colors duration-150", on ? "border-accent bg-accent-soft" : "border-line-strong bg-bg-2 hover:border-[#4a4a4a] hover:bg-card-hover")}>
+              className={cn("min-h-11 rounded border px-3 py-2.5 text-left transition-colors duration-150", on ? "border-accent bg-accent-soft" : "border-line-strong bg-bg-2 hover:border-fg/30 hover:bg-card-hover")}>
               <span className="flex items-center justify-between gap-2 text-sm font-semibold">{o.label}{on && <Check size={15} className="shrink-0 text-accent" aria-hidden />}</span>
               {o.hint && <span className="mt-0.5 block text-xs leading-snug text-muted">{o.hint}</span>}
             </button>
@@ -58,7 +59,7 @@ function Toggle({ label, hint, checked, onChange, disabled, name }: { label: str
       </div>
       <button type="button" role="switch" aria-checked={checked} aria-labelledby={id} disabled={disabled} data-pref={name} onClick={() => onChange(!checked)}
         className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-150 disabled:opacity-50 pointer-coarse:my-2.5",
-          checked ? "border-accent bg-accent" : "border-line-strong bg-bg-2 hover:border-[#4a4a4a]")}>
+          checked ? "border-accent bg-accent" : "border-line-strong bg-bg-2 hover:border-fg/30")}>
         <span className={cn("absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full transition-[left,background-color] duration-150", checked ? "left-[22px] bg-accent-ink" : "left-[3px] bg-muted")} aria-hidden />
       </button>
     </div>
@@ -161,6 +162,10 @@ export function PreferencesPanel() {
         <MatchAudioSettings />
       </Section>
 
+      <Section id="pref-theme" title="Theme" description="Light, dark, or follow your device's setting. Games always play on a dark stage.">
+        <ThemeSwitch />
+      </Section>
+
       <Section id="pref-display" title="Text size" description="Scales text across the site.">
         <Segmented name="textSize" label="Text size" value={prefs.textSize} onChange={(v: TextSize) => set({ textSize: v })} options={[
           { value: 100, label: "Default", hint: "100%" },
@@ -175,10 +180,10 @@ export function PreferencesPanel() {
         <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-line bg-bg p-3" aria-hidden data-testid="touch-preview">
           <div className={cn("grid grid-cols-3 grid-rows-3", prefs.largeTouch ? "gap-1.5" : "gap-1")}>
             {[null, ArrowUp, null, ArrowLeft, null, ArrowRight, null, ArrowDown, null].map((I, i) => I
-              ? <span key={i} className={cn("grid place-items-center rounded-md border border-white/15 bg-white/10", prefs.largeTouch ? "h-[76px] w-[76px]" : "h-[56px] w-[56px]")}><I size={prefs.largeTouch ? 30 : 22} /></span>
+              ? <span key={i} className={cn("grid place-items-center rounded-md border border-fg/15 bg-fg/10", prefs.largeTouch ? "h-[76px] w-[76px]" : "h-[56px] w-[56px]")}><I size={prefs.largeTouch ? 30 : 22} /></span>
               : <span key={i} />)}
           </div>
-          <span className={cn("grid place-items-center rounded-full border border-white/15 bg-white/10", prefs.largeTouch ? "h-[88px] w-[88px]" : "h-[64px] w-[64px]")}><Circle size={prefs.largeTouch ? 30 : 22} /></span>
+          <span className={cn("grid place-items-center rounded-full border border-fg/15 bg-fg/10", prefs.largeTouch ? "h-[88px] w-[88px]" : "h-[64px] w-[64px]")}><Circle size={prefs.largeTouch ? 30 : 22} /></span>
         </div>
       </Section>
 

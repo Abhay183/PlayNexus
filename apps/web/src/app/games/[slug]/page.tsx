@@ -11,6 +11,9 @@ import { StatBlock, StatGroup } from "@/components/ui/primitives";
 import { ControlsTable, GameGuideFull, PlainControls } from "@/components/games/game-guide";
 import { guideFor } from "@/lib/game-guides";
 import { GameThumb } from "@/components/games/game-card";
+import { toyClass } from "@/components/ui/game-card";
+import { GameDemo } from "@/components/games/game-demo";
+import { demoFor } from "@/lib/demo-videos";
 import { GameRail } from "@/components/games/game-rail";
 import { FavoriteToggle, ReportGame, ShareButton } from "@/components/games/game-actions";
 import { PersonalBest } from "@/components/games/personal-best";
@@ -69,6 +72,7 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
   };
 
   const s = g.stats;
+  const demo = demoFor(g.moduleKey);
   const modes = [g.singlePlayer && "Single player", g.multiplayer && "Online multiplayer"].filter(Boolean).join(" and ");
   const inputs = [g.supportsKeyboard && "keyboard", g.supportsTouch && "touch screens"].filter(Boolean).join(" and ");
   const guide = guideFor(g.slug);
@@ -90,19 +94,21 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
         {" "}<span aria-hidden>/</span> <span aria-current="page" className="text-fg">{g.title}</span>
       </nav>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 border-b border-line pb-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-10">
-        <Link href={`/play/${g.slug}`} className="group relative block overflow-hidden rounded-md border border-line transition-colors duration-150 hover:border-line-strong" aria-label={`Play ${g.title}`}>
-          <GameThumb game={g} eager />
-          <span className="absolute bottom-3 left-3 grid h-11 w-11 place-items-center rounded bg-black/70 text-fg transition-colors duration-150 group-hover:bg-accent group-hover:text-accent-ink" aria-hidden>
-            <Play size={18} fill="currentColor" />
-          </span>
-        </Link>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 pb-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-10">
+        {demo ? <GameDemo demo={demo} slug={g.slug} title={g.title} /> : (
+          <Link href={`/play/${g.slug}`} className="group relative block overflow-hidden rounded-2xl border border-line bg-card" aria-label={`Play ${g.title}`}>
+            <GameThumb game={g} eager />
+            <span className="absolute bottom-3 left-3 grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-ink transition-transform duration-150 group-hover:scale-110" aria-hidden>
+              <Play size={18} fill="currentColor" />
+            </span>
+          </Link>
+        )}
 
         <div className="min-w-0 lg:pt-2">
-          <p className="text-sm text-muted">
-            {g.categories.map((c, i) => <span key={c.slug}>{i > 0 && ", "}<Link href={`/categories/${c.slug}`} className="hover:text-accent">{c.name}</Link></span>)}
+          <p className="flex flex-wrap gap-1.5">
+            {g.categories.map((c) => <Link key={c.slug} href={`/categories/${c.slug}`} className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors hover:bg-fg/[0.1] ${toyClass(c.slug)}`}>{c.name}</Link>)}
           </p>
-          <h1 className="mt-1 font-display text-[2.5rem] font-bold leading-[1.02] sm:text-5xl">{g.title}</h1>
+          <h1 className="mt-3 font-display text-[2.5rem] font-bold leading-[1.02] tracking-[-0.03em] sm:text-5xl">{g.title}</h1>
           <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             {g.rating !== null
               ? <span className="inline-flex items-center gap-1 text-fg"><Star size={14} className="text-accent" fill="currentColor" aria-hidden /> <span className="tabular-nums">{g.rating.toFixed(1)}</span> <span className="text-muted">from {g.ratingCount} {g.ratingCount === 1 ? "rating" : "ratings"}</span></span>
@@ -121,18 +127,16 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
         </div>
       </div>
 
-      {s.plays > 0 ? (
-        <StatGroup className="border-b border-line py-8">
+      {s.plays > 0 && (
+        <StatGroup className="mb-2 rounded-[var(--radius-card)] border border-line bg-card px-6 py-6 shadow-[var(--shadow-card)]">
           <StatBlock label="Plays" value={formatNumber(s.plays)} />
           <StatBlock label="Signed-in players" value={formatNumber(s.uniquePlayers)} />
           <StatBlock label="Saved by" value={formatNumber(s.favorites)} />
           <StatBlock label="Top score" value={s.topScore ? formatNumber(s.topScore.score) : "–"} hint={s.topScore ? `by ${s.topScore.username}` : undefined} accent={!!s.topScore} />
         </StatGroup>
-      ) : (
-        <p className="border-b border-line py-6 text-sm text-muted">Nobody has played this one yet, so there are no numbers to show.</p>
       )}
 
-      <nav aria-label="On this page" className="sticky top-16 z-10 -mx-4 overflow-x-auto border-b border-line bg-bg/95 px-4 backdrop-blur-sm sm:mx-0 sm:px-0">
+      <nav aria-label="On this page" className="sticky top-16 z-10 -mx-4 overflow-x-auto border-y border-line bg-bg/95 px-4 backdrop-blur-sm sm:mx-0 sm:px-0">
         <ul className="flex gap-6 whitespace-nowrap text-sm">
           {[["about", "About"], ["how-to-play", "How to play"], ["controls", "Controls"], ["leaderboard", "Leaderboard"], ["reviews-section", "Reviews"]].map(([id, label]) => (
             <li key={id}><a href={`#${id}`} className="inline-flex min-h-11 items-center text-muted transition-colors hover:text-fg">{label}</a></li>

@@ -14,7 +14,7 @@ export function PointsTable({ rows, userTeam, compact, qualifyLine = 4, pointsNo
   const th = `${thBase} text-right`;
   const thl = `${thBase} text-left`;
   const td = "px-2 py-2.5 text-right tabular-nums";
-  const rowBg = (me: boolean) => (me ? "bg-[#2a2415]" : "");
+  const rowBg = (me: boolean) => (me ? "bg-highlight" : "");
   return (
     <div className="overflow-hidden rounded-md border border-line">
       <div className="overflow-x-auto">
@@ -39,11 +39,11 @@ export function PointsTable({ rows, userTeam, compact, qualifyLine = 4, pointsNo
               const inZone = qualifyLine > 0 && r.position <= qualifyLine;
               return (
                 <tr key={r.teamId} className={cn("relative border-t border-line first:border-t-0", rowBg(me), qualifyLine > 0 && r.position === qualifyLine && "border-b border-b-line-strong [border-bottom-style:dashed]")}>
-                  <td className={cn("sticky left-0 z-[1] w-10 py-2.5 pl-4 pr-2 text-left", me ? "bg-[#2a2415]" : "bg-bg")}>
+                  <td className={cn("sticky left-0 z-[1] w-10 py-2.5 pl-4 pr-2 text-left", me ? "bg-highlight" : "bg-bg")}>
                     <span aria-hidden className={cn("absolute inset-y-1 left-0 w-[3px]", inZone ? "bg-accent" : "bg-transparent")} />
                     <span className={cn("font-semibold tabular-nums", inZone ? "text-fg" : "text-muted")}>{r.position}</span>
                   </td>
-                  <td className={cn("sticky left-10 z-[1] max-w-[11rem] px-2 py-2.5 sm:max-w-none", me ? "bg-[#2a2415]" : "bg-bg")}>
+                  <td className={cn("sticky left-10 z-[1] max-w-[11rem] px-2 py-2.5 sm:max-w-none", me ? "bg-highlight" : "bg-bg")}>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <TeamTag teamId={r.teamId} short={compact} responsive={!compact} highlight={me} className="min-w-0" />
                       {me && <span className="shrink-0 rounded bg-accent px-1.5 py-px text-xs font-semibold leading-4 text-accent-ink">You</span>}
@@ -60,7 +60,7 @@ export function PointsTable({ rows, userTeam, compact, qualifyLine = 4, pointsNo
                     <td className="hidden py-2.5 pl-2 pr-4 sm:table-cell">
                       <span className="flex justify-end gap-1" aria-label={`Last ${r.form.length}: ${r.form.join(" ") || "none"}`}>
                         {r.form.length === 0 && <span className="text-xs text-muted">–</span>}
-                        {r.form.map((f, i) => <span key={i} className={cn("grid h-5 w-5 place-items-center rounded text-xs font-semibold", f === "W" ? "bg-success/20 text-success" : f === "T" ? "bg-white/[0.08] text-muted" : "bg-danger/15 text-danger")}>{f}</span>)}
+                        {r.form.map((f, i) => <span key={i} className={cn("grid h-5 w-5 place-items-center rounded text-xs font-semibold", f === "W" ? "bg-success/20 text-success" : f === "T" ? "bg-fg/[0.08] text-muted" : "bg-danger/15 text-danger")}>{f}</span>)}
                       </span>
                     </td>
                   )}

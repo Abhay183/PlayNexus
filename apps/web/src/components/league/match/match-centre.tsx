@@ -1635,7 +1635,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   return (
     <div
       ref={rootRef}
-      className={cn("mc-root space-y-3", !preLayout && "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[60] [@media(orientation:landscape)_and_(max-height:520px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:520px)]:bg-black")}
+      className={cn("mc-root theme-dark space-y-3 rounded-[var(--radius-card)] bg-bg p-2 text-fg sm:p-3", !preLayout && "[@media(orientation:landscape)_and_(max-height:520px)]:fixed [@media(orientation:landscape)_and_(max-height:520px)]:inset-0 [@media(orientation:landscape)_and_(max-height:520px)]:z-[60] [@media(orientation:landscape)_and_(max-height:520px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:520px)]:bg-black")}
       data-imm={imm ? "1" : undefined}
       data-theatre={theatre && !imm && !preLayout ? "1" : undefined}
       data-drawer={drawer ? "open" : "closed"}

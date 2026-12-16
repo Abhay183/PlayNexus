@@ -223,7 +223,7 @@ export function Room({ code }: { code: string }) {
           </div>
 
           {/* Stage */}
-          <div className="relative rounded-md border border-line bg-bg-2 p-3 sm:p-6">
+          <div className="theme-dark relative rounded-[var(--radius-card)] border border-line bg-bg p-3 shadow-[var(--shadow-lift)] sm:p-6">
             {m ? (
               ui ? (
                 <ui.Board view={m.view} mySeat={mySeat} canMove={myTurn && conn === "connected"} finished={m.finished} players={room.players} onMove={(move) => void act("game:move", { move })} />
@@ -248,7 +248,7 @@ export function Room({ code }: { code: string }) {
               <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden rounded-md bg-black/75 p-4 animate-fade" role="dialog" aria-label="Match result">
                 {iWon && <Confetti />}
                 <div className="relative w-full max-w-sm animate-zoom rounded-md border border-line-strong bg-bg-2 p-6 text-center shadow-[var(--shadow-float)]">
-                  <button onClick={() => setDismissed(m.id)} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded text-muted hover:bg-white/[0.06] hover:text-fg pointer-coarse:h-11 pointer-coarse:w-11" aria-label="Show the board"><X size={18} /></button>
+                  <button onClick={() => setDismissed(m.id)} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded text-muted hover:bg-fg/[0.06] hover:text-fg pointer-coarse:h-11 pointer-coarse:w-11" aria-label="Show the board"><X size={18} /></button>
                   <p className={cn("font-display text-5xl font-bold leading-none", iWon ? "text-accent" : "text-fg")}>{iWon ? "You won" : draw ? "Draw" : "You lost"}</p>
                   <p className="mt-1 text-sm text-muted">{reasonText ?? (draw ? "Nobody won this one." : iWon ? `You beat ${oppName}.` : `${oppName} won this one.`)}</p>
                   <p className="mt-1 text-xs text-muted">{m.moveCount} moves · {formatDuration(Math.max(1, Math.round(m.elapsedMs / 1000)))} · saved to your history</p>

@@ -65,12 +65,12 @@ export function RunChart({ innings, maxOvers }: { innings: InningsCard[]; maxOve
         <div className="overflow-x-auto rounded-md border border-line">
           <table className="w-full text-sm">
             <caption className="sr-only">Runs per over</caption>
-            <thead className="bg-white/[0.03] text-xs text-muted">
+            <thead className="bg-fg/[0.03] text-xs text-muted">
               <tr><th scope="col" className="px-2 py-2 text-left">Over</th>{main.map((inn, i) => <th key={i} scope="col" className="px-2 py-2 text-right">{teamShort(inn.battingTeam)} runs (total, wkts)</th>)}</tr>
             </thead>
             <tbody>
               {Array.from({ length: overs }, (_, o) => (
-                <tr key={o} className="border-t border-white/[0.05]">
+                <tr key={o} className="border-t border-fg/[0.05]">
                   <th scope="row" className="px-2 py-1.5 text-left font-medium">{o + 1}</th>
                   {main.map((inn, i) => { const r = inn.overByOver[o]; return <td key={i} className="px-2 py-1.5 text-right tabular-nums">{r ? `${r.runs} (${r.cumulative}, ${r.wickets}w)` : "–"}</td>; })}
                 </tr>

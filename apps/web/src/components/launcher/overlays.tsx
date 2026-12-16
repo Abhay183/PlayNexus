@@ -104,7 +104,7 @@ export function StartScreen({ game, best, difficulty, setDifficulty, hasDifficul
               <div className="mt-4 max-h-[42dvh] overflow-y-auto overscroll-contain border-b border-line pb-4 pr-1 scrollbar-thin"><HowToPlay game={game} /></div>
             )}
             <button onClick={sfx(onStart, "select")}
-              className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded bg-accent py-3 font-display text-xl font-bold text-accent-ink transition-colors duration-150 hover:bg-[#ffc233] [@media(max-height:500px)]:mt-4">
+              className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded bg-accent py-3 font-display text-xl font-bold text-accent-ink transition-colors duration-150 hover:bg-accent-hover [@media(max-height:500px)]:mt-4">
               <Play size={20} fill="currentColor" strokeWidth={1.75} /> Play
               <Kbd className="hidden border-black/25 bg-black/10 text-accent-ink [@media(hover:hover)]:inline-flex">Enter</Kbd>
             </button>
@@ -170,7 +170,7 @@ export function PauseScreen({ game, score, elapsed, onResume, onRestart, exitHre
 function MenuButton({ icon, label, hint, primary, ...rest }: { icon: React.ReactNode; label: string; hint?: string; primary?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button {...rest} className={cn("flex h-12 w-full items-center gap-3 rounded px-4 text-sm font-semibold transition-colors duration-150",
-      primary ? "bg-accent text-accent-ink hover:bg-[#ffc233]" : "border border-line hover:border-line-strong hover:bg-card-hover")}>
+      primary ? "bg-accent text-accent-ink hover:bg-accent-hover" : "border border-line hover:border-line-strong hover:bg-card-hover")}>
       {icon}<span className="flex-1 text-left">{label}</span>{hint && <Kbd className={cn("hidden [@media(hover:hover)]:inline-flex", primary && "border-black/25 bg-black/10 text-accent-ink")}>{hint}</Kbd>}
     </button>
   );
@@ -287,7 +287,7 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
           </div>
 
           <div className="mt-5 grid grid-cols-[1.4fr_1fr] gap-2 [@media(max-height:500px)]:mt-4">
-            <button onClick={sfx(onReplay, "select")} autoFocus className="flex h-12 items-center justify-center gap-2 rounded bg-accent font-semibold text-accent-ink transition-colors duration-150 hover:bg-[#ffc233]">
+            <button onClick={sfx(onReplay, "select")} autoFocus className="flex h-12 items-center justify-center gap-2 rounded bg-accent font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover">
               <RotateCcw size={18} strokeWidth={1.75} /> Play again <Kbd className="hidden border-black/25 bg-black/10 text-accent-ink [@media(hover:hover)]:inline-flex">Enter</Kbd>
             </button>
             <Link href={`/games/${game.slug}#leaderboard`} onClick={() => playSfx("click")} className="flex h-12 items-center justify-center gap-2 rounded border border-line font-semibold transition-colors duration-150 hover:border-line-strong hover:bg-card-hover">

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Flame, Heart, LayoutDashboard, LogOut, Search, Settings, Shield, User, X } from "lucide-react";
+import { Flame, Heart, LayoutDashboard, LogOut, Search, Settings, Shield, User } from "lucide-react";
 import { useMe, useLogout } from "@/lib/hooks";
 import { cn, formatNumber } from "@/lib/format";
 import { Logo } from "@/components/ui/logo";
@@ -11,25 +11,12 @@ import { LinkButton } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { MAIN_NAV, isActive } from "./nav-items";
 import { MessagesLink, NotificationBell, RealtimeBridge, headerIconClass } from "./notification-bell";
+import { ThemeToggle } from "./theme-toggle";
 
-/** Site search: submits to /games?q=… "/" focuses it (unless typing or a game has focus). */
-export function SearchBox({ onDone, autoFocus, shortcut = false }: { onDone?: () => void; autoFocus?: boolean; shortcut?: boolean }) {
+/** Site search field: submits to /games?q=… */
+export function SearchBox({ onDone, autoFocus }: { onDone?: () => void; autoFocus?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const [focused, setFocused] = useState(false);
-  useEffect(() => {
-    if (!shortcut) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("canvas, [data-game-root]"))) return;
-      e.preventDefault();
-      input.current?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [shortcut]);
   return (
     <form
       role="search"
@@ -41,28 +28,23 @@ export function SearchBox({ onDone, autoFocus, shortcut = false }: { onDone?: ()
         onDone?.();
       }}
     >
-      <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle transition-colors group-focus-within/search:text-fg" aria-hidden />
+      <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle transition-colors group-focus-within/search:text-fg" aria-hidden />
       <input
-        ref={input}
         type="search"
         enterKeyHint="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         maxLength={80}
         autoFocus={autoFocus}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); e.currentTarget.blur(); onDone?.(); } }}
-        placeholder="Search games"
+        onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); onDone?.(); } }}
+        placeholder="Search 30+ games by name or genre"
         aria-label="Search games"
-        aria-keyshortcuts={shortcut ? "/" : undefined}
         className={cn(
-          "h-10 w-full rounded border border-line bg-bg-2 pl-9 text-sm text-fg transition-colors duration-150 [&::-webkit-search-cancel-button]:hidden",
-          "placeholder:text-subtle hover:border-line-strong focus:border-accent focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent pointer-coarse:h-11",
-          shortcut ? "pr-10" : "pr-4",
+          "h-12 w-full rounded-lg border border-line-strong bg-card pl-11 pr-24 text-base text-fg transition-colors duration-150 [&::-webkit-search-cancel-button]:hidden",
+          "placeholder:text-subtle focus:border-fg/40 focus:outline-none",
         )}
       />
-      {shortcut && !focused && !q && <Kbd className="pointer-events-none absolute right-2.5 top-1/2 h-5 min-w-5 -translate-y-1/2 px-1 text-[11px] text-muted">/</Kbd>}
+      <button type="submit" className="absolute right-1.5 top-1/2 h-9 -translate-y-1/2 rounded-md bg-fg px-3.5 text-sm font-semibold text-bg transition-opacity hover:opacity-85">Search</button>
     </form>
   );
 }
@@ -98,7 +80,7 @@ function UserMenu() {
   }, [open]);
   if (!me) return null;
   const staff = me.role !== "USER";
-  const item = "flex min-h-10 items-center gap-3 rounded px-3 py-2 text-sm text-fg/90 transition-colors hover:bg-white/[0.06] hover:text-fg focus-visible:outline-offset-0 [&_svg]:text-subtle";
+  const item = "flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm text-fg/90 transition-colors hover:bg-fg/[0.05] hover:text-fg focus-visible:outline-offset-0 [&_svg]:text-subtle";
   const closeMenu = () => setOpen(false);
   const name = me.profile?.displayName ?? me.username;
   const onMenuKey = (e: React.KeyboardEvent) => {
@@ -110,11 +92,11 @@ function UserMenu() {
   };
   return (
     <div className="relative" ref={ref}>
-      <button ref={button} type="button" onClick={() => setOpen((o) => !o)} className={cn("grid h-10 w-10 place-items-center rounded-full pointer-coarse:h-11 pointer-coarse:w-11", open && "ring-2 ring-accent")} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu">
-        <Avatar src={me.profile?.avatarUrl} name={me.username} size={32} />
+      <button ref={button} type="button" onClick={() => setOpen((o) => !o)} className={cn("ml-1 grid h-9 w-9 place-items-center rounded-full pointer-coarse:h-11 pointer-coarse:w-11", open && "ring-2 ring-fg/30")} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu">
+        <Avatar src={me.profile?.avatarUrl} name={me.username} size={30} />
       </button>
       {open && (
-        <div role="menu" aria-label="Account" onKeyDown={onMenuKey} className="absolute right-0 top-[calc(100%+8px)] z-50 w-[17rem] max-w-[calc(100vw-24px)] animate-fade overflow-hidden rounded-md border border-line-strong bg-bg-2 shadow-[var(--shadow-float)]">
+        <div role="menu" aria-label="Account" onKeyDown={onMenuKey} className="absolute right-0 top-[calc(100%+8px)] z-50 w-[17rem] max-w-[calc(100vw-24px)] animate-fade overflow-hidden rounded-xl border border-line bg-card shadow-[var(--shadow-float)]">
           <div className="border-b border-line p-4">
             <div className="flex items-center gap-3">
               <Avatar src={me.profile?.avatarUrl} name={me.username} size={40} />
@@ -148,6 +130,26 @@ function UserMenu() {
   );
 }
 
+/** Search panel under the header: opened by the search button or the "/" key. */
+function SearchPanel({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <>
+      <div className="fixed inset-0 top-[calc(4rem+env(safe-area-inset-top))] z-30 bg-fg/20 animate-fade" onClick={onClose} aria-hidden />
+      <div id="header-search" className="absolute inset-x-0 top-full z-40 border-b border-line bg-bg animate-fade">
+        <div className="mx-auto max-w-2xl px-4 py-5 sm:px-6">
+          <SearchBox autoFocus onDone={onClose} />
+          <p className="mt-3 text-xs text-subtle">Press Enter to search · Esc to close</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function Header() {
   const pathname = usePathname();
   const { data: me, isLoading } = useMe();
@@ -155,11 +157,25 @@ export function Header() {
   const [searchPath, setSearchPath] = useState(pathname);
   if (pathname !== searchPath) { setSearchPath(pathname); setSearchOpen(false); }
 
+  // "/" opens search from anywhere, unless the player is typing or a game has focus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("canvas, [data-game-root]"))) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/95 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:h-16 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-line bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Logo responsive />
-        <nav className="ml-4 hidden h-full min-w-0 items-stretch gap-5 lg:flex xl:ml-8 xl:gap-6" aria-label="Main">
+        {/* min-w-0 + overflow-hidden: if the window is ever too narrow, links clip instead of sliding under the buttons. */}
+        <nav className="ml-4 hidden h-full min-w-0 flex-1 items-stretch gap-0.5 overflow-hidden lg:flex xl:ml-6" aria-label="Main">
           {MAIN_NAV.map((n) => {
             const active = isActive(pathname, n.href);
             return (
@@ -167,27 +183,31 @@ export function Header() {
                 key={n.href}
                 href={n.href}
                 className={cn(
-                  "relative flex shrink-0 items-center whitespace-nowrap text-[0.9375rem] font-medium transition-colors duration-150",
-                  active ? "text-fg" : "text-muted hover:text-fg",
+                  "relative flex shrink-0 items-center whitespace-nowrap px-2.5 text-[0.875rem] font-medium transition-colors duration-150 xl:px-3 xl:text-[0.9375rem]",
+                  "after:absolute after:inset-x-2.5 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors xl:after:inset-x-3",
+                  active ? "text-fg after:bg-accent" : "text-muted after:bg-transparent hover:text-fg",
                 )}
                 aria-current={active ? "page" : undefined}
               >
                 {"short" in n ? <><span className="xl:hidden">{n.short}</span><span className="hidden xl:inline">{n.label}</span></> : n.label}
-                {active && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" aria-hidden />}
               </Link>
             );
           })}
         </nav>
-        <div className="ml-auto hidden w-56 shrink-0 xl:block 2xl:w-64"><SearchBox shortcut /></div>
-        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 xl:ml-2">
-          <button type="button" className={cn(headerIconClass, "xl:hidden")} onClick={() => setSearchOpen((s) => !s)} aria-expanded={searchOpen} aria-controls="header-search" aria-label={searchOpen ? "Close search" : "Search"}>
-            {searchOpen ? <X size={20} /> : <Search size={20} />}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <button type="button" onClick={() => setSearchOpen((s) => !s)} aria-expanded={searchOpen} aria-controls="header-search" aria-keyshortcuts="/"
+            className="hidden h-9 w-40 items-center gap-2 rounded-lg border border-line bg-card px-3 text-sm text-subtle transition-colors hover:border-line-strong hover:text-muted xl:flex">
+            <Search size={16} aria-hidden /> <span className="flex-1 text-left">Search</span>
+            <Kbd className="h-5 min-w-5 px-1 text-[11px]">/</Kbd>
           </button>
+          <button type="button" className={cn(headerIconClass, "xl:hidden")} onClick={() => setSearchOpen((s) => !s)} aria-expanded={searchOpen} aria-controls="header-search" aria-label="Search games">
+            <Search size={19} strokeWidth={1.9} />
+          </button>
+          <ThemeToggle className={headerIconClass} />
           {isLoading ? (
-            <div className="skeleton h-9 w-24 rounded" />
+            <div className="skeleton ml-1 h-9 w-24 rounded-lg" />
           ) : me ? (
             <>
-              <Link href="/favorites" className={cn(headerIconClass, "hidden sm:grid")} aria-label="Favorites"><Heart size={19} /></Link>
               <RealtimeBridge />
               <MessagesLink />
               <NotificationBell />
@@ -195,17 +215,13 @@ export function Header() {
             </>
           ) : (
             <>
-              <LinkButton href="/login" variant="ghost" size="sm" className="hidden min-[400px]:inline-flex">Log in</LinkButton>
+              <LinkButton href="/login" variant="ghost" size="sm" className="ml-1 hidden min-[400px]:inline-flex">Log in</LinkButton>
               <LinkButton href="/register" size="sm">Sign up</LinkButton>
             </>
           )}
         </div>
+        {searchOpen && <SearchPanel onClose={() => setSearchOpen(false)} />}
       </div>
-      {searchOpen && (
-        <div id="header-search" className="border-t border-line px-4 py-3 sm:px-6 xl:hidden">
-          <div className="mx-auto max-w-xl"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>
-        </div>
-      )}
     </header>
   );
 }

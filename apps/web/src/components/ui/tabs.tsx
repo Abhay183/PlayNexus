@@ -18,14 +18,14 @@ export function Tabs<T extends string>({ items, value, onChange, label, classNam
   const base = id ?? auto;
   const list = useRef<HTMLDivElement>(null);
   const tabClass = (on: boolean) => cn(
-    "relative -mb-px inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-1 text-sm font-medium transition-colors duration-150",
-    on ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
+    "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-sm font-medium transition-colors duration-150 pointer-coarse:h-10",
+    on ? "bg-card text-fg shadow-[var(--shadow-card)] ring-1 ring-line" : "text-muted hover:text-fg",
   );
   const count = (n?: number) => n !== undefined && <span className="tabular-nums text-xs text-subtle">{n}</span>;
 
   if (items.every((t) => t.href)) {
     return (
-      <nav aria-label={label} className={cn("no-scrollbar flex gap-6 overflow-x-auto border-b border-line", className)}>
+      <nav aria-label={label} className={cn("no-scrollbar flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-line bg-bg-2 p-1", className)}>
         {items.map((t) => (
           <Link key={t.value} href={t.href!} className={tabClass(t.value === value)} aria-current={t.value === value ? "page" : undefined}>{t.label}{count(t.count)}</Link>
         ))}
@@ -39,7 +39,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, classNam
     list.current?.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus();
   };
   return (
-    <div ref={list} role="tablist" aria-label={label} className={cn("no-scrollbar flex gap-6 overflow-x-auto border-b border-line", className)}
+    <div ref={list} role="tablist" aria-label={label} className={cn("no-scrollbar flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-line bg-bg-2 p-1", className)}
       onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); move(1); } if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); } }}>
       {items.map((t) => {
         const on = t.value === value;

@@ -3,7 +3,7 @@ import { cn } from "@/lib/format";
 /** Keyboard key cap, e.g. <Kbd>Esc</Kbd>. */
 export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <kbd className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded border border-line-strong border-b-[#4a4a4a] bg-card px-1.5 font-sans text-[11px] font-semibold text-fg/90", className)}>
+    <kbd className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-line-strong border-b-2 bg-card px-1.5 font-sans text-[11px] font-semibold text-fg/90", className)}>
       {children}
     </kbd>
   );
