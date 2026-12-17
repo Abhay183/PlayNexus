@@ -194,19 +194,23 @@ model UserProfile {
 
 /// Aggregated progression counters (the "UserXP" entity). Updated server-side only.
 model UserStats {
-  userId         String    @id
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  xp             Int       @default(0)
-  level          Int       @default(1)
-  gamesPlayed    Int       @default(0)
-  playtimeSec    Int       @default(0)
-  wins           Int       @default(0)
-  losses         Int       @default(0)
-  draws          Int       @default(0)
-  currentStreak  Int       @default(0)
-  longestStreak  Int       @default(0)
-  lastActiveDate DateTime? @db.Date
-  updatedAt      DateTime  @updatedAt
+  userId              String    @id
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  xp                  Int       @default(0)
+  level               Int       @default(1)
+  gamesPlayed         Int       @default(0)
+  playtimeSec         Int       @default(0)
+  wins                Int       @default(0)
+  losses              Int       @default(0)
+  draws               Int       @default(0)
+  currentStreak       Int       @default(0)
+  longestStreak       Int       @default(0)
+  lastActiveDate      DateTime? @db.Date
+  /// Consecutive UTC days with at least one daily challenge completed.
+  challengeStreak     Int       @default(0)
+  bestChallengeStreak Int       @default(0)
+  lastChallengeDate   DateTime? @db.Date
+  updatedAt           DateTime  @updatedAt
 
   @@index([xp])
 }
@@ -426,9 +430,16 @@ model DailyChallenge {
   game        Game                  @relation(fields: [gameId], references: [id], onDelete: Cascade)
   targetScore Int
   xpReward    Int                   @default(100)
+  tier        ChallengeTier         @default(MEDIUM)
   completions ChallengeCompletion[]
 
   @@unique([date, gameId])
+}
+
+enum ChallengeTier {
+  EASY
+  MEDIUM
+  HARD
 }
 
 model ChallengeCompletion {
@@ -439,6 +450,7 @@ model ChallengeCompletion {
   completedAt DateTime       @default(now())
 
   @@id([userId, challengeId])
+  @@index([userId, completedAt])
 }
 
 /// Stored in both directions (A->B and B->A) for simple queries.

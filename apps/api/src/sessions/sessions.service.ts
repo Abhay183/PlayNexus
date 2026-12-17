@@ -77,6 +77,7 @@ export class SessionsService {
     const newAchievements = await this.progression.afterRun(uid, { id: session.game.id, categories }, dto.won, dto.score);
     const challenge = await this.progression.checkChallenge(uid, session.game.id, dto.score);
     appCache.invalidate(`lb:game:${session.game.slug}`);
+    appCache.invalidate(`game:${session.game.slug}`); // game page stats (record, players)
 
     const previous = prevBest._max.score;
     return {

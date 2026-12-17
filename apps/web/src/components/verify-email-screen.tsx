@@ -3,12 +3,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
-import { Check, MailWarning, RotateCw } from "lucide-react";
+import { Check, Loader2, Mail, MailWarning, RotateCw } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { Button, LinkButton } from "@/components/ui/button";
 import type { MascotPose } from "@/components/ui/mascot";
-import { EmptyDoodle } from "@/components/ui/doodle";
+import { cn } from "@/lib/format";
 
 type Result = { ok: true; alreadyVerified: boolean; username: string };
 
@@ -138,16 +138,13 @@ function Screen({ pose, eyebrow, title, busy, done, children }: { pose: MascotPo
   return (
     <section className="mx-auto flex min-h-[calc(100vh-12rem)] max-w-xl flex-col items-center justify-center px-5 py-14 text-center" aria-busy={busy || undefined}>
       <div key={title} className="flex w-full flex-col items-center animate-[rise_.35s_ease-out] motion-reduce:animate-none">
-        <div className="relative">
-          <EmptyDoodle kind={pose} className="h-28 w-28" />
-          {done && (
-            <span className="absolute -right-1 bottom-2 grid h-9 w-9 place-items-center rounded-full border-4 border-bg bg-success text-bg animate-[pop_.4s_ease-out_.15s_both] motion-reduce:animate-none" aria-hidden>
-              <Check size={18} strokeWidth={3} />
-            </span>
-          )}
-        </div>
-        <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-accent">{eyebrow}</p>
-        <h1 className="mt-2 font-display text-[2.4rem] font-semibold leading-[1.05] sm:text-5xl" aria-live="polite">{title}</h1>
+        <span className={cn("grid h-16 w-16 place-items-center rounded-full border",
+          done ? "border-success/40 bg-success/10 text-success animate-[pop_.4s_ease-out_both] motion-reduce:animate-none"
+            : pose === "oops" || pose === "lost" ? "border-danger/40 bg-danger/10 text-danger" : "border-line-strong bg-card text-muted")} aria-hidden>
+          {done ? <Check size={28} strokeWidth={2.5} /> : busy ? <Loader2 size={26} strokeWidth={1.75} className="animate-spin" /> : pose === "oops" || pose === "lost" ? <MailWarning size={26} strokeWidth={1.75} /> : <Mail size={26} strokeWidth={1.75} />}
+        </span>
+        <p className="mt-6 text-sm font-semibold text-accent">{eyebrow}</p>
+        <h1 className="mt-2 font-display text-[2rem] font-bold leading-tight tracking-[-0.02em] sm:text-[2.5rem]" aria-live="polite">{title}</h1>
         <div className="mt-4 max-w-md text-[15px] leading-relaxed text-muted">{children}</div>
         <p className="mt-10 text-xs text-subtle">
           Not your account? <Link href="/contact" className="underline underline-offset-4 hover:text-fg">Let us know</Link>

@@ -68,7 +68,7 @@ export function MobileNav() {
         <div className="grid grid-cols-2 gap-x-4 gap-y-5">
           {SITE_LINKS.slice(0, 2).map((c) => (
             <div key={c.title}>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle">{c.title}</p>
+              <p className="mb-1 text-[0.8125rem] font-semibold text-muted">{c.title}</p>
               <ul>
                 {c.links.map(([label, href]) => (
                   <li key={href}><Link href={href} onClick={() => setMore(false)} className={cn("flex min-h-11 items-center text-[0.9375rem] hover:text-accent", isActive(pathname, href) ? "text-accent" : "text-fg/90")}>{label}</Link></li>

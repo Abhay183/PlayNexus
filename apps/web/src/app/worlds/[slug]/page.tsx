@@ -6,7 +6,7 @@ import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Challenge } from "@/lib/types";
 import type { DiscoveryData, DiscoveryGame } from "@/lib/discovery";
 import { activeWorlds, getWorld, MIN_WORLD_GAMES, worldGames } from "@/lib/worlds";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatExact } from "@/lib/format";
 import { GameThumb } from "@/components/games/game-card";
 import { GameGrid } from "@/components/games/game-rail";
 import { SectionHeader } from "@/components/ui/primitives";
@@ -65,7 +65,7 @@ export default async function WorldPage({ params }: WorldPageProps) {
       <header className="mb-10 mt-3 flex gap-4 border-b border-line pb-8">
         <span className="mt-2 w-1 shrink-0 self-stretch rounded-full" style={{ backgroundColor: world.colors.from }} aria-hidden />
         <div className="min-w-0">
-          <h1 className="font-display text-[2.5rem] font-bold leading-[1.02] sm:text-6xl">{world.name}</h1>
+          <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.022em] sm:text-[2.75rem]">{world.name}</h1>
           <p className="mt-2 max-w-2xl text-lg text-fg/90">{world.description}</p>
           <p className="mt-3 text-sm tabular-nums text-muted">
             {games.length} games{online > 0 && world.slug !== "social-arena" && <> · <Link href="/multiplayer" className="underline underline-offset-4 hover:text-accent">{online} play online</Link></>}
@@ -90,7 +90,7 @@ export default async function WorldPage({ params }: WorldPageProps) {
                 <Link href={`/play/${c.game.slug}`} className="group flex items-center gap-4 py-4">
                   <span className="block w-28 shrink-0 overflow-hidden rounded border border-line sm:w-36"><GameThumb game={c.game} /></span>
                   <span className="min-w-0">
-                    <span className="block font-semibold group-hover:text-accent">Score {formatNumber(c.targetScore)} or more in {c.game.title}</span>
+                    <span className="block font-semibold group-hover:text-accent">Score {formatExact(c.targetScore)} or more in {c.game.title}</span>
                     <span className="mt-0.5 block text-sm text-muted">Worth {c.xpReward} XP{c.completed && " · done today"}</span>
                   </span>
                 </Link>

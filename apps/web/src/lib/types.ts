@@ -83,9 +83,24 @@ export interface Achievement {
   id: string; code: string; name: string; description: string; icon: string; xpReward: number; unlockedAt: string | null; holders: number;
 }
 
+export type ChallengeTier = "EASY" | "MEDIUM" | "HARD";
+
 export interface Challenge {
   id: string; date: string; targetScore: number; xpReward: number; completed: boolean;
-  game: { slug: string; title: string; thumbnailUrl: string | null; accentColor: string };
+  /** Older API builds don't send these; treat a missing tier as MEDIUM. */
+  tier?: ChallengeTier; resetsAt?: string;
+  game: { slug: string; title: string; thumbnailUrl: string | null; accentColor: string; moduleKey?: string };
+}
+
+export interface ChallengeSummary {
+  streak: number;
+  bestStreak: number;
+  streakAtRisk: boolean;
+  today: { completed: number; total: number; sweepBonus: number; sweepClaimed: boolean };
+  totalCompleted: number;
+  xpEarned: number;
+  history: { date: string; total: number; completed: number }[];
+  resetsAt: string;
 }
 
 export interface FinishResult {
@@ -99,7 +114,7 @@ export interface FinishResult {
   xpCapped?: boolean;
   levelUp?: number | null;
   newAchievements?: { code: string; name: string; description: string; icon: string; xpReward: number }[];
-  challengeCompleted?: { challengeId: string; xpReward: number } | null;
+  challengeCompleted?: { challengeId: string; xpReward: number; tier?: ChallengeTier; streak?: number; remaining?: number; sweepBonus?: number | null } | null;
 }
 
 export interface Notification {

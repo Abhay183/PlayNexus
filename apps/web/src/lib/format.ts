@@ -5,6 +5,10 @@ const twMerge = extendTailwindMerge({ extend: { theme: { text: ["hero"] } } });
 export const formatNumber = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K` : String(n);
 
+/** Full number with thousands separators ("1,110"), for targets a player has to hit exactly. */
+const EXACT = new Intl.NumberFormat("en-US");
+export const formatExact = (n: number) => EXACT.format(n);
+
 export function formatDuration(sec: number) {
   if (sec < 60) return `${sec}s`;
   const h = Math.floor(sec / 3600);

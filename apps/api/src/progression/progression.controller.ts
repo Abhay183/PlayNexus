@@ -13,6 +13,10 @@ export class ProgressionController {
   @Get("challenges/today")
   challenges(@CurrentUser() u?: AuthUser) { return this.p.todaysChallenges(u?.id); }
 
+  @Get("me/challenges")
+  @RequireAuth()
+  challengeSummary(@CurrentUser() u: AuthUser) { return this.p.challengeSummary(u.id); }
+
   @Get("me/progression")
   @RequireAuth()
   overview(@CurrentUser() u: AuthUser) { return this.p.overview(u.id); }

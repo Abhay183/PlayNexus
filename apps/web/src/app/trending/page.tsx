@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { GameBrowser, PageHeading } from "@/components/games/game-browser";
 import { CatalogueTabs } from "@/components/games/catalogue-tabs";
 
-export const dynamic = "force-dynamic";
+// Dynamic because it reads searchParams; NOT force-dynamic, which would also switch off the data cache for the
+// game-list fetch (every visit would then wait on the API).
 export const metadata: Metadata = { title: "Trending Games", description: "The most played free games on PlayNexus over the last 7 days.", alternates: { canonical: "/trending" } };
 
 export default async function TrendingPage({ searchParams }: PageProps<"/trending">) {

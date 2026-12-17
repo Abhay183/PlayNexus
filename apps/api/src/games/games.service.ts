@@ -165,34 +165,57 @@ export class GamesService {
     return g;
   }
 
+  /**
+   * Game page data. The shared part (everything except `viewer`) is the same for everyone, so it is cached
+   * for a minute; only the signed-in viewer's own two values are read per request.
+   */
   async detail(slug: string, userId?: string) {
-    const g = await this.prisma.game.findFirst({
-      where: { slug, ...ACTIVE },
-      select: {
-        ...gameCardSelect, description: true, instructions: true, controls: true, supportsTouch: true, supportsKeyboard: true,
-        engine: true, scoreOrder: true,
-      },
-    });
-    if (!g) throw new NotFoundException("Game not found");
-    const [uniquePlayers, best, favorite, myBest, favoritesCount] = await Promise.all([
-      // COUNT(DISTINCT) in the database instead of loading every distinct userId row into memory.
-      this.prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(DISTINCT "userId")::int AS n FROM "GameSession" WHERE "gameId" = ${g.id} AND "userId" IS NOT NULL`.then((r) => r[0]?.n ?? 0),
-      this.prisma.gameScore.findFirst({ where: { gameId: g.id }, orderBy: { score: g.scoreOrder === "LOWER_IS_BETTER" ? "asc" : "desc" }, select: { score: true, user: { select: { username: true } } } }),
-      userId ? this.prisma.gameFavorite.findUnique({ where: { userId_gameId: { userId, gameId: g.id } } }) : null,
-      userId ? this.prisma.gameScore.aggregate({ where: { userId, gameId: g.id }, _max: { score: true } }) : null,
-      this.prisma.gameFavorite.count({ where: { gameId: g.id } }),
+    const pub = await this.publicDetail(slug);
+    return { ...pub, viewer: userId ? await this.viewerFor(pub.id, userId) : null };
+  }
+
+  /** The signed-in viewer's favourite flag and personal best for a game (null when signed out). */
+  async viewer(slug: string, userId?: string) {
+    if (!userId) return null;
+    const pub = await this.publicDetail(slug);
+    return this.viewerFor(pub.id, userId);
+  }
+
+  private async viewerFor(gameId: string, userId: string) {
+    const [favorite, myBest] = await Promise.all([
+      this.prisma.gameFavorite.findUnique({ where: { userId_gameId: { userId, gameId } }, select: { userId: true } }),
+      this.prisma.gameScore.aggregate({ where: { userId, gameId }, _max: { score: true } }),
     ]);
-    return {
-      ...toGameCard(g),
-      description: g.description,
-      instructions: g.instructions,
-      controls: g.controls,
-      supportsTouch: g.supportsTouch,
-      supportsKeyboard: g.supportsKeyboard,
-      engine: g.engine,
-      stats: { plays: g.playCount, uniquePlayers, favorites: favoritesCount, topScore: best ? { score: best.score, username: best.user.username } : null },
-      viewer: userId ? { favorite: !!favorite, personalBest: myBest?._max.score ?? null } : null,
-    };
+    return { favorite: !!favorite, personalBest: myBest._max.score ?? null };
+  }
+
+  private publicDetail(slug: string) {
+    return appCache.wrap(`game:${slug}`, 60_000, async () => {
+      const g = await this.prisma.game.findFirst({
+        where: { slug, ...ACTIVE },
+        select: {
+          ...gameCardSelect, description: true, instructions: true, controls: true, supportsTouch: true, supportsKeyboard: true,
+          engine: true, scoreOrder: true,
+        },
+      });
+      if (!g) throw new NotFoundException("Game not found");
+      const [uniquePlayers, best, favoritesCount] = await Promise.all([
+        // COUNT(DISTINCT) in the database instead of loading every distinct userId row into memory.
+        this.prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(DISTINCT "userId")::int AS n FROM "GameSession" WHERE "gameId" = ${g.id} AND "userId" IS NOT NULL`.then((r) => r[0]?.n ?? 0),
+        this.prisma.gameScore.findFirst({ where: { gameId: g.id }, orderBy: { score: g.scoreOrder === "LOWER_IS_BETTER" ? "asc" : "desc" }, select: { score: true, user: { select: { username: true } } } }),
+        this.prisma.gameFavorite.count({ where: { gameId: g.id } }),
+      ]);
+      return {
+        ...toGameCard(g),
+        description: g.description,
+        instructions: g.instructions,
+        controls: g.controls,
+        supportsTouch: g.supportsTouch,
+        supportsKeyboard: g.supportsKeyboard,
+        engine: g.engine,
+        stats: { plays: g.playCount, uniquePlayers, favorites: favoritesCount, topScore: best ? { score: best.score, username: best.user.username } : null },
+      };
+    });
   }
 
   async similar(slug: string) {
@@ -244,6 +267,7 @@ export class GamesService {
     } else {
       await this.prisma.gameFavorite.deleteMany({ where: { userId, gameId: g.id } });
     }
+    appCache.invalidate(`game:${slug}`); // favourites count on the game page
     return { favorite: on };
   }
 
@@ -287,6 +311,7 @@ export class GamesService {
       });
     });
     appCache.invalidate("home");
+    appCache.invalidate(`game:${slug}`);
     return { ok: true };
   }
 
@@ -299,6 +324,7 @@ export class GamesService {
       await tx.game.update({ where: { id: g.id }, data: { ratingSum: { decrement: prev.rating }, ratingCount: { decrement: 1 } } });
     });
     appCache.invalidate("home");
+    appCache.invalidate(`game:${slug}`);
     return { ok: true };
   }
 

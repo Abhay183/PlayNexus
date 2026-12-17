@@ -10,3 +10,10 @@ export function PersonalBest({ slug }: { slug: string }) {
   if (!mounted || viewer?.personalBest == null) return null;
   return <p className="mt-4 text-sm text-muted">Your best: <b className="font-semibold tabular-nums text-accent">{formatNumber(viewer.personalBest)}</b></p>;
 }
+
+/** Just the number (or "–"), for stat grids. */
+export function PersonalBestValue({ slug }: { slug: string }) {
+  const mounted = useMounted();
+  const { data: viewer } = useGameViewer(slug);
+  return <>{mounted && viewer?.personalBest != null ? formatNumber(viewer.personalBest) : "–"}</>;
+}

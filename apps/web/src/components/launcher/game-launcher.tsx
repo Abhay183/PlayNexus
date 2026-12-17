@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, BookOpen, Maximize, Minimize, Pause, Play, RotateCcw, Smartphone } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useMe } from "@/lib/hooks";
+import { useGameViewer, useMe } from "@/lib/hooks";
 import { cn, difficultyLabel, formatNumber } from "@/lib/format";
 import type { FinishResult, GameDetail } from "@/lib/types";
 import type { Difficulty, GameClientMeta, GameInstance, GameResult } from "@/games/types";
@@ -66,11 +66,18 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   const [elapsed, setElapsed] = useState(0);
   const [count, setCount] = useState(3);
   // Signed-in players only ever see their server-verified best; guests get a browser-local best.
-  const signedIn = game.viewer !== null;
-  const [best, setBest] = useState<number | null>(() => {
-    if (signedIn) return game.viewer?.personalBest ?? null;
-    return Number(localStorage.getItem(localBestKey(game.slug))) || null;
-  });
+  // The page is cached for everyone, so the viewer's best arrives from the client (useGameViewer).
+  const signedIn = !!me;
+  const { data: viewer } = useGameViewer(game.slug);
+  // Seed from the viewer data when it is already cached at mount; the key check below only catches later changes.
+  const [best, setBest] = useState<number | null>(() => (me ? viewer?.personalBest ?? null : Number(localStorage.getItem(localBestKey(game.slug))) || null));
+  const viewerKey = me ? `${me.id}:${viewer === undefined ? "loading" : viewer?.personalBest ?? "none"}` : "guest";
+  const [seenViewerKey, setSeenViewerKey] = useState(viewerKey);
+  if (viewerKey !== seenViewerKey) {
+    setSeenViewerKey(viewerKey);
+    if (me && viewer !== undefined) setBest(viewer?.personalBest ?? null);
+    else if (!me) setBest(Number(localStorage.getItem(localBestKey(game.slug))) || null);
+  }
   const [difficulty, setDifficulty] = useState<Difficulty>("NORMAL");
   const [fsMode, setFsModeState] = useState<FsMode>("off");
   const fsRef = useRef<FsMode>("off");
@@ -145,6 +152,8 @@ export function GameLauncher({ game }: { game: GameDetail }) {
         void qc.invalidateQueries({ queryKey: ["me"] });
         void qc.invalidateQueries({ queryKey: ["notifications"] });
         void qc.invalidateQueries({ queryKey: ["recent"] });
+        void qc.invalidateQueries({ queryKey: ["game", game.slug, "viewer"] });
+        if (server.challengeCompleted) void qc.invalidateQueries({ queryKey: ["challenges"] });
         router.refresh(); // re-render server-side sidebar stats (best, top players, plays)
       }
     } catch (e) {
@@ -361,13 +370,13 @@ export function GameLauncher({ game }: { game: GameDetail }) {
     <div ref={shellRef} data-fullscreen={fsMode} className={cn("theme-dark @container flex flex-col overflow-hidden bg-[#0c0d0f]",
       fullscreen
         ? "fixed inset-0 z-[1000] h-dvh w-full pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
-        : "relative rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-lift)]")}>
+        : "relative rounded-2xl border border-line shadow-[var(--shadow-lift)]")}>
       {fsMode === "css" && <style>{IMMERSIVE_CSS}</style>}
       {/* Toolbar */}
       <div className="relative z-40 flex items-center gap-1 border-b border-line bg-bg-2 px-1.5 py-1.5 sm:gap-2 sm:px-3 [@media(max-height:500px)]:py-1">
         <Link href={`/games/${game.slug}`} onClick={() => playSfx("click")} className={TBTN} data-tip-align="start" data-tip="Back to game page" aria-label="Exit game"><ArrowLeft size={18} strokeWidth={1.75} /></Link>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {game.thumbnailUrl && <Image src={game.thumbnailUrl} alt="" width={48} height={30} unoptimized className="hidden h-[30px] w-12 shrink-0 rounded object-cover sm:block" />}
+          {game.thumbnailUrl && <Image src={game.thumbnailUrl} alt="" width={48} height={30} unoptimized className="hidden h-[30px] w-12 shrink-0 rounded-md object-cover sm:block" />}
           <div className="min-w-0">
             {/* spans, not <p>: the global `p { text-wrap: pretty }` would override truncate's nowrap */}
             <span className="block truncate font-display text-base font-semibold leading-tight sm:text-lg">{game.title}</span>
@@ -378,7 +387,7 @@ export function GameLauncher({ game }: { game: GameDetail }) {
         </div>
 
         {/* HUD */}
-        <dl className="flex items-stretch divide-x divide-line rounded border border-line bg-bg" aria-live="polite">
+        <dl className="flex items-stretch divide-x divide-line rounded-lg border border-line bg-bg" aria-live="polite">
           <HudCell label="Score"><span key={score} className="inline-block animate-pop">{formatNumber(score)}</span></HudCell>
           <HudCell label="Best" className="hidden sm:block" tone="text-accent">{best !== null ? formatNumber(best) : "–"}</HudCell>
           <HudCell label="Time" className="hidden md:block">{fmtTime(elapsed)}</HudCell>

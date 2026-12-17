@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
-import { cookies } from "next/headers";
 import { api, ApiError } from "@/lib/api";
-import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
+import { bailOutOfStaticOnOutage, publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { GameCard, GameDetail, Leaderboard } from "@/lib/types";
 import { LauncherClient } from "@/components/launcher/launcher-client";
 import { PlaySidebar } from "./sidebar";
 
-export const dynamic = "force-dynamic";
+// ISR: the page is the same for everyone (personal best and sign-in state load in the browser), so it is
+// served from the CDN instead of waiting on the API for every visit.
+export const revalidate = 60;
 
 // Full-screen games draw edge to edge on notched phones; the launcher pads itself with the safe-area
 // insets (env(safe-area-inset-*) is only non-zero with viewport-fit=cover).
@@ -15,11 +16,12 @@ export const viewport: Viewport = { viewportFit: "cover" };
 
 async function getGame(slug: string) {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
-  const cookie = (await cookies()).toString();
   try {
-    return await api<GameDetail>(`/games/${slug}`, { headers: cookie ? { cookie } : undefined });
+    // Cookie-free, so the response is shared and cached; the viewer's own data loads client-side.
+    return await api<GameDetail>(`/games/${slug}`, { revalidate: REVALIDATE.live, tags: [TAGS.games] });
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
+    await bailOutOfStaticOnOutage(); // never cache an outage; show the error page instead of a false 404
     throw e;
   }
 }

@@ -16,7 +16,7 @@ export function Footer() {
         </div>
         {SITE_LINKS.map((c) => (
           <nav key={c.title} aria-label={c.title}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-subtle">{c.title}</h2>
+            <h2 className="mb-3 text-sm font-semibold text-fg">{c.title}</h2>
             <ul className="space-y-0.5">
               {c.links.map(([label, href]) => (
                 <li key={href}><Link href={href} className="inline-flex min-h-8 items-center text-sm text-fg/80 transition-colors duration-150 hover:text-fg hover:underline underline-offset-4 pointer-coarse:min-h-10">{label}</Link></li>

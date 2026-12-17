@@ -1,0 +1,26 @@
+# Keeps a free-plan API host from going to sleep (a sleeping instance takes 30–60 s to answer the next visitor).
+# Calls /api/health/live, which does not touch the database, so the database can still sleep when idle.
+#
+# Off until you add a repository variable (Settings → Secrets and variables → Actions → Variables):
+#   API_LIVE_URL = https://<your-api-host>/api/health/live
+# Delete the variable (or this file) to stop it. Not needed on a paid, always-on instance.
+# GitHub runs scheduled jobs on a best-effort basis; they can start a few minutes late.
+name: Keep API awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: ${{ vars.API_LIVE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the API
+        env:
+          URL: ${{ vars.API_LIVE_URL }}
+        run: curl --fail --silent --show-error --max-time 90 --retry 2 --retry-delay 10 "$URL"

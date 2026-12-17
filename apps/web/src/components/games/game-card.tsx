@@ -21,7 +21,8 @@ export function GameThumb({ game, className, eager = false }: { game: Pick<Game,
 }
 
 /** Heart toggle drawn over a card's artwork. Signed-out players are sent to log in. */
-export function FavoriteButton({ slug, title, className }: { slug: string; title?: string; className?: string }) {
+/** `onDark`: translucent style for use over artwork (e.g. the home billboard). */
+export function FavoriteButton({ slug, title, className, onDark = false }: { slug: string; title?: string; className?: string; onDark?: boolean }) {
   const { me, loading } = useViewer();
   const { data: favs } = useFavoriteSlugs(!!me);
   const fav = useFavorite(slug);
@@ -41,8 +42,9 @@ export function FavoriteButton({ slug, title, className }: { slug: string; title
       disabled={fav.isPending}
       aria-pressed={on}
       aria-label={on ? `Remove${name} from favourites` : `Save${name} to favourites`}
-      className={cn("grid h-9 w-9 place-items-center rounded-full bg-white/95 shadow-[var(--shadow-card)] transition-[color,opacity,background-color] duration-150 hover:bg-white pointer-coarse:h-11 pointer-coarse:w-11",
-        on ? "text-[#d43a2a]" : "text-[#15161a]/70 hover:text-[#15161a]", className)}
+      className={cn("grid h-9 w-9 place-items-center rounded-full transition-[color,opacity,background-color] duration-150 pointer-coarse:h-11 pointer-coarse:w-11",
+        onDark ? "border border-white/20 bg-white/10 backdrop-blur-sm hover:bg-white/15" : "bg-white/95 shadow-[var(--shadow-card)] hover:bg-white",
+        on ? "text-[#ff5a4a]" : onDark ? "text-white" : "text-[#15161a]/70 hover:text-[#15161a]", className)}
     >
       <Heart size={16} fill={on ? "currentColor" : "none"} aria-hidden />
     </button>

@@ -5,7 +5,8 @@ import { publicGet, REVALIDATE, TAGS } from "@/lib/server-api";
 import type { Category } from "@/lib/types";
 import { GameBrowser, PageHeading } from "@/components/games/game-browser";
 
-export const dynamic = "force-dynamic";
+// Dynamic because it reads searchParams; NOT force-dynamic, which would also switch off the data cache for the
+// game-list fetch (every visit would then wait on the API).
 
 const getCategory = (slug: string) => (/^[a-z0-9-]{1,40}$/.test(slug) ? publicGet<Category>(`/categories/${slug}`, REVALIDATE.categories, [TAGS.categories]) : Promise.resolve(null));
 

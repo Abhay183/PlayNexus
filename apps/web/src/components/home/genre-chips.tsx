@@ -1,44 +1,34 @@
 import Link from "next/link";
-import { Brain, Gamepad2, Grid3x3, Puzzle, Smile, Trophy, Users, Zap } from "lucide-react";
 
-/** Quick ways into the catalogue. Slugs are the seeded category slugs; each links to its category page. */
-const GENRES = [
-  { slug: "arcade", label: "Arcade", Icon: Gamepad2 },
-  { slug: "puzzle", label: "Puzzle", Icon: Puzzle },
-  { slug: "sports", label: "Sports", Icon: Trophy },
-  { slug: "cricket", label: "Cricket", Icon: CricketBat },
-  { slug: "brain", label: "Brain games", Icon: Brain },
-  { slug: "board", label: "Board games", Icon: Grid3x3 },
-  { slug: "multiplayer", label: "Multiplayer", Icon: Users },
-  { slug: "action", label: "Action", Icon: Zap },
-  { slug: "casual", label: "Casual", Icon: Smile },
-] as const;
+export interface GenreTile { slug: string; label: string; count: number; art: string | null; accent: string }
 
-export function GenreChips() {
+/**
+ * "Browse by genre": artwork tiles, one per genre, each showing a real game from it and how many games it
+ * has. Built from the catalogue on the server (see app/page.tsx); genres without games are left out.
+ */
+export function GenreChips({ tiles }: { tiles: GenreTile[] }) {
+  if (tiles.length < 3) return null;
   return (
-    <nav aria-label="Browse by genre" className="mb-14 mt-8">
-      <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0">
-        {GENRES.map(({ slug, label, Icon }) => (
-          <li key={slug} className="shrink-0">
-            <Link href={`/categories/${slug}`}
-              className="group inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-card px-3.5 text-sm font-medium text-fg/85 transition-colors duration-150 hover:border-line-strong hover:text-fg">
-              <span className="text-subtle transition-colors group-hover:text-accent" aria-hidden><Icon size={16} strokeWidth={1.9} /></span>
-              {label}
+    <nav aria-label="Browse by genre" className="mb-16 mt-10">
+      <ul className="no-scrollbar -mx-4 grid auto-cols-[minmax(9.5rem,42%)] grid-flow-col gap-3 overflow-x-auto px-4 sm:-mx-6 sm:auto-cols-[minmax(10rem,24%)] sm:px-6 lg:mx-0 lg:grid-flow-row lg:grid-cols-6 lg:overflow-visible lg:px-0">
+        {tiles.slice(0, 6).map((t) => (
+          <li key={t.slug}>
+            <Link href={`/categories/${t.slug}`}
+              className="group relative isolate block aspect-[5/3] overflow-hidden rounded-xl bg-[#0b0c10] ring-1 ring-inset ring-white/[0.06]"
+              style={{ backgroundColor: `${t.accent}55` }}>
+              {t.art && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={t.art} alt="" loading="lazy" data-art-zoom className="absolute inset-0 -z-10 h-full w-full object-cover opacity-80 transition-[transform,opacity] duration-500 group-hover:scale-105 group-hover:opacity-100" />
+              )}
+              <span className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(8_9_12/0.92),rgb(8_9_12/0.25)_70%)]" aria-hidden />
+              <span className="absolute inset-x-3 bottom-2.5 text-white">
+                <span className="block font-display text-[1.0625rem] font-semibold leading-tight">{t.label}</span>
+                <span className="block text-xs text-white/70">{t.count} {t.count === 1 ? "game" : "games"}</span>
+              </span>
             </Link>
           </li>
         ))}
       </ul>
     </nav>
-  );
-}
-
-/** Lucide has no cricket bat; a small matching-weight one. */
-function CricketBat({ size = 16, strokeWidth = 2 }: { size?: number; strokeWidth?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M14.5 4.5 19.5 9.5 10 19a2.1 2.1 0 0 1-3 0l-2-2a2.1 2.1 0 0 1 0-3Z" />
-      <path d="m17 7 3.5-3.5" />
-      <circle cx="18" cy="18" r="2.2" />
-    </svg>
   );
 }

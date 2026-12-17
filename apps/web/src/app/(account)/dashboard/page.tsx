@@ -9,6 +9,7 @@ import { Alert, EmptyState, ProgressBar, SectionHeader, Skeleton, StatBlock, Sta
 import { Button, LinkButton } from "@/components/ui/button";
 import { BarChart } from "@/components/bar-chart";
 import { DailyRewardCard } from "@/components/home/daily-reward";
+import { ChallengeSummaryCard } from "@/components/challenges/challenge-summary-card";
 import { errorMessage } from "@/components/auth-forms";
 
 interface Dashboard {
@@ -70,6 +71,7 @@ export default function DashboardPage() {
       </section>
 
       <DailyRewardCard />
+      <ChallengeSummaryCard />
 
       <section aria-labelledby="stats-h">
         <SectionHeader id="stats-h" title="All-time" />

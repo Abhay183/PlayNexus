@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/primitives";
 import { KeyList } from "@/components/ui/kbd";
 import { ControlsTable } from "@/components/games/game-guide";
 import { guideFor } from "@/lib/game-guides";
+import { PersonalBestValue } from "@/components/games/personal-best";
 
 const panel = "rounded-md border border-line bg-card p-4";
 const heading = "font-display text-xl font-semibold leading-tight";
@@ -30,7 +31,7 @@ export function PlaySidebar({ game, board, similar }: { game: GameDetail; board:
           </div>
         </div>
         <dl className="mt-4 grid grid-cols-3 divide-x divide-line border-t border-line pt-3">
-          <Mini label="Your best" value={game.viewer?.personalBest != null ? formatNumber(game.viewer.personalBest) : "–"} className="text-accent" />
+          <Mini label="Your best" value={<PersonalBestValue slug={game.slug} />} className="text-accent" />
           <Mini label="Record" value={game.stats.topScore ? formatNumber(game.stats.topScore.score) : "–"} />
           <Mini label="Players" value={formatNumber(game.stats.uniquePlayers)} />
         </dl>
@@ -97,7 +98,7 @@ export function PlaySidebar({ game, board, similar }: { game: GameDetail; board:
   );
 }
 
-function Mini({ label, value, className }: { label: string; value: string; className?: string }) {
+function Mini({ label, value, className }: { label: string; value: React.ReactNode; className?: string }) {
   return (
     <div className="min-w-0 px-3 first:pl-0">
       <dt className="whitespace-nowrap text-xs text-muted">{label}</dt>

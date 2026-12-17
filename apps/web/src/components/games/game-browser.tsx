@@ -70,8 +70,8 @@ export function PageHeading({ title, subtitle, action, className }: { title: Rea
   return (
     <div className={`mb-6 flex flex-col gap-4 pt-8 sm:flex-row sm:items-end sm:justify-between lg:pt-10 ${className ?? ""}`}>
       <div className="min-w-0">
-        <h1 className="font-display text-[2.25rem] font-bold leading-[1.05] sm:text-5xl">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-2xl text-muted">{subtitle}</p>}
+        <h1 className="font-display text-[1.875rem] font-bold leading-tight tracking-[-0.022em] sm:text-[2.375rem]">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-2xl text-[0.9375rem] text-muted">{subtitle}</p>}
       </div>
       {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
     </div>

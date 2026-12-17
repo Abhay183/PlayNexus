@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { GameBrowser, PageHeading } from "@/components/games/game-browser";
 import { CatalogueTabs } from "@/components/games/catalogue-tabs";
 
-export const dynamic = "force-dynamic";
+// Dynamic because it reads searchParams; NOT force-dynamic, which would also switch off the data cache for the
+// game-list fetch (every visit would then wait on the API).
 export const metadata: Metadata = {
   title: "All Free Online Games",
   description: "Browse every free game on PlayNexus. Search, filter by category, difficulty and multiplayer, and sort by plays, rating or release date.",

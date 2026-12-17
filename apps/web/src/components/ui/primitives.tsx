@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/format";
-import { EmptyDoodle } from "./doodle";
+import { CircleAlert, Gamepad2, Moon, SearchX, Trophy, Users } from "lucide-react";
 import type { MascotPose, MascotTone } from "./mascot";
 
 /* ------------------------------------------------------------------ Badge */
@@ -42,6 +42,11 @@ export function Card({ children, className, interactive = false }: { children: R
 
 /* ------------------------------------------------------------------ EmptyState */
 
+const EMPTY_ICON: Record<MascotPose, ReactNode> = {
+  play: <Gamepad2 strokeWidth={1.75} />, cheer: <Trophy strokeWidth={1.75} />, wave: <Users strokeWidth={1.75} />,
+  lost: <SearchX strokeWidth={1.75} />, oops: <CircleAlert strokeWidth={1.75} />, sleep: <Moon strokeWidth={1.75} />,
+};
+
 /**
  * Empty / error placeholder: a small doodle (or your `icon`), a title, one line, an optional action.
  * `mascot`/`tone` are accepted for backwards compatibility; the pose just picks the doodle.
@@ -50,10 +55,11 @@ export function EmptyState({ icon, title, description, action, mascot, className
   icon?: ReactNode; title: string; description?: string; action?: ReactNode; mascot?: MascotPose; tone?: MascotTone; className?: string; compact?: boolean;
 }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line-strong text-center", compact ? "px-4 py-6" : "px-6 py-10", className)}>
-      {icon ? <div className="mb-3 grid h-12 w-12 place-items-center rounded-xl bg-fg/[0.06] text-muted [&_svg]:h-6 [&_svg]:w-6" aria-hidden>{icon}</div>
-        : <EmptyDoodle kind={mascot} className={cn("mb-3", compact ? "h-14 w-14" : "h-16 w-16")} />}
-      <h3 className="font-display text-xl font-semibold tracking-tight">{title}</h3>
+    <div className={cn("flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-line bg-card/60 text-center", compact ? "px-4 py-6" : "px-6 py-12", className)}>
+      <div className="mb-4 grid h-11 w-11 place-items-center rounded-full border border-line-strong text-muted [&_svg]:h-5 [&_svg]:w-5" aria-hidden>
+        {icon ?? EMPTY_ICON[mascot ?? "play"]}
+      </div>
+      <h3 className="text-base font-semibold">{title}</h3>
       {description && <p className="mt-1 max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -198,7 +204,7 @@ export function ProgressBar({ value, className, label }: { value: number; classN
 export function StatBlock({ label, value, hint, accent = false, className }: { label: ReactNode; value: ReactNode; hint?: ReactNode; accent?: boolean; className?: string }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <dt className="text-xs font-medium uppercase tracking-wide text-subtle">{label}</dt>
+      <dt className="text-sm text-muted">{label}</dt>
       <dd className={cn("mt-1 font-display text-[2.25rem] font-bold leading-none tracking-tight tabular-nums", accent ? "text-accent" : "text-fg")}>{value}</dd>
       {hint && <dd className="mt-1 text-xs text-muted">{hint}</dd>}
     </div>

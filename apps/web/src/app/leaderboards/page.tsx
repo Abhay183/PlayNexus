@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Leaderboards", description: "Global,
 export default async function LeaderboardsPage() {
   const games = await publicGet<Paginated<GameCard>>("/games?pageSize=48&sort=az", REVALIDATE.catalogue, [TAGS.games]);
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-12 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
       <PageHeading title="Leaderboards" subtitle="Scores are checked by our server before they count, so what you see here was actually played." />
       <LeaderboardTabs games={(games?.items ?? []).filter((g) => g.singlePlayer).map((g) => ({ slug: g.slug, title: g.title }))} />
     </div>

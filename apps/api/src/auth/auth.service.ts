@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { forgetSession, forgetUser } from "../common/session-cache";
 import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
 import { createHash, randomBytes } from "crypto";
@@ -86,6 +87,7 @@ export class AuthService {
           ...(unverified ? [this.prisma.authSession.updateMany({ where: { userId: byEmail.id, revokedAt: null }, data: { revokedAt: new Date() } })] : []),
         ]);
         user = updated;
+        if (unverified) forgetUser(byEmail.id);
         await this.audit.record(user.id, "auth.google_linked", "User", user.id, unverified ? { passwordCleared: true } : undefined, meta.ip);
       } else {
         const username = await this.freeUsername(usernameBase(g));
@@ -125,6 +127,7 @@ export class AuthService {
 
   async logout(sessionId: string) {
     await this.prisma.authSession.updateMany({ where: { id: sessionId, revokedAt: null }, data: { revokedAt: new Date() } });
+    forgetSession(sessionId);
   }
 
   async me(userId: string) {
@@ -203,6 +206,7 @@ export class AuthService {
       // Log out everywhere after a reset.
       this.prisma.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
+    forgetUser(userId);
     await this.audit.record(userId, "auth.password_reset", "User", userId);
     await this.notifyPasswordChanged(userId);
   }
@@ -215,6 +219,7 @@ export class AuthService {
       this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
       this.prisma.authSession.updateMany({ where: { userId, revokedAt: null, id: { not: sessionId } }, data: { revokedAt: new Date() } }),
     ]);
+    forgetUser(userId);
     await this.audit.record(userId, "auth.password_changed", "User", userId);
     await this.notifyPasswordChanged(userId);
   }

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
 import { disconnectSocket } from "./socket";
-import type { Me } from "./types";
+import type { Challenge, ChallengeSummary, Me } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -49,13 +49,33 @@ export function useFavoriteSlugs(enabled: boolean) {
 }
 
 /** The signed-in viewer's own data for a game (personal best, favourite). Fetched client-side so the game page itself can be cached for everyone. */
+/** Today's challenges with this player's completion state (anonymous visitors get them all as not done). */
+export function useTodaysChallenges() {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: ["challenges", "today", me?.id ?? null],
+    queryFn: () => api<Challenge[]>("/challenges/today"),
+    staleTime: 60_000,
+  });
+}
+
+/** Signed-in player's challenge streak, today's progress and the last 14 days. */
+export function useChallengeSummary() {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: ["challenges", "summary", me?.id ?? null],
+    queryFn: () => api<ChallengeSummary>("/me/challenges"),
+    enabled: !!me,
+    staleTime: 30_000,
+  });
+}
+
 export function useGameViewer(slug: string) {
   const { data: me } = useMe();
   return useQuery({
     queryKey: ["game", slug, "viewer", me?.id ?? null],
-    queryFn: () => api<{ viewer: { favorite: boolean; personalBest: number | null } | null }>(`/games/${slug}`),
+    queryFn: () => api<{ favorite: boolean; personalBest: number | null } | null>(`/games/${slug}/viewer`),
     enabled: !!me,
-    select: (g) => g.viewer,
     staleTime: 30_000,
   });
 }

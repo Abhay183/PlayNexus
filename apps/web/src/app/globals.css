@@ -171,16 +171,16 @@ p { text-wrap-style: pretty; }
    table – because games are drawn on dark canvases and read best framed in dark. */
 html[data-theme="dark"], .theme-dark {
   color-scheme: dark;
-  --color-bg: #0f1012;
-  --color-bg-2: #16181b;
-  --color-card: #18191d;
-  --color-card-hover: #1f2125;
-  --color-line: #2a2c31;
-  --color-line-strong: #3a3d43;
-  --color-highlight: #2b1c16;
-  --color-fg: #ededee;
-  --color-muted: #a4a7ae;
-  --color-subtle: #757980;
+  --color-bg: #0b0c10;
+  --color-bg-2: #111318;
+  --color-card: #15181e;
+  --color-card-hover: #1b1f27;
+  --color-line: #232731;
+  --color-line-strong: #323845;
+  --color-highlight: #2a1b16;
+  --color-fg: #eef0f4;
+  --color-muted: #a3a9b6;
+  --color-subtle: #707785;
   --color-accent: #ff6a3d;
   --color-accent-hover: #ff8257;
   --color-accent-press: #f2582a;
@@ -203,7 +203,7 @@ html[data-theme="dark"], .theme-dark {
   --shadow-float: 0 18px 44px -12px rgb(0 0 0 / 0.75);
   color: var(--color-fg);
 }
-html[data-theme="dark"] .skeleton, .theme-dark .skeleton { background: linear-gradient(90deg, #18191d 0px, #222429 200px, #18191d 400px); background-size: 800px 100%; }
+html[data-theme="dark"] .skeleton, .theme-dark .skeleton { background: linear-gradient(90deg, #15181e 0px, #1f232c 200px, #15181e 400px); background-size: 800px 100%; }
 html[data-theme="dark"] .pn-select, .theme-dark .pn-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a4a7ae' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }

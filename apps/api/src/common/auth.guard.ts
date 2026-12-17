@@ -1,4 +1,5 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { cacheSession, getCachedSession, touchCachedSession } from "./session-cache";
 import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import type { Request } from "express";
@@ -13,7 +14,8 @@ export interface SessionJwt { sub: string; sid: string; typ: "session" }
 /**
  * Global guard. Resolves the session cookie into `req.user` for every request
  * (so public routes can personalise), then enforces @RequireAuth / @RequirePermission.
- * Sessions are checked against the DB on each request so logout / bans take effect immediately.
+ * Sessions are read from the DB and remembered for 30 s (common/session-cache.ts); logout, bans and role
+ * changes clear that memory, so they still take effect immediately.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -43,18 +45,27 @@ export class AuthGuard implements CanActivate {
       return undefined;
     }
     if (payload.typ !== "session") return undefined;
-    const session = await this.prisma.authSession.findUnique({
-      where: { id: payload.sid },
-      select: { revokedAt: true, expiresAt: true, user: { select: { id: true, username: true, role: true, status: true, lastSeenAt: true } } },
-    });
-    if (!session || session.revokedAt || session.expiresAt < new Date() || session.user.id !== payload.sub) return undefined;
-    if (session.user.status !== "ACTIVE") return undefined;
+    let session = getCachedSession(payload.sid);
+    if (session === undefined) {
+      const row = await this.prisma.authSession.findUnique({
+        where: { id: payload.sid },
+        select: { revokedAt: true, expiresAt: true, user: { select: { id: true, username: true, role: true, status: true, lastSeenAt: true } } },
+      });
+      session = row
+        ? { userId: row.user.id, username: row.user.username, role: row.user.role, status: row.user.status, revoked: !!row.revokedAt, expiresAt: row.expiresAt.getTime(), lastSeenAt: row.user.lastSeenAt?.getTime() ?? 0 }
+        : null;
+      cacheSession(payload.sid, session);
+    }
+    if (!session || session.revoked || session.expiresAt < Date.now() || session.userId !== payload.sub) return undefined;
+    if (session.status !== "ACTIVE") return undefined;
 
     // Cheap presence tracking: write at most every 5 minutes.
-    const seen = session.user.lastSeenAt?.getTime() ?? 0;
-    if (Date.now() - seen > 5 * 60_000) {
-      void this.prisma.user.update({ where: { id: session.user.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+    const now = Date.now();
+    if (now - session.lastSeenAt > 5 * 60_000) {
+      touchCachedSession(payload.sid, now);
+      session.lastSeenAt = now;
+      void this.prisma.user.update({ where: { id: session.userId }, data: { lastSeenAt: new Date(now) } }).catch(() => undefined);
     }
-    return { id: session.user.id, username: session.user.username, role: session.user.role, sessionId: payload.sid };
+    return { id: session.userId, username: session.username, role: session.role as AuthUser["role"], sessionId: payload.sid };
   }
 }

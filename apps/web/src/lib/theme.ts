@@ -4,7 +4,7 @@
  * by app/layout.tsx) applies the saved choice before first paint so a dark-theme visitor never sees a white flash.
  */
 import { useSyncExternalStore } from "react";
-import { DARK_MQ, THEME_KEY } from "./theme-boot";
+import { DARK_MQ, DEFAULT_THEME, THEME_KEY } from "./theme-boot";
 
 export type ThemeChoice = "light" | "dark" | "system";
 export type Theme = "light" | "dark";
@@ -14,9 +14,9 @@ const CHOICES: ThemeChoice[] = ["light", "dark", "system"];
 function readChoice(): ThemeChoice {
   try {
     const v = localStorage.getItem(THEME_KEY) as ThemeChoice | null;
-    return v && CHOICES.includes(v) ? v : "system";
+    return v && CHOICES.includes(v) ? v : DEFAULT_THEME;
   } catch {
-    return "system";
+    return DEFAULT_THEME;
   }
 }
 
@@ -35,7 +35,7 @@ function apply() {
   // Suppress transitions for one frame so the whole page recolours at once.
   html.classList.add("theme-switching");
   html.setAttribute("data-theme", t);
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "dark" ? "#0f1012" : "#f5f5f2"));
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "dark" ? "#0b0c10" : "#f5f5f2"));
   requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove("theme-switching")));
 }
 
@@ -63,16 +63,16 @@ function subscribe(l: () => void) {
   return () => { listeners.delete(l); };
 }
 
-/** The saved choice ("system" on the server and before hydration). */
+/** The saved choice (the default on the server and before hydration). */
 export function useThemeChoice(): ThemeChoice {
-  return useSyncExternalStore(subscribe, () => choice ?? readChoice(), () => "system");
+  return useSyncExternalStore(subscribe, () => choice ?? readChoice(), () => DEFAULT_THEME);
 }
 
 /** The theme actually showing right now. */
 export function useResolvedTheme(): Theme {
   return useSyncExternalStore(
     subscribe,
-    () => (document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"),
-    () => "light",
+    () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"),
+    () => DEFAULT_THEME,
   );
 }

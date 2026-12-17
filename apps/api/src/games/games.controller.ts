@@ -35,6 +35,10 @@ export class GamesController {
   @Get("games/:slug")
   detail(@Param("slug", SlugPipe) slug: string, @CurrentUser() user?: AuthUser) { return this.games.detail(slug, user?.id); }
 
+  /** The signed-in viewer's favourite flag and personal best; null when signed out. Never cached (per user). */
+  @Get("games/:slug/viewer")
+  viewer(@Param("slug", SlugPipe) slug: string, @CurrentUser() user?: AuthUser) { return this.games.viewer(slug, user?.id); }
+
   @Get("games/:slug/similar") @PublicCache(120)
   similar(@Param("slug", SlugPipe) slug: string) { return this.games.similar(slug); }
 

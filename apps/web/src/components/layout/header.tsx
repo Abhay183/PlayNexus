@@ -183,8 +183,8 @@ export function Header() {
                 key={n.href}
                 href={n.href}
                 className={cn(
-                  "relative flex shrink-0 items-center whitespace-nowrap px-2.5 text-[0.875rem] font-medium transition-colors duration-150 xl:px-3 xl:text-[0.9375rem]",
-                  "after:absolute after:inset-x-2.5 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors xl:after:inset-x-3",
+                  "relative flex shrink-0 items-center whitespace-nowrap px-2 text-[0.875rem] font-medium transition-colors duration-150 xl:px-2.5 xl:text-[0.9375rem]",
+                  "after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors xl:after:inset-x-2.5",
                   active ? "text-fg after:bg-accent" : "text-muted after:bg-transparent hover:text-fg",
                 )}
                 aria-current={active ? "page" : undefined}

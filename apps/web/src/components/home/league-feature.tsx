@@ -53,7 +53,7 @@ function FromData() {
 function LeagueBody({ name, teams }: { name: string | null; teams: string[] | null }) {
   return (
     <>
-      <p className="flex items-center gap-2 text-[0.8125rem] font-medium uppercase tracking-[0.12em] text-mint"><span className="h-1.5 w-1.5 rounded-full bg-mint" aria-hidden /> T20 franchise league</p>
+      <p className="text-sm font-semibold text-mint">T20 franchise league</p>
       <h2 id="league-feature" className="mt-3 font-display text-[2rem] font-bold leading-[1.02] tracking-[-0.025em] sm:text-[2.75rem]">{name ?? "Cricket league"}</h2>
       <p className="mt-4 max-w-xl text-muted">
         Take charge of {teams ? `one of ${teams.length} franchises` : "a franchise"} for a full season: league stage, playoffs and a final, from 2 to 20 overs a side.

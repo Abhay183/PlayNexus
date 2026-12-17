@@ -1,9 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import { appCache } from "../common/cache";
 import { addDays, dayKey, utcDay } from "../common/dates";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ACHIEVEMENTS, type AchievementCode } from "./achievements";
+import { liveStreak, nextStreak, pickDailyGames, seedForDay, SWEEP_BONUS_XP, targetFor, TIER_ORDER, TIERS } from "./daily-challenges";
 import { levelForXp, levelProgress } from "./levels";
 
 /** Single gateway for every XP / achievement / streak change. Never callable directly from the client. */
@@ -110,52 +112,68 @@ export class ProgressionService {
     return this.prisma.xpEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 50 });
   }
 
-  /** Lazily creates today's challenges (3 games picked deterministically from the date). */
+  /**
+   * Today's challenges, one per tier (Easy, Medium, Hard), created on first request of the UTC day. The public part is
+   * cached per day; `completed` is filled in per player.
+   */
   async todaysChallenges(userId?: string) {
-    const date = utcDay();
-    let challenges = await this.prisma.dailyChallenge.findMany({ where: { date }, include: { game: { select: { slug: true, title: true, thumbnailUrl: true, accentColor: true, maxScorePerSecond: true } } } });
-    if (!challenges.length) {
-      const games = await this.prisma.game.findMany({
-        where: { status: "ACTIVE", singlePlayer: true, scoreOrder: "HIGHER_IS_BETTER" },
-        select: { id: true, maxScorePerSecond: true },
-        orderBy: { slug: "asc" },
-      });
-      if (games.length) {
-        const seed = Number(dayKey().replace(/-/g, ""));
-        const chosen = new Set<number>();
-        for (let i = 0; chosen.size < Math.min(3, games.length) && i < 50; i++) chosen.add((seed * (i + 7) * 2654435761) % games.length);
-        const since = addDays(date, -30);
-        for (const idx of chosen) {
-          const g = games[idx];
-          const target = await this.challengeTarget(g.id, g.maxScorePerSecond, since);
-          await this.prisma.dailyChallenge.upsert({
-            where: { date_gameId: { date, gameId: g.id } },
-            create: { date, gameId: g.id, targetScore: target, xpReward: 100 },
-            update: {},
-          });
-        }
-        challenges = await this.prisma.dailyChallenge.findMany({ where: { date }, include: { game: { select: { slug: true, title: true, thumbnailUrl: true, accentColor: true, maxScorePerSecond: true } } } });
-      }
-    }
-    const done = userId
-      ? new Set((await this.prisma.challengeCompletion.findMany({ where: { userId, challengeId: { in: challenges.map((c) => c.id) } } })).map((c) => c.challengeId))
+    const day = dayKey();
+    const list = await appCache.wrap(`challenges:${day}`, 5 * 60_000, () => this.ensureChallenges(utcDay()));
+    const done = userId && list.length
+      ? new Set((await this.prisma.challengeCompletion.findMany({ where: { userId, challengeId: { in: list.map((c) => c.id) } }, select: { challengeId: true } })).map((c) => c.challengeId))
       : new Set<string>();
-    return challenges.map((c) => ({
-      id: c.id, date: c.date, targetScore: c.targetScore, xpReward: c.xpReward, completed: done.has(c.id),
-      game: { slug: c.game.slug, title: c.game.title, thumbnailUrl: c.game.thumbnailUrl, accentColor: c.game.accentColor },
+    return list.map((c) => ({ ...c, completed: done.has(c.id) }));
+  }
+
+  private async loadChallenges(date: Date) {
+    const rows = await this.prisma.dailyChallenge.findMany({
+      where: { date },
+      include: { game: { select: { slug: true, title: true, thumbnailUrl: true, accentColor: true, moduleKey: true } } },
+    });
+    const resetsAt = addDays(date, 1).toISOString();
+    return rows
+      .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])
+      .map((c) => ({
+        id: c.id, date: c.date, tier: c.tier, targetScore: c.targetScore, xpReward: c.xpReward, resetsAt,
+        game: { slug: c.game.slug, title: c.game.title, thumbnailUrl: c.game.thumbnailUrl, accentColor: c.game.accentColor, moduleKey: c.game.moduleKey },
+      }));
+  }
+
+  /** Creates the day's challenges if they don't exist yet. Deterministic, so concurrent first requests agree. */
+  private async ensureChallenges(date: Date) {
+    const existing = await this.loadChallenges(date);
+    if (existing.length) return existing;
+    const games = await this.prisma.game.findMany({
+      where: { status: "ACTIVE", singlePlayer: true, scoreOrder: "HIGHER_IS_BETTER" },
+      select: { id: true, maxScorePerSecond: true, maxScore: true, categories: { select: { category: { select: { slug: true } } }, take: 1 } },
+    });
+    if (!games.length) return [];
+    const yesterday = await this.prisma.dailyChallenge.findMany({ where: { date: addDays(date, -1) }, select: { gameId: true } });
+    const picks = pickDailyGames(
+      games.map((g) => ({ ...g, category: g.categories[0]?.category.slug ?? null })),
+      seedForDay(dayKey(date)), TIERS.length, new Set(yesterday.map((y) => y.gameId)),
+    );
+    const since = addDays(date, -30);
+    await Promise.all(picks.map(async (g, i) => {
+      const t = TIERS[i];
+      const scores = await this.prisma.gameScore.findMany({ where: { gameId: g.id, createdAt: { gte: since } }, select: { score: true }, orderBy: { score: "asc" }, take: 2000 });
+      const targetScore = targetFor(t.tier, scores.map((x) => x.score), g.maxScorePerSecond, g.maxScore);
+      await this.prisma.dailyChallenge.upsert({
+        where: { date_gameId: { date, gameId: g.id } },
+        create: { date, gameId: g.id, tier: t.tier, targetScore, xpReward: t.xp },
+        update: {},
+      });
     }));
+    return this.loadChallenges(date);
   }
 
-  /** Target = 60th percentile of the last 30 days of real scores, or a conservative default when data is thin. */
-  private async challengeTarget(gameId: string, maxPerSec: number | null, since: Date) {
-    const scores = await this.prisma.gameScore.findMany({ where: { gameId, createdAt: { gte: since } }, select: { score: true }, orderBy: { score: "asc" }, take: 2000 });
-    if (scores.length >= 10) return Math.max(10, scores[Math.floor(scores.length * 0.6)].score);
-    const fallback = Math.floor(((maxPerSec ?? 10) * 60 * 0.15) / 10) * 10;
-    return Math.max(10, fallback);
-  }
-
+  /**
+   * Called after every accepted signed-in run. Completes today's challenge for that game if the score reaches the
+   * target, extends the challenge streak and grants the all-three bonus once the day is cleared.
+   */
   async checkChallenge(userId: string, gameId: string, score: number) {
-    const ch = await this.prisma.dailyChallenge.findUnique({ where: { date_gameId: { date: utcDay(), gameId } } });
+    const today = utcDay();
+    const ch = await this.prisma.dailyChallenge.findUnique({ where: { date_gameId: { date: today, gameId } } });
     if (!ch || score < ch.targetScore) return null;
     try {
       await this.prisma.challengeCompletion.create({ data: { userId, challengeId: ch.id } });
@@ -165,7 +183,66 @@ export class ProgressionService {
     }
     await this.awardXp(userId, ch.xpReward, "CHALLENGE", ch.id);
     await this.unlock(userId, "CHALLENGER");
-    return { challengeId: ch.id, xpReward: ch.xpReward };
+
+    const stats = await this.prisma.userStats.upsert({ where: { userId }, create: { userId }, update: {} });
+    const last = stats.lastChallengeDate ? utcDay(stats.lastChallengeDate) : null;
+    const next = nextStreak(last, today, stats.challengeStreak);
+    if (next.extended) {
+      await this.prisma.userStats.update({
+        where: { userId },
+        data: { challengeStreak: next.current, bestChallengeStreak: Math.max(stats.bestChallengeStreak, next.current), lastChallengeDate: today },
+      });
+    }
+
+    const [total, mine] = await Promise.all([
+      this.prisma.dailyChallenge.count({ where: { date: today } }),
+      this.prisma.challengeCompletion.count({ where: { userId, challenge: { date: today } } }),
+    ]);
+    let sweepBonus: number | null = null;
+    if (total > 0 && mine >= total) {
+      const res = await this.awardXp(userId, SWEEP_BONUS_XP, "CHALLENGE_SWEEP", dayKey(today));
+      if (res.granted) {
+        sweepBonus = res.granted;
+        await this.notifications.notify(userId, "ACHIEVEMENT", "All of today's challenges done", { body: `+${res.granted} XP bonus. New challenges at midnight UTC.`, link: "/challenges" });
+      }
+    }
+    return { challengeId: ch.id, xpReward: ch.xpReward, tier: ch.tier, streak: next.current, remaining: Math.max(0, total - mine), sweepBonus };
+  }
+
+  /** The signed-in player's challenge record: streak, today's progress and the last 14 days. */
+  async challengeSummary(userId: string) {
+    const today = utcDay();
+    const from = addDays(today, -13);
+    const [stats, days, totalCompleted, xp, sweep] = await Promise.all([
+      this.prisma.userStats.findUnique({ where: { userId }, select: { challengeStreak: true, bestChallengeStreak: true, lastChallengeDate: true } }),
+      this.prisma.dailyChallenge.findMany({ where: { date: { gte: from, lte: today } }, select: { date: true, _count: { select: { completions: { where: { userId } } } } } }),
+      this.prisma.challengeCompletion.count({ where: { userId } }),
+      this.prisma.xpEvent.aggregate({ where: { userId, reason: { in: ["CHALLENGE", "CHALLENGE_SWEEP"] } }, _sum: { amount: true } }),
+      this.prisma.xpEvent.findUnique({ where: { userId_reason_refKey: { userId, reason: "CHALLENGE_SWEEP", refKey: dayKey(today) } }, select: { amount: true } }),
+    ]);
+    const byDay = new Map<string, { total: number; completed: number }>();
+    for (const d of days) {
+      const k = dayKey(d.date);
+      const cur = byDay.get(k) ?? { total: 0, completed: 0 };
+      byDay.set(k, { total: cur.total + 1, completed: cur.completed + d._count.completions });
+    }
+    const history = Array.from({ length: 14 }, (_, i) => {
+      const k = dayKey(addDays(from, i));
+      return { date: k, ...(byDay.get(k) ?? { total: 0, completed: 0 }) };
+    });
+    const last = stats?.lastChallengeDate ? utcDay(stats.lastChallengeDate) : null;
+    const todayRow = history[history.length - 1];
+    return {
+      streak: liveStreak(last, today, stats?.challengeStreak ?? 0),
+      bestStreak: stats?.bestChallengeStreak ?? 0,
+      /** True when today hasn't counted yet but yesterday did: finishing one today keeps the streak alive. */
+      streakAtRisk: !!last && +last === +addDays(today, -1),
+      today: { completed: todayRow.completed, total: todayRow.total, sweepBonus: SWEEP_BONUS_XP, sweepClaimed: !!sweep },
+      totalCompleted,
+      xpEarned: xp._sum.amount ?? 0,
+      history,
+      resetsAt: addDays(today, 1).toISOString(),
+    };
   }
 
   /** Evaluates run-based achievements after a completed single-player session. */

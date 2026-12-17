@@ -1,15 +1,18 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowLeft, Award, BookOpen, Play, RotateCcw, Trophy } from "lucide-react";
-import { cn, difficultyLabel, formatNumber } from "@/lib/format";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, Award, BookOpen, Check, Flame, Play, RotateCcw, Target, Trophy } from "lucide-react";
+import { cn, difficultyLabel, formatNumber, formatExact } from "@/lib/format";
 import type { FinishResult, GameDetail } from "@/lib/types";
 import type { Difficulty, GameResult } from "@/games/types";
 import { playSfx } from "@/games/engine/sound";
 import { Kbd, KeyList } from "@/components/ui/kbd";
 import { GameGuideCompact } from "@/components/games/game-guide";
 import { guideFor } from "@/lib/game-guides";
+import { demoFor } from "@/lib/demo-videos";
+import { useTodaysChallenges } from "@/lib/hooks";
+import { TierChip, tierOf } from "@/components/challenges/challenge-ui";
 
 const sfx = (fn: () => void, effect: "click" | "select" = "click") => () => { playSfx(effect); fn(); };
 export const fmtTime = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
@@ -19,7 +22,7 @@ const DIFF_HINT: Record<Difficulty, string> = { EASY: "Relaxed pace", NORMAL: "T
 /** Full-bleed layer that centres its content and scrolls (instead of clipping) when the stage is short. */
 export function Layer({ children, className, dim = true }: { children: React.ReactNode; className?: string; dim?: boolean }) {
   return (
-    <div className={cn("absolute inset-0 z-30 overflow-y-auto overscroll-contain", dim && "bg-[#0b0b0b]/85", className)}>
+    <div className={cn("absolute inset-0 z-30 overflow-y-auto overscroll-contain", dim && "bg-[#07080a]/80 backdrop-blur-[3px]", className)}>
       <div className="flex min-h-full items-center justify-center p-4 sm:p-6">{children}</div>
     </div>
   );
@@ -29,9 +32,48 @@ export function Layer({ children, className, dim = true }: { children: React.Rea
 function Backdrop({ src }: { src: string | null }) {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden data-decorative-media>
-      {src && <Image src={src} alt="" fill unoptimized className="object-cover opacity-30" />}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/50 to-black/90" />
+      {src && <Image src={src} alt="" fill unoptimized className="scale-110 object-cover opacity-45 blur-2xl" />}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(7_8_10/0.35),rgb(7_8_10/0.92))]" />
     </div>
+  );
+}
+
+const noopSubscribe = () => () => {};
+function motionAllowed() {
+  const h = document.documentElement.dataset;
+  const reduce = h.motion === "reduce" || (h.motion !== "full" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  return !reduce && h.bandwidth !== "low";
+}
+
+/** Today's challenge for this game, if it has one: tier, target, reward and whether this player has done it. */
+function TodaysChallenge({ slug, signedIn }: { slug: string; signedIn: boolean }) {
+  const { data } = useTodaysChallenges();
+  const c = data?.find((x) => x.game.slug === slug);
+  if (!c) return null;
+  return (
+    <div className={cn("mt-4 flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm", c.completed ? "border-success/35 bg-success/[0.06]" : "border-line bg-bg")}>
+      <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg", c.completed ? "bg-success text-bg" : "bg-accent-soft text-accent")} aria-hidden>
+        {c.completed ? <Check size={16} strokeWidth={3} /> : <Target size={16} strokeWidth={2} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2"><span className="font-semibold">Today&apos;s challenge</span><TierChip tier={c.tier} /></span>
+        <span className="block text-muted">
+          {c.completed ? `Done. +${c.xpReward} XP earned.` : <>Score <b className="font-semibold tabular-nums text-fg">{formatExact(c.targetScore)}</b> in one run for +{c.xpReward} XP{signedIn ? "" : " (log in to count it)"}</>}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** Loops the game's real gameplay clip in the start screen's art panel (full motion + normal bandwidth only). */
+function StartPreview({ moduleKey }: { moduleKey: string }) {
+  const demo = demoFor(moduleKey);
+  const ok = useSyncExternalStore(noopSubscribe, motionAllowed, () => false);
+  const [ready, setReady] = useState(false);
+  if (!demo || !ok) return null;
+  return (
+    <video src={demo.src} muted loop playsInline autoPlay preload="metadata" aria-hidden onPlaying={() => setReady(true)}
+      className={cn("absolute inset-0 h-full w-full origin-top scale-[1.14] object-cover object-top transition-opacity duration-500", ready ? "opacity-100" : "opacity-0")} />
   );
 }
 
@@ -63,24 +105,26 @@ export function StartScreen({ game, best, difficulty, setDifficulty, hasDifficul
     <>
       <Backdrop src={game.thumbnailUrl} />
       <Layer dim={false}>
-        <div className="relative grid w-full max-w-4xl animate-rise overflow-hidden rounded-md border border-line bg-card @[100rem]:max-w-5xl @[100rem]:min-h-[30rem] @3xl:grid-cols-[1.05fr_1fr]">
-          {/* Art */}
-          <div className="relative hidden @3xl:block">
+        <div className="relative grid w-full max-w-4xl animate-rise overflow-hidden rounded-2xl bg-card/95 shadow-[var(--shadow-float)] ring-1 ring-white/10 backdrop-blur @[100rem]:max-w-5xl @[100rem]:min-h-[30rem] @3xl:grid-cols-[1.05fr_1fr]">
+          {/* Art: the game's real gameplay clip when there is one (still artwork otherwise). */}
+          <div className="relative hidden overflow-hidden bg-black @3xl:block">
             {game.thumbnailUrl && <Image src={game.thumbnailUrl} alt="" fill unoptimized className="object-cover" />}
-            <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 to-transparent" />
-            <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
-              {game.multiplayer && <span className="rounded bg-bg px-2 py-1 text-xs font-semibold text-fg">Also online</span>}
-              {game.featured && <span className="rounded bg-accent px-2 py-1 text-xs font-semibold text-accent-ink">Featured</span>}
+            <StartPreview moduleKey={game.moduleKey} />
+            <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/85 to-transparent" />
+            <div className="absolute bottom-4 left-4 flex flex-wrap gap-1.5">
+              {game.multiplayer && <span className="rounded-md bg-black/60 px-2 py-1 text-xs font-semibold text-white backdrop-blur-sm">Also online</span>}
+              {game.featured && <span className="rounded-md bg-accent px-2 py-1 text-xs font-semibold text-accent-ink">Featured</span>}
             </div>
           </div>
           {/* Info */}
-          <div className="p-5 sm:p-7 [@media(max-height:500px)]:p-4">
-            <p className="text-sm text-muted">{game.categories.slice(0, 3).map((c) => c.name).join(" · ")}</p>
-            <h2 className="mt-1 font-display text-4xl font-bold leading-none sm:text-5xl">{game.title}</h2>
+          <div className="p-6 sm:p-8 [@media(max-height:500px)]:p-4">
+            <p className="flex flex-wrap gap-1.5">{game.categories.slice(0, 3).map((c) => <span key={c.slug} className="rounded-md bg-fg/[0.07] px-2 py-0.5 text-xs font-medium text-muted">{c.name}</span>)}</p>
+            <h2 className="mt-3 font-display text-4xl font-bold leading-[0.95] tracking-[-0.025em] sm:text-5xl">{game.title}</h2>
             {!help ? (
               <>
                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">{game.shortDescription}</p>
-                <dl className="mt-5 grid grid-cols-3 divide-x divide-line border-y border-line">
+                <TodaysChallenge slug={game.slug} signedIn={signedIn} />
+                <dl className="mt-5 grid grid-cols-3 gap-2">
                   <Stat label="Your best" value={best !== null ? formatNumber(best) : "–"} tone="text-accent" />
                   <Stat label="Top score" value={game.stats.topScore ? formatNumber(game.stats.topScore.score) : "–"} />
                   <Stat label="Plays" value={formatNumber(game.stats.plays)} />
@@ -88,11 +132,11 @@ export function StartScreen({ game, best, difficulty, setDifficulty, hasDifficul
                 {hasDifficulty && (
                   <fieldset className="mt-5">
                     <legend className="mb-2 flex w-full justify-between text-sm"><span className="font-semibold">Difficulty</span><span className="text-muted">{DIFF_HINT[difficulty]}</span></legend>
-                    <div className="grid grid-cols-3 gap-1 rounded border border-line bg-bg p-1">
+                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-bg p-1">
                       {(["EASY", "NORMAL", "HARD"] as const).map((d) => (
                         <button key={d} type="button" aria-pressed={difficulty === d} onClick={() => { playSfx("move"); setDifficulty(d); }}
-                          className={cn("flex min-h-10 items-center justify-center rounded-sm text-sm font-semibold transition-colors duration-150",
-                            difficulty === d ? "bg-accent text-accent-ink" : "text-muted hover:bg-card-hover hover:text-fg")}>
+                          className={cn("flex min-h-10 items-center justify-center rounded-lg text-sm font-semibold transition-colors duration-150",
+                            difficulty === d ? "bg-card-hover text-fg shadow-[var(--shadow-card)] ring-1 ring-line-strong" : "text-muted hover:text-fg")}>
                           {difficultyLabel[d]}
                         </button>
                       ))}
@@ -104,7 +148,7 @@ export function StartScreen({ game, best, difficulty, setDifficulty, hasDifficul
               <div className="mt-4 max-h-[42dvh] overflow-y-auto overscroll-contain border-b border-line pb-4 pr-1 scrollbar-thin"><HowToPlay game={game} /></div>
             )}
             <button onClick={sfx(onStart, "select")}
-              className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded bg-accent py-3 font-display text-xl font-bold text-accent-ink transition-colors duration-150 hover:bg-accent-hover [@media(max-height:500px)]:mt-4">
+              className="mt-6 flex min-h-14 w-full items-center justify-center gap-3 rounded-xl bg-accent py-3 font-display text-xl font-bold text-accent-ink shadow-[0_10px_30px_-10px_var(--color-accent)] transition-[background-color,transform] duration-150 hover:bg-accent-hover active:translate-y-px [@media(max-height:500px)]:mt-4">
               <Play size={20} fill="currentColor" strokeWidth={1.75} /> Play
               <Kbd className="hidden border-black/25 bg-black/10 text-accent-ink [@media(hover:hover)]:inline-flex">Enter</Kbd>
             </button>
@@ -123,9 +167,9 @@ export function StartScreen({ game, best, difficulty, setDifficulty, hasDifficul
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="px-3 py-2.5 first:pl-0">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={cn("mt-0.5 truncate font-display text-2xl font-bold leading-none tabular-nums", tone)}>{value}</dd>
+    <div className="rounded-xl bg-bg px-3 py-3 ring-1 ring-inset ring-line">
+      <dt className="text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-subtle">{label}</dt>
+      <dd className={cn("mt-1.5 truncate font-display text-2xl font-bold leading-none tabular-nums", tone)}>{value}</dd>
     </div>
   );
 }
@@ -144,7 +188,7 @@ export function PauseScreen({ game, score, elapsed, onResume, onRestart, exitHre
   const [help, setHelp] = useState(false);
   return (
     <Layer>
-      <div className="w-full max-w-md animate-zoom rounded-md border border-line bg-card p-5 shadow-float sm:p-6">
+      <div className="w-full max-w-md animate-zoom rounded-2xl bg-card p-6 shadow-[var(--shadow-float)] ring-1 ring-white/10 sm:p-7">
         <p className="text-sm text-muted">{game.title}</p>
         <div className="mt-1 flex items-end justify-between gap-4">
           <h2 className="font-display text-5xl font-bold leading-none">Paused</h2>
@@ -157,7 +201,7 @@ export function PauseScreen({ game, score, elapsed, onResume, onRestart, exitHre
             <MenuButton primary onClick={sfx(onResume, "select")} autoFocus icon={<Play size={18} fill="currentColor" strokeWidth={1.75} />} label="Resume" hint="P" />
             <MenuButton onClick={sfx(onRestart)} icon={<RotateCcw size={18} strokeWidth={1.75} />} label="Restart" hint="R" />
             <MenuButton onClick={sfx(() => setHelp(true))} icon={<BookOpen size={18} strokeWidth={1.75} />} label="How to play" />
-            <Link href={exitHref} onClick={() => playSfx("click")} className="flex h-12 w-full items-center gap-3 rounded px-4 text-sm font-semibold text-muted transition-colors hover:bg-card-hover hover:text-fg">
+            <Link href={exitHref} onClick={() => playSfx("click")} className="flex h-12 w-full items-center gap-3 rounded-xl px-4 text-sm font-semibold text-muted transition-colors hover:bg-card-hover hover:text-fg">
               <ArrowLeft size={18} strokeWidth={1.75} /> Leave game
             </Link>
           </div>
@@ -169,7 +213,7 @@ export function PauseScreen({ game, score, elapsed, onResume, onRestart, exitHre
 
 function MenuButton({ icon, label, hint, primary, ...rest }: { icon: React.ReactNode; label: string; hint?: string; primary?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button {...rest} className={cn("flex h-12 w-full items-center gap-3 rounded px-4 text-sm font-semibold transition-colors duration-150",
+    <button {...rest} className={cn("flex h-12 w-full items-center gap-3 rounded-xl px-4 text-sm font-semibold transition-colors duration-150",
       primary ? "bg-accent text-accent-ink hover:bg-accent-hover" : "border border-line hover:border-line-strong hover:bg-card-hover")}>
       {icon}<span className="flex-1 text-left">{label}</span>{hint && <Kbd className={cn("hidden [@media(hover:hover)]:inline-flex", primary && "border-black/25 bg-black/10 text-accent-ink")}>{hint}</Kbd>}
     </button>
@@ -237,17 +281,21 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
           ))}
         </div>
       )}
-      <div className="relative w-full max-w-lg animate-zoom rounded-md border border-line bg-card shadow-float">
-        <div className="p-5 sm:p-7 [@media(max-height:500px)]:p-4">
-          <p className="text-sm text-muted">{game.title}</p>
-          <h2 className={cn("mt-1 font-display text-4xl font-bold leading-none sm:text-5xl", won === true || newBest ? "text-accent" : won === false ? "text-danger" : "text-fg")}>{title}</h2>
-          <div className="mt-4 flex items-baseline justify-between gap-4 border-t border-line pt-4">
-            <p className="text-sm text-muted">Final score</p>
-            <p className="font-display text-6xl font-bold leading-none tabular-nums sm:text-7xl">{formatNumber(shown)}</p>
-          </div>
+      <div className="relative w-full max-w-lg animate-zoom overflow-hidden rounded-2xl bg-card shadow-[var(--shadow-float)] ring-1 ring-white/10">
+        {/* Result banner, tinted by the outcome. */}
+        <div className={cn("relative px-6 pb-6 pt-6 sm:px-8 sm:pt-7 [@media(max-height:500px)]:p-4",
+          won === true || newBest ? "bg-[linear-gradient(160deg,color-mix(in_srgb,var(--color-accent)_24%,transparent),transparent_70%)]"
+            : won === false ? "bg-[linear-gradient(160deg,color-mix(in_srgb,var(--color-danger)_20%,transparent),transparent_70%)]"
+            : "bg-[linear-gradient(160deg,rgb(255_255_255/0.06),transparent_70%)]")}>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{game.title}</p>
+          <h2 className={cn("mt-2 font-display text-4xl font-bold leading-none tracking-[-0.02em] sm:text-[2.75rem]", won === true || newBest ? "text-accent" : won === false ? "text-danger" : "text-fg")}>{title}</h2>
+          <p className="mt-5 text-xs font-semibold uppercase tracking-[0.1em] text-subtle">Final score</p>
+          <p className="mt-1 font-display text-7xl font-bold leading-none tabular-nums tracking-[-0.03em] sm:text-8xl">{formatNumber(shown)}</p>
+        </div>
+        <div className="px-6 pb-6 sm:px-8 sm:pb-8 [@media(max-height:500px)]:p-4">
 
           {result.game.breakdown && result.game.breakdown.length > 0 && (
-            <dl className="mt-4 space-y-1 rounded border border-line px-3 py-2 text-left text-sm">
+            <dl className="space-y-1 rounded-xl bg-bg px-4 py-3 text-left text-sm ring-1 ring-inset ring-line">
               {result.game.breakdown.map((b, i) => (
                 <div key={i} className="flex items-baseline justify-between gap-3">
                   <dt className="min-w-0 truncate text-muted">{b.label}</dt>
@@ -257,7 +305,7 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
             </dl>
           )}
 
-          <dl className="mt-4 grid grid-cols-3 divide-x divide-line border-y border-line">
+          <dl className="mt-4 grid grid-cols-3 gap-2">
             <Stat label="Best" value={best !== null ? formatNumber(best) : "–"} tone="text-accent" />
             <Stat label="Time" value={fmtTime(result.elapsed)} />
             <Stat label="XP earned" value={s?.saved ? `+${s.xpGained ?? 0}` : "–"} />
@@ -265,15 +313,24 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
 
           <div className="mt-4 space-y-2 text-sm empty:hidden" aria-live="polite">
             {result.submitting && <p className="flex items-center gap-2 text-muted"><span className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-accent" /> Saving your run…</p>}
-            {result.error && <p className="rounded border border-warning/40 px-3 py-2 text-warning">{result.error}</p>}
-            {s && !s.accepted && <p className="rounded border border-warning/40 px-3 py-2 text-warning">{REJECT_MESSAGES[s.reason ?? ""] ?? "This run wasn't recorded."}</p>}
+            {result.error && <p className="rounded-xl border border-warning/40 px-3 py-2.5 text-warning">{result.error}</p>}
+            {s && !s.accepted && <p className="rounded-xl border border-warning/40 px-3 py-2.5 text-warning">{REJECT_MESSAGES[s.reason ?? ""] ?? "This run wasn't recorded."}</p>}
             {s?.accepted && s.saved && (
               <>
                 {s.isNewBest && <Ribbon tone="accent" icon={<Trophy size={16} strokeWidth={1.75} />}>New personal best</Ribbon>}
                 {s.levelUp && <Ribbon tone="success">You reached level {s.levelUp}</Ribbon>}
-                {s.challengeCompleted && <Ribbon tone="info">Daily challenge done · +{s.challengeCompleted.xpReward} XP</Ribbon>}
+                {s.challengeCompleted && (
+                  <Ribbon tone="info" icon={<Target size={16} strokeWidth={1.75} />}>
+                    {tierOf(s.challengeCompleted.tier).label} challenge done · +{s.challengeCompleted.xpReward} XP
+                    {s.challengeCompleted.streak ? <span className="font-normal opacity-80"> · {s.challengeCompleted.streak}-day streak</span> : null}
+                  </Ribbon>
+                )}
+                {s.challengeCompleted?.sweepBonus ? <Ribbon tone="accent" icon={<Flame size={16} strokeWidth={1.75} />}>All three cleared today · +{s.challengeCompleted.sweepBonus} XP bonus</Ribbon> : null}
+                {s.challengeCompleted && !s.challengeCompleted.sweepBonus && (s.challengeCompleted.remaining ?? 0) > 0 && (
+                  <p className="text-left text-sm text-muted">{s.challengeCompleted.remaining} more {s.challengeCompleted.remaining === 1 ? "challenge" : "challenges"} today. <Link href="/challenges" className="font-semibold text-fg underline-offset-4 hover:underline">See them</Link></p>
+                )}
                 {s.newAchievements?.map((a, i) => (
-                  <div key={a.code} className="flex animate-rise items-center gap-3 rounded border border-line bg-accent-soft px-3 py-2 text-left" style={{ animationDelay: `${0.2 + i * 0.1}s` }}>
+                  <div key={a.code} className="flex animate-rise items-center gap-3 rounded-xl border border-line bg-accent-soft px-3 py-2.5 text-left" style={{ animationDelay: `${0.2 + i * 0.1}s` }}>
                     <Award size={18} strokeWidth={1.75} className="shrink-0 text-accent" />
                     <span><span className="block text-xs text-muted">Achievement unlocked</span><b>{a.name}</b></span>
                   </div>
@@ -282,16 +339,16 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
               </>
             )}
             {s?.accepted && !s.saved && !signedIn && (
-              <p className="rounded border border-line px-3 py-2 text-left text-muted"><Link href={`/register?next=/play/${game.slug}`} className="font-semibold text-accent hover:underline">Sign up</Link> to save scores, earn XP and appear on the leaderboards.</p>
+              <p className="rounded-xl border border-line px-3 py-2.5 text-left text-muted"><Link href={`/register?next=/play/${game.slug}`} className="font-semibold text-accent hover:underline">Sign up</Link> to save scores, earn XP and appear on the leaderboards.</p>
             )}
           </div>
 
           <div className="mt-5 grid grid-cols-[1.4fr_1fr] gap-2 [@media(max-height:500px)]:mt-4">
-            <button onClick={sfx(onReplay, "select")} autoFocus className="flex h-12 items-center justify-center gap-2 rounded bg-accent font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover">
+            <button onClick={sfx(onReplay, "select")} autoFocus className="flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover">
               <RotateCcw size={18} strokeWidth={1.75} /> Play again <Kbd className="hidden border-black/25 bg-black/10 text-accent-ink [@media(hover:hover)]:inline-flex">Enter</Kbd>
             </button>
-            <Link href={`/games/${game.slug}#leaderboard`} onClick={() => playSfx("click")} className="flex h-12 items-center justify-center gap-2 rounded border border-line font-semibold transition-colors duration-150 hover:border-line-strong hover:bg-card-hover">
-              Leaderboard
+            <Link href={`/games/${game.slug}#leaderboard`} onClick={() => playSfx("click")} className="flex h-12 items-center justify-center gap-2 rounded-xl border border-line font-semibold transition-colors duration-150 hover:border-line-strong hover:bg-card-hover">
+              <Trophy size={17} strokeWidth={1.75} /> Leaderboard
             </Link>
           </div>
         </div>
@@ -302,5 +359,5 @@ export function GameOverScreen({ game, result, best, signedIn, confetti, onRepla
 
 function Ribbon({ tone, icon, children }: { tone: "accent" | "success" | "info"; icon?: React.ReactNode; children: React.ReactNode }) {
   const t = { accent: "border-accent/40 text-accent", success: "border-success/40 text-success", info: "border-info/40 text-info" }[tone];
-  return <p className={cn("flex animate-rise items-center gap-2 rounded border px-3 py-2 font-semibold", t)}>{icon}{children}</p>;
+  return <p className={cn("flex animate-rise items-center gap-2 rounded-xl border px-3 py-2.5 font-semibold", t)}>{icon}{children}</p>;
 }

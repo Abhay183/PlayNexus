@@ -28,11 +28,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f5f2" }, { media: "(prefers-color-scheme: dark)", color: "#0f1012" }], width: "device-width", initialScale: 1, viewportFit: "cover" };
+  themeColor: "#0b0c10", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${instrument.variable} ${archivo.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${instrument.variable} ${archivo.variable}`} data-theme="dark" suppressHydrationWarning>
       {/* Applies the saved theme and comfort preferences (data-* on <html>) before first paint – see lib/theme.ts and lib/preferences-boot.ts. */}
       <head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT + BOOT_SCRIPT }} /></head>
       <body className="font-sans">

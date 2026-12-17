@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { forgetUser } from "../common/session-cache";
 import { Prisma, type Role } from "@prisma/client";
 import { AuditService } from "../common/audit.service";
 import { appCache } from "../common/cache";
@@ -103,7 +104,7 @@ export class AdminService {
         await tx.gameOnCategory.createMany({ data: categorySlugs.map((slug, i) => ({ gameId: id, categoryId: cats.find((c) => c.slug === slug)!.id, primary: i === 0 })) });
       }
     });
-    appCache.invalidate("home"); appCache.invalidate("categories"); appCache.invalidate("trending");
+    appCache.invalidate("home"); appCache.invalidate("categories"); appCache.invalidate("trending"); appCache.invalidate("game:");
     await this.audit.record(actor.id, "game.update", "Game", id, dto as unknown as Prisma.InputJsonValue, ip);
     return { ok: true };
   }
@@ -116,7 +117,7 @@ export class AdminService {
       this.prisma.game.update({ where: { id }, data: { thumbnailUrl: stored.url } }),
       this.prisma.gameAsset.create({ data: { gameId: id, kind: "thumbnail", url: stored.url } }),
     ]);
-    appCache.invalidate("home");
+    appCache.invalidate("home"); appCache.invalidate("game:");
     await this.audit.record(actor.id, "game.thumbnail", "Game", id, { url: stored.url });
     return { thumbnailUrl: stored.url };
   }
@@ -125,7 +126,7 @@ export class AdminService {
     const game = await this.prisma.game.findUnique({ where: { id } });
     if (!game) throw new NotFoundException("Game not found");
     await this.prisma.game.update({ where: { id }, data: { thumbnailUrl: `/games/${game.moduleKey}/thumb.svg` } });
-    appCache.invalidate("home");
+    appCache.invalidate("home"); appCache.invalidate("game:");
     await this.audit.record(actor.id, "game.thumbnail_reset", "Game", id);
     return { ok: true };
   }
@@ -169,6 +170,7 @@ export class AdminService {
   async setStatus(actor: AuthUser, id: string, status: "ACTIVE" | "SUSPENDED" | "BANNED", reason: string | undefined, ip?: string) {
     const user = await this.target(actor, id);
     await this.prisma.user.update({ where: { id }, data: { status } });
+    forgetUser(id);
     if (status !== "ACTIVE") {
       await this.prisma.authSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
       this.realtime.toUser(id, "account:status", { status });
@@ -182,6 +184,7 @@ export class AdminService {
     const user = await this.target(actor, id);
     if (ROLE_RANK[role] >= ROLE_RANK[actor.role]) throw new ForbiddenException("You can't grant a role equal to or above your own");
     await this.prisma.user.update({ where: { id }, data: { role } });
+    forgetUser(id);
     await this.audit.record(actor.id, "user.role", "User", id, { username: user.username, from: user.role, to: role }, ip);
     return { ok: true };
   }

@@ -6,7 +6,8 @@ import { LinkButton } from "@/components/ui/button";
 import { PageHeading } from "@/components/games/game-browser";
 import { TournamentCard } from "@/components/tournaments/tournament-card";
 
-export const dynamic = "force-dynamic";
+// ISR: the list is public; refreshed every 15 s (matches the fetch below) instead of an API call per visit.
+export const revalidate = 15;
 export const metadata: Metadata = {
   title: "Tournaments",
   description: "Knockout and round-robin tournaments on PlayNexus. Every match is played live and decided by the game server.",
@@ -24,7 +25,7 @@ export default async function TournamentsPage() {
   const done = (list?.filter((t) => t.status === "COMPLETED") ?? []).sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""));
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-12 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
       <PageHeading title="Tournaments" subtitle="Sign up, get drawn into a bracket and play your matches live against the other entrants. The game server decides every result, so nobody types in their own score." />
 
       {list === null ? (
