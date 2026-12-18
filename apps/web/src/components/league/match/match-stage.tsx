@@ -34,6 +34,11 @@ export interface StageHandle {
   /** Players / kits / field for the next ball (3D) and the 2D camera end + colours. */
   setContext(ctx: MatchContext | null, view2d: { view: "bat" | "bowl"; hand: "L" | "R"; colors: Colors2D }): void;
   face(d: Delivery): Promise<StageTiming>;
+  /**
+   * The user's bowling (3D): start the bowler's run-up now, while the server decides the ball; `play` of that ball
+   * then continues it. No-op in 2D (the 2D stage plays the whole ball on `play`).
+   */
+  previewBowl(d: Delivery): void;
   /** Live release / arrival times of the ball being faced as drawn (3D; null in 2D or when no ball is live). */
   clock(): StageTiming | null;
   swing(shot: Shot, dir: Direction): void;
@@ -305,6 +310,7 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
       return Promise.resolve(p.bowl(d));
     },
     clock: () => (s3.current && ctxRef.current.ctx ? s3.current.deliveryClock() : null),
+    previewBowl(d) { if (s3.current && ctxRef.current.ctx) s3.current.previewRunup(d); },
     swing(shot, dir) { s3.current?.swing(shot, dir); s2.current?.swing(shot, dir); },
     resolve(e, o = {}) {
       const s = s3.current;

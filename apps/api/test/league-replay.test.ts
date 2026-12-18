@@ -7,6 +7,8 @@ import {
   buildScorecard, coerceDataset, datasetRoster, replayMatch, simulateMatch, subRoster, SUPPORTED_ENGINE_VERSIONS,
   type MatchAction, type MatchConfig, type MatchState, type Overs, type Roster,
 } from "../src/league/engine";
+// These tests read and edit match rows directly: answer every ball from the database (no in-memory fast path).
+process.env.LEAGUE_FAST_BALLS ??= "false";
 
 /**
  * Every stored NPL match (any engine version) must replay exactly with the current engine code:

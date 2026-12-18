@@ -17,6 +17,14 @@ export const config = {
   get webOrigins() { return (process.env.WEB_ORIGIN ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean); },
   get cookieSecure() { return process.env.COOKIE_SECURE === "true"; },
   /**
+   * Fast league balls (see LeagueService.actOnce): mid-match rows are kept in memory between balls and saved in the
+   * background, so a ball is answered without waiting on the database. On by default;
+   * LEAGUE_FAST_BALLS=false turns it off (tests that edit match rows directly do that).
+   */
+  get leagueFastBalls() {
+    return process.env.LEAGUE_FAST_BALLS !== "false";
+  },
+  /**
    * Outgoing email (optional). Either SMTP_URL (smtps://user:pass@host:465) or SMTP_HOST + SMTP_PORT + SMTP_USER + SMTP_PASS.
    * Without either, emails are logged to the API console in development and skipped in production.
    */

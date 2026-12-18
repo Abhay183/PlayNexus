@@ -208,11 +208,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     return () => { off(); machine.dispose(); timers.dispose(); };
   }, [machine, timers]);
   const busy = dl.phase === "SUBMITTING";
-  // A ball the server hasn't answered after 1.5 s: say so on the stage, so a slow network never looks like a hang.
+  // A ball the server hasn't answered after 3 s (a real network problem – normal balls answer well inside that): say
+  // so on the stage, so it never looks like a hang. Shorter waits are covered by the scene's contact slow motion.
   const [slowServer, setSlowServer] = useState(false);
   useEffect(() => {
     if (!busy) { const t0 = window.setTimeout(() => setSlowServer(false), 0); return () => window.clearTimeout(t0); }
-    const t = window.setTimeout(() => setSlowServer(true), 1500);
+    const t = window.setTimeout(() => setSlowServer(true), 3000);
     return () => window.clearTimeout(t);
   }, [busy]);
   const batPhase: BatPhase = dl.kind === "bat" && dl.phase === "BOWLER_RUNUP" ? "runup" : batPhaseOf(dl);
@@ -802,10 +803,15 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (!s || s.pending?.kind !== "BOWL" || !delivery || !id || cur.kind !== "bowl") return;
     if (!machine.send({ type: "LOCK", id, accuracy })) return; // the meter was already locked
     const aim: InputLine = delivery === "wide_yorker" ? "wide-off" : line;
+    // The run-up starts now, while the server decides the ball (it is the same run-up whatever the ball turns out
+    // to be), so locking the meter never shows a still frame; the decided ball takes over before the release.
+    stage.current?.previewBowl({
+      kind: delivery, aim, line: aim, length: plan?.length ?? "good", speed: 130, quality: 1, extra: null, label: "",
+    });
     const r = await run(plan
       ? { type: "BOWL", input: { length: plan.length, line: plan.line, pace: plan.pace, variation: plan.variation, accuracy } }
       : { type: "BOWL", input: { delivery, line: aim, accuracy } }, id);
-    if (!r) return;
+    if (!r) { if (machine.state.phase === "READY") stage.current?.stop(); return; } // failed: don't leave the run-up holding
     await finishDelivery(r, id, "play", () => undefined);
   }, [machine, delivery, line, plan, run, finishDelivery]);
 

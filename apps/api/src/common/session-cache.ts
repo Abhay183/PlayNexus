@@ -19,15 +19,30 @@ export interface CachedSession {
 }
 
 export const SESSION_TTL_MS = 30_000;
+/**
+ * A signed-in session older than SESSION_TTL_MS may still be served for up to SESSION_STALE_MS while the guard
+ * re-reads it in the background (stale-while-revalidate), so an active player never waits on that read. Anything
+ * that ends or downgrades a session clears it here first (forgetSession / forgetUser), so this never extends a
+ * logout, ban or role change on this instance.
+ */
+export const SESSION_STALE_MS = 10 * 60_000;
 const MAX = 5_000;
 const store = new Map<string, { at: number; value: CachedSession | null }>();
 
 /** undefined = not cached; null = cached "no such session". */
 export function getCachedSession(sid: string): CachedSession | null | undefined {
   const hit = store.get(sid);
-  if (!hit) return undefined;
-  if (Date.now() - hit.at > SESSION_TTL_MS) { store.delete(sid); return undefined; }
+  if (!hit || Date.now() - hit.at > SESSION_TTL_MS) return undefined;
   return hit.value;
+}
+
+/** A valid session past SESSION_TTL_MS but within SESSION_STALE_MS (to serve while it is re-read), else undefined. */
+export function getStaleSession(sid: string): CachedSession | undefined {
+  const hit = store.get(sid);
+  if (!hit) return undefined;
+  const age = Date.now() - hit.at;
+  if (age > SESSION_STALE_MS) { store.delete(sid); return undefined; }
+  return age > SESSION_TTL_MS && hit.value ? hit.value : undefined;
 }
 
 export function cacheSession(sid: string, value: CachedSession | null) {

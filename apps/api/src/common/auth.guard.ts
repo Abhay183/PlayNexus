@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
-import { cacheSession, getCachedSession, touchCachedSession } from "./session-cache";
+import { cacheSession, getCachedSession, getStaleSession, touchCachedSession, type CachedSession } from "./session-cache";
 import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import type { Request } from "express";
@@ -47,14 +47,10 @@ export class AuthGuard implements CanActivate {
     if (payload.typ !== "session") return undefined;
     let session = getCachedSession(payload.sid);
     if (session === undefined) {
-      const row = await this.prisma.authSession.findUnique({
-        where: { id: payload.sid },
-        select: { revokedAt: true, expiresAt: true, user: { select: { id: true, username: true, role: true, status: true, lastSeenAt: true } } },
-      });
-      session = row
-        ? { userId: row.user.id, username: row.user.username, role: row.user.role, status: row.user.status, revoked: !!row.revokedAt, expiresAt: row.expiresAt.getTime(), lastSeenAt: row.user.lastSeenAt?.getTime() ?? 0 }
-        : null;
-      cacheSession(payload.sid, session);
+      // Recently used session: answer from memory and re-read it in the background (see SESSION_STALE_MS).
+      const stale = getStaleSession(payload.sid);
+      if (stale) { session = stale; this.refresh(payload.sid); }
+      else session = await this.load(payload.sid);
     }
     if (!session || session.revoked || session.expiresAt < Date.now() || session.userId !== payload.sub) return undefined;
     if (session.status !== "ACTIVE") return undefined;
@@ -67,5 +63,25 @@ export class AuthGuard implements CanActivate {
       void this.prisma.user.update({ where: { id: session.userId }, data: { lastSeenAt: new Date(now) } }).catch(() => undefined);
     }
     return { id: session.userId, username: session.username, role: session.role as AuthUser["role"], sessionId: payload.sid };
+  }
+
+  private async load(sid: string): Promise<CachedSession | null> {
+    const row = await this.prisma.authSession.findUnique({
+      where: { id: sid },
+      select: { revokedAt: true, expiresAt: true, user: { select: { id: true, username: true, role: true, status: true, lastSeenAt: true } } },
+    });
+    const session = row
+      ? { userId: row.user.id, username: row.user.username, role: row.user.role, status: row.user.status, revoked: !!row.revokedAt, expiresAt: row.expiresAt.getTime(), lastSeenAt: row.user.lastSeenAt?.getTime() ?? 0 }
+      : null;
+    cacheSession(sid, session);
+    return session;
+  }
+
+  /** One background re-read per session at a time; a failed read leaves the stale entry to expire on its own. */
+  private refreshing = new Set<string>();
+  private refresh(sid: string) {
+    if (this.refreshing.has(sid)) return;
+    this.refreshing.add(sid);
+    void this.load(sid).catch(() => undefined).finally(() => this.refreshing.delete(sid));
   }
 }

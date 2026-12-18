@@ -115,6 +115,14 @@ export class CricketScene {
   private replayCam: CameraMode | null = null;
   private seq: RecordedSequence | null = null;
   private swingRec: { at: number; shot: Shot; direction: Direction } | null = null;
+  /** Smoothed playback rate of the "awaiting result" approach to the bat line (1 = full speed). */
+  private approach = 1;
+  /**
+   * Bowling: the run-up started on the meter lock, before the server decided the ball (previewRunup). It eases
+   * into the delivery stride and holds just short of the release until the decided ball arrives; the run-up is the
+   * same for every delivery of a bowler, so playEventStandalone then continues from the same moment.
+   */
+  private holdRelease = false;
   private onRelease: ((t: DeliveryTiming) => void) | null = null;
   private onDone: (() => void) | null = null;
   private replayEnd = 0;
@@ -357,9 +365,32 @@ export class CricketScene {
     return new Promise((res) => { this.onDone = res; });
   }
 
-  /** AI balls: the full sequence from the run-up. */
+  /**
+   * The user's bowling: start the bowler's run-up straight away (any delivery of this bowler – the run-up doesn't
+   * depend on the ball) while the server decides it; playEventStandalone picks it up without restarting.
+   */
+  previewRunup(delivery: Delivery) {
+    if (!this.ctx) return;
+    void this.playDelivery(delivery);
+    this.onRelease = null;
+    this.holdRelease = true;
+  }
+
+  /** AI balls: the full sequence from the run-up (continuing a previewRunup that hasn't released yet). */
   playEventStandalone(event: BallEvent, opts: ResolveOptions = {}): Promise<void> {
     const ctx = this.needCtx();
+    const cont = this.holdRelease && this.mode === "delivery" && !!this.tl?.pending && this.tlTime < this.tl.release;
+    this.holdRelease = false;
+    if (cont) {
+      this.swingRec = null;
+      const seq: RecordedSequence = { event, context: ctx, swing: null, next: opts.next, hints: { hatTrick: opts.hatTrick, lastWicket: opts.lastWicket, provisional: opts.provisional } };
+      this.seq = seq;
+      this.lastBall = { n: event.n, ctx };
+      this.curDelivery = event.delivery;
+      this.approach = 1;
+      this.swapTimeline(buildTimeline({ delivery: event.delivery, ctx, event, next: opts.next, hints: seq.hints, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), provisional: opts.provisional }), "sequence");
+      return new Promise((res) => { this.onDone = res; });
+    }
     this.leavePresentation();
     this.finishPending();
     this.swingRec = null;
@@ -723,6 +754,7 @@ export class CricketScene {
   private swingFactor() { const w = this.opts.conditions?.weather; return w === "overcast" ? 1.8 : w === "humid" ? 1.4 : 1; }
 
   private startTimeline(t: Timeline, mode: Mode, at: number, rate: number) {
+    this.holdRelease = false;
     this.tl = t;
     this.tlTime = at;
     this.rate = rate;
@@ -769,6 +801,7 @@ export class CricketScene {
   }
 
   private goIdle() {
+    this.holdRelease = false;
     if (!this.ctx) return;
     this.tl = buildIdle(this.ctx);
     this.tlTime = 0; this.rate = 1; this.mode = "idle";
@@ -866,11 +899,27 @@ export class CricketScene {
     if (!tl) return;
     let rate = this.rate;
     if (this.mode === "delivery" && tl.pending) {
-      // Awaiting the result: ease into slow motion just before the bat line.
-      const a = tl.arrive - 30;
-      if (this.tlTime > a) rate *= lerp(1, 0.05, smooth((this.tlTime - a) / 90));
-      if (this.tlTime > tl.arrive + 350) rate = 0;
-    }
+      if (this.holdRelease) {
+        const left = tl.release - 60 - this.tlTime;
+        const want = left <= 0 ? 0 : Math.min(1, left / 260);
+        this.approach += (want - this.approach) * Math.min(1, dt / 90);
+        rate *= Math.min(this.approach, want);
+      } else if (this.swingRec) {
+        // Swung, result on its way: the ball glides into the bat line in slow motion (never past it – the outcome
+        // starts from the contact frame), so the network wait reads as a contact slow-mo, not a frozen frame. The
+        // rate is smoothed so the swing itself never stutters.
+        const left = tl.arrive - 4 - this.tlTime;
+        const want = left <= 0 ? 0 : Math.min(1, left / 140);
+        this.approach += (want - this.approach) * Math.min(1, dt / 70);
+        rate *= Math.min(this.approach, want);
+      } else {
+        // No swing yet: full speed until just before the bat line (the player's timing depends on it), then ease off
+        // while the late auto-swing is due.
+        const a = tl.arrive - 30;
+        if (this.tlTime > a) rate *= lerp(1, 0.05, smooth((this.tlTime - a) / 90));
+        if (this.tlTime > tl.arrive + 350) rate = 0;
+      }
+    } else this.approach = 1;
     if (this.mode === "ended" || this.mode === "idle") rate = 1;
     const prev = this.tlTime;
     this.tlTime += dt * rate;

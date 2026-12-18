@@ -13,6 +13,8 @@ import { LeagueService, type ActMeta } from "../src/league/league.service";
 import {
   applyAction, createMatch, DEFAULT_ROSTER, suggestXI, TEAM_IDS, type BallEvent, type MatchAction, type MatchState, type Roster,
 } from "../src/league/engine";
+// These tests read and edit match rows directly: answer every ball from the database (no in-memory fast path).
+process.env.LEAGUE_FAST_BALLS ??= "false";
 
 /**
  * Ball idempotency + atomicity of LeagueService.act (the API behind /league/matches/:id/*).

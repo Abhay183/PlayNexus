@@ -12,6 +12,8 @@ import { LeagueDatasetService } from "../src/league/league-dataset.service";
 import { LeagueService } from "../src/league/league.service";
 import { LeagueTournamentService } from "../src/league/league-tournament.service";
 import { ENGINE_VERSION, replayMatch, suggestXI, type MatchAction, type MatchState, type Roster } from "../src/league/engine";
+// These tests read and edit match rows directly: answer every ball from the database (no in-memory fast path).
+process.env.LEAGUE_FAST_BALLS ??= "false";
 
 /**
  * Engine v5 DRS through the API (LeagueService.act, what POST /league/matches/:id/review calls): the user's REVIEW is

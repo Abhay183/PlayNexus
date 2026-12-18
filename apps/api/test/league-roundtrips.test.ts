@@ -10,6 +10,8 @@ import type { ProgressionService } from "../src/progression/progression.service"
 import { LeagueDatasetService } from "../src/league/league-dataset.service";
 import { LeagueService } from "../src/league/league.service";
 import { suggestXI, type MatchAction, type MatchState } from "../src/league/engine";
+// These tests read and edit match rows directly: answer every ball from the database (no in-memory fast path).
+process.env.LEAGUE_FAST_BALLS ??= "false";
 
 /**
  * Database round trips per league action (each Prisma query = one network round trip; against a hosted database

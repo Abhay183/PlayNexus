@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, type OnApplicationShutdown } from "@nestjs/common";
 import { Prisma, type LeagueMatch, type LeagueSeason, type LeagueStage } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { config as appConfig } from "../common/config";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProgressionService } from "../progression/progression.service";
 import {
@@ -81,6 +82,19 @@ export function forgetSeasonMatches(seasonId: string) {
   for (const [k, e] of matchCache) if (e.m.seasonId === seasonId) matchCache.delete(k);
 }
 
+/**
+ * Background saves of mid-match balls (write-behind, see actOnce). Anything that reads or changes a match row waits
+ * for its save first (`settleWrite`, `flushSeasonWrites`, shutdown); a save that failed is remembered so the next
+ * action resyncs the player to the last saved ball instead of building on a state the database never got.
+ */
+const pendingWrites = new Map<string, { seasonId: string; done: Promise<void> }>();
+const failedWrites = new Set<string>();
+async function settleWrite(id: string) { await pendingWrites.get(id)?.done; }
+/** Waits for every background save of a season's matches (before its status changes or it is deleted). */
+export async function flushSeasonWrites(seasonId: string) {
+  await Promise.all([...pendingWrites.values()].filter((w) => w.seasonId === seasonId).map((w) => w.done));
+}
+
 /** Prisma "record to update not found" – a conditional single-row update whose WHERE didn't match. */
 const notFound = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025";
 
@@ -103,8 +117,13 @@ export interface ActMeta { seq?: number; key?: string }
 interface StoredAction { key: string; seq: number; events: BallEvent[]; ballsPlayed: number }
 
 @Injectable()
-export class LeagueService {
+export class LeagueService implements OnApplicationShutdown {
   private readonly log = new Logger("League");
+
+  /** Deploys / restarts: finish the background saves before the process exits. */
+  async onApplicationShutdown() {
+    await Promise.all([...pendingWrites.values()].map((w) => w.done));
+  }
   /** Per-season in-process lock so concurrent advance/complete calls don't double-simulate (single API instance). */
   private locks = new Map<string, Promise<unknown>>();
 
@@ -243,6 +262,7 @@ export class LeagueService {
   async abandon(userId: string, id: string) {
     const s = await this.ownSeason(userId, id);
     if (s.status !== "ACTIVE") throw new ConflictException("Only active seasons can be abandoned");
+    await flushSeasonWrites(id);
     await this.prisma.leagueSeason.update({ where: { id }, data: { status: "ABANDONED", completedAt: new Date() } });
     forgetSeasonMatches(id);
     return { ok: true };
@@ -501,6 +521,7 @@ export class LeagueService {
    * trip (used when a match is about to start). 404 for anyone else's match.
    */
   private async ownMatch(userId: string, id: string, withFixtures = false): Promise<{ m: OwnedMatch; fixtures: LightMatch[] | null }> {
+    await settleWrite(id);
     const [row, season, fixtures] = await Promise.all([
       this.prisma.leagueMatch.findFirst({ where: { id, season: { userId } } }),
       this.prisma.leagueSeason.findFirst({ where: { userId, matches: { some: { id } } }, select: SEASON_CORE }),
@@ -513,6 +534,8 @@ export class LeagueService {
   /** `withDataset`: also the season's dataset version (immutable, served from the in-process cache once loaded). */
   async getMatch(userId: string, id: string, withDataset = false) {
     const { m } = await this.ownMatch(userId, id);
+    // Opening a match in play primes the in-memory row, so even the first ball after a (re)load skips the read.
+    if (appConfig.leagueFastBalls && m.isUserMatch && m.status === "IN_PROGRESS") rememberMatch(userId, m);
     const roster = await this.datasets.roster(m.season.datasetId);
     const stored = (m.state as unknown as MatchState | null) ?? null;
     let state: MatchState | null = stored ? this.withRoster(stored, roster) : null;
@@ -579,7 +602,12 @@ export class LeagueService {
   private async actOnce(userId: string, matchId: string, build: (st: MatchState) => MatchAction[] | { error: string }, meta: ActMeta) {
     // seq 0 = the client saw a match that has not started: read the fixture list in the same round trip.
     // Mid-match, the row this process just wrote is reused (see matchCache) unless the client has seen a newer one.
-    const hit = meta.seq !== 0 ? cachedMatch(userId, matchId) : null;
+    await settleWrite(matchId);
+    if (failedWrites.delete(matchId)) {
+      const { m: cur } = await this.ownMatch(userId, matchId);
+      throw await this.stale(cur, "The last ball couldn't be saved – carrying on from the last saved ball");
+    }
+    const hit = meta.seq !== 0 && appConfig.leagueFastBalls ? cachedMatch(userId, matchId) : null;
     const fresh = hit && (meta.seq === undefined || meta.seq === hit.version) ? null : await this.ownMatch(userId, matchId, meta.seq === 0);
     if (!fresh && !hit) throw new NotFoundException("Match not found");
     const m = fresh ? fresh.m : hit!;
@@ -628,17 +656,33 @@ export class LeagueService {
     const userBalls = userBallCount(state);
     // Atomic: a single UPDATE … WHERE id AND version = <version read> (optimistic lock). Prisma's `update` with that
     // where issues exactly one statement (updateMany would wrap it in BEGIN/COMMIT = 3 round trips); no match → P2025.
-    try {
-      await this.prisma.leagueMatch.update({
-        where: { id: m.id, version: m.version },
-        data: {
-          state: json(state), status, version: { increment: 1 }, userBalls,
-          lastAction: last ? json(last) : Prisma.DbNull,
-          ...(balls > 0 ? { lastBallAt: now } : {}),
-          ...(done ? { result: json(state.result), scorecard: json(scorecard), completedAt: now } : {}),
-        },
-        select: { id: true },
+    const save = () => this.prisma.leagueMatch.update({
+      where: { id: m.id, version: m.version },
+      data: {
+        state: json(state), status, version: { increment: 1 }, userBalls,
+        lastAction: last ? json(last) : Prisma.DbNull,
+        ...(balls > 0 ? { lastBallAt: now } : {}),
+        ...(done ? { result: json(state.result), scorecard: json(scorecard), completedAt: now } : {}),
+      },
+      select: { id: true },
+    });
+    // Write-behind: a mid-match action that doesn't change the match status (nearly every ball) is answered from
+    // memory straight away and saved in the background – the player never waits on the database round trip (the
+    // API and the database can be far apart). Exactly-once still holds: this process serialises the match (lock +
+    // settleWrite before the next action), the UPDATE stays version-guarded, and a failed save drops the cached row
+    // and makes the next action resync to the database. Match starts, ends and older states are saved first.
+    const background = appConfig.leagueFastBalls && !done && m.status === "IN_PROGRESS" && status === "IN_PROGRESS" && !!hit;
+    if (background) {
+      const done$ = save().then(() => undefined, (e: unknown) => {
+        matchCache.delete(m.id);
+        failedWrites.add(m.id);
+        this.log.warn(`Background save of match ${m.id} failed: ${e instanceof Error ? e.message : e}`);
       });
+      const entry = { seasonId: m.seasonId, done: done$ };
+      pendingWrites.set(m.id, entry);
+      void done$.finally(() => { if (pendingWrites.get(m.id) === entry) pendingWrites.delete(m.id); });
+    } else try {
+      await save();
     } catch (e) {
       matchCache.delete(m.id);
       if (!notFound(e)) throw e;
