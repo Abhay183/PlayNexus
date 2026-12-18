@@ -9,7 +9,7 @@ import {
 } from "./engine";
 import type { CreateTournamentDto } from "./league.dto";
 import { LeagueDatasetService } from "./league-dataset.service";
-import { key, LeagueService, LIGHT, MAX_ACTIVE_TOURNAMENTS } from "./league.service";
+import { forgetSeasonMatches, key, LeagueService, LIGHT, MAX_ACTIVE_TOURNAMENTS } from "./league.service";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -134,6 +134,7 @@ export class LeagueTournamentService {
     const t = await this.league.ownSeason(userId, id, "TOURNAMENT");
     if (t.status !== "ACTIVE") throw new ConflictException("Only a tournament in progress can be abandoned");
     await this.prisma.leagueSeason.updateMany({ where: { id, status: "ACTIVE" }, data: { status: "ABANDONED", completedAt: new Date() } });
+    forgetSeasonMatches(id);
     return { ok: true };
   }
 

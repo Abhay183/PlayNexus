@@ -107,6 +107,8 @@ export class CricketScene {
   private tl: Timeline | null = null;
   private tlTime = 0;
   private rate = 1;
+  /** Wall-clock projection of the current delivery's release / arrival frames (null when no delivery is live). */
+  private liveClock: { releaseAt: number; arriveAt: number } | null = null;
   private mode: Mode = "idle";
   private ptr = { cue: 0, ov: 0, cam: 0, crowd: 0 };
   private camChoice: CameraChoice = "auto";
@@ -307,6 +309,15 @@ export class CricketScene {
    * Starts a delivery (run-up → release → flight). Resolves on the release frame. v5: `opts.foot` is the footwork the
    * user picked for this ball (the striker moves before the shot; the event's own `foot` wins in resolve()).
    */
+  /**
+   * Where the live delivery's release and arrival fall on the wall clock, following the frames actually drawn (null
+   * before the first frame or when no delivery is live). Swing timing uses this so a slow frame never counts against
+   * the player.
+   */
+  deliveryClock(): { releaseAt: number; arriveAt: number } | null {
+    return this.mode === "delivery" && this.tl?.pending ? this.liveClock : null;
+  }
+
   playDelivery(delivery: Delivery, opts: { foot?: Footwork } = {}): Promise<DeliveryTiming> {
     const ctx = this.needCtx();
     this.leavePresentation();
@@ -315,6 +326,7 @@ export class CricketScene {
     this.curDelivery = delivery;
     this.curFoot = opts.foot;
     this.startTimeline(buildTimeline({ delivery, ctx, reducedMotion: this.reducedMotion, swingFactor: this.swingFactor(), foot: this.curFoot }), "delivery", 0, 1);
+    this.liveClock = null;
     debugRunup();
     return new Promise((res) => { this.onRelease = res; });
   }
@@ -863,6 +875,13 @@ export class CricketScene {
     const prev = this.tlTime;
     this.tlTime += dt * rate;
     this.clock += dt / 1000;
+    // Keep the swing-timing anchors on the ball the player can SEE: frames are capped at 100 ms, so a slow frame
+    // leaves the timeline behind the wall clock. Re-project while the ball still runs at normal speed (until just
+    // before the bat line, where the "awaiting result" slow motion starts); after that the anchor holds.
+    if (this.mode === "delivery" && tl.pending && rate >= 1 && this.tlTime < tl.arrive - 30) {
+      const nowMs = performance.now();
+      this.liveClock = { releaseAt: nowMs + (tl.release - this.tlTime), arriveAt: nowMs + (tl.arrive - this.tlTime) };
+    }
     if (this.onRelease && this.tlTime >= tl.release) {
       const now = performance.now();
       const releaseAt = now - (this.tlTime - tl.release);

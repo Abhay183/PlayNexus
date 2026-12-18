@@ -17,7 +17,7 @@
  *
  * All draws come from the ball's own "fielding" RNG stream, so v1–v3 matches (which never call this) are untouched.
  */
-import { type FieldSpot, fieldPositions } from "./field";
+import { CLOSE_SPOTS, type FieldSpot, fieldPositions } from "./field";
 import type { Rng } from "./rng";
 import type { Direction, FieldPreset, FieldingPlay, Wicket } from "./types";
 
@@ -30,7 +30,7 @@ export const REGION_XY: Readonly<Record<string, readonly [number, number]>> = {
   "midwicket": [-0.38, -0.2], "square leg": [-0.42, 0.05], "short fine leg": [-0.25, 0.3], "short third man": [0.28, 0.3],
   "third man": [0.55, 0.78], "deep point": [0.93, 0.08], "deep cover": [0.8, -0.5], "deep extra cover": [0.55, -0.8], "long-off": [0.3, -0.92],
   "long-on": [-0.3, -0.92], "the sightscreen": [0, -1], "deep midwicket": [-0.82, -0.45], "cow corner": [-0.62, -0.75], "deep square leg": [-0.95, 0.12],
-  "backward square leg": [-0.78, 0.5], "fine leg": [-0.5, 0.82], "the keeper": [0, 0.22], "the bowler": [0, -0.85],
+  "backward square leg": [-0.78, 0.5], "leg slip": [-0.12, 0.16], "short midwicket": [-0.2, -0.22], "fine leg": [-0.5, 0.82], "the keeper": [0, 0.22], "the bowler": [0, -0.85],
 };
 
 /** Angle of a point in degrees: 0 = straight back past the bowler, +90 = square on the off side, ±180 = behind. */
@@ -39,16 +39,15 @@ const angDiff = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360
 
 export interface FielderSpot { playerId: string; spot: FieldSpot }
 
-const CLOSE = new Set(["Slip", "2nd slip", "Gully", "Short leg", "Silly point"]);
 
 /**
  * The nine outfielders on their spots for a preset (right-hander coordinates – mirror x for a left-hander). `fielders`
  * are the fielding XI minus keeper and bowler with their (difficulty-adjusted) fielding rating. Deterministic: best
  * fielders (rating, then id) go to the close catching spots first, then the deep spots, then the ring.
  */
-export function placeFielders(fielders: readonly { id: string; field: number }[], preset: FieldPreset, maxOut: number): FielderSpot[] {
-  const spots = fieldPositions(preset, maxOut, false);
-  const prio = (s: FieldSpot) => (CLOSE.has(s.name) ? 0 : s.deep ? 1 : 2);
+export function placeFielders(fielders: readonly { id: string; field: number }[], preset: FieldPreset, maxOut: number, custom?: readonly string[] | null): FielderSpot[] {
+  const spots = fieldPositions(preset, maxOut, false, custom);
+  const prio = (s: FieldSpot) => (CLOSE_SPOTS.has(s.name) ? 0 : s.deep ? 1 : 2);
   const order = spots.map((s, i) => ({ s, i })).sort((a, b) => prio(a.s) - prio(b.s) || a.i - b.i).map((x) => x.s);
   const ranked = [...fielders].sort((a, b) => b.field - a.field || (a.id < b.id ? -1 : 1));
   return ranked.slice(0, order.length).map((f, i) => ({ playerId: f.id, spot: order[i] }));
@@ -157,7 +156,7 @@ function catchingChance(ctx: FieldingCtx, inp: FieldingIn, edge: boolean, preset
   const f = rng.pick(pool);
   let style: CatchStyle;
   if (f.spot.deep) style = rng.weighted<CatchStyle>([["boundary", 30], ["running", 40], ["regulation", 30]]);
-  else if (CLOSE.has(f.spot.name)) style = rng.chance(0.4) ? "diving" : "regulation";
+  else if (CLOSE_SPOTS.has(f.spot.name)) style = rng.chance(0.4) ? "diving" : "regulation";
   else style = rng.weighted<CatchStyle>([["running", 28], ["diving", 22], ["regulation", 50]]);
   return { fielder: f.playerId, region: spotRegion(f.spot), style, chance: grade(style) };
 }

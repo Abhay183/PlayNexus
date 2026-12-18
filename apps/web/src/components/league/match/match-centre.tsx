@@ -37,7 +37,7 @@ import { BowlerPicker } from "./bowler-picker";
 import { EventBanner, PlayerCardView, ScoreBar, SpeedGun, TimingChip, type Banner, type BannerTone, type PlayerCard } from "./broadcast-hud";
 import { BatControls, BowlControls, directionOrder, lineOrder, SHOTS, type BatPhase } from "./controls";
 import {
-  AutoShotToggle, BatAutoControls, BatControlsV3, BowlControlsV3, ConditionsChip, FieldPanel, fieldNow, LengthCue, SHOTS_V3, ShotNoteChip, TimingGuide, type BowlPick, type ShotNote,
+  AutoShotToggle, BatAutoControls, BatControlsV3, BowlControlsV3, ConditionsChip, FieldPanel, fieldNow, LengthCue, savedCustomField, SHOTS_V3, ShotNoteChip, TimingGuide, type BowlPick, type ShotNote,
 } from "./controls-v3";
 import { ballHeadline, cardFor, currentInnings, DECISION_LABEL, overCardOf, reviewsByInnings, reviewText, timingFeedback, type TimingFeedback } from "./derive";
 import { FOOT_KEYS, FootRunControls, footLabel, RUN_KEYS, runLabel } from "./controls-v5";
@@ -208,7 +208,14 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     return () => { off(); machine.dispose(); timers.dispose(); };
   }, [machine, timers]);
   const busy = dl.phase === "SUBMITTING";
-  const batPhase: BatPhase = batPhaseOf(dl);
+  // A ball the server hasn't answered after 1.5 s: say so on the stage, so a slow network never looks like a hang.
+  const [slowServer, setSlowServer] = useState(false);
+  useEffect(() => {
+    if (!busy) { const t0 = window.setTimeout(() => setSlowServer(false), 0); return () => window.clearTimeout(t0); }
+    const t = window.setTimeout(() => setSlowServer(true), 1500);
+    return () => window.clearTimeout(t);
+  }, [busy]);
+  const batPhase: BatPhase = dl.kind === "bat" && dl.phase === "BOWLER_RUNUP" ? "runup" : batPhaseOf(dl);
   const metering = dl.phase === "METER";
   const bowlSent = dl.kind === "bowl" && dl.phase !== "METER" && dl.phase !== "READY";
   const animating = dl.phase === "OUTCOME_ANIMATION" || dl.phase === "DELIVERY_COMPLETE";
@@ -705,7 +712,16 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       timers.set(() => { if (machine.send({ type: "RELEASED", id }) && sg.mode() === "2d") { leagueSfx.release(); showGun(); } }, t.releaseAt - now);
       timers.clear(lateTimer.current);
       // Never pressed: swing automatically at the latest allowed moment (same path as a manual swing; first one wins).
-      lateTimer.current = timers.set(() => swingRef.current({ id, late: true }), t.arriveAt - now + TIMING_CLAMP_MS);
+      // The deadline follows the ball as drawn (sg.clock): if frames ran slow, the timer re-arms instead of swinging
+      // before the player has seen the ball reach the bat.
+      const armLate = () => {
+        if (!machine.isActive(id) || batPhaseOf(machine.state) !== "incoming") return;
+        const due = (sg.clock()?.arriveAt ?? t.arriveAt) + TIMING_CLAMP_MS;
+        const wait = due - performance.now();
+        if (wait > 8) lateTimer.current = timers.set(armLate, wait);
+        else swingRef.current({ id, late: true });
+      };
+      lateTimer.current = timers.set(armLate, t.arriveAt - now + TIMING_CLAMP_MS);
     }, () => cancelUnsent());
   }, [machine, timers, audio, cancelUnsent, showGun, revealStage, closeOverCard]);
 
@@ -718,7 +734,16 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     if (o.id !== undefined && o.id !== id) return; // a timer of an earlier delivery
     if (pausedRef.current && !o.late) return;
     const now = performance.now();
-    const raw = now < a.releaseAt ? -TIMING_CLAMP_MS : now - a.arriveAt;
+    // Timing is measured against the ball as drawn (3D), falling back to the release-frame estimate (2D).
+    const clk = stage.current?.clock() ?? null;
+    const releaseAt = clk?.releaseAt ?? a.releaseAt;
+    const arriveAt = clk?.arriveAt ?? a.arriveAt;
+    if (!o.late && now < releaseAt) {
+      // Pressed during the run-up: nothing to hit yet. Don't throw the ball away as a wild early swing.
+      setShotNote({ text: "Wait for the release – swing as the ball reaches you.", good: false, id: ++bannerSeq });
+      return;
+    }
+    const raw = now - arriveAt;
     const timing = Math.max(-TIMING_CLAMP_MS, Math.min(TIMING_CLAMP_MS, Math.round(raw)));
     if (!machine.send({ type: "SWING", id, timing, late: !!o.late })) return; // already swung
     timers.clear(lateTimer.current);
@@ -786,14 +811,24 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
 
   /* ------------------------------------------------------------ field (v3) */
 
-  const setField = useCallback((preset: FieldPreset) => {
+  const setField = useCallback((preset: FieldPreset, spots?: string[]) => {
     const s = truth.current;
     const p = s?.pending;
     if (!s || !p || (p.kind !== "BOWLER" && p.kind !== "BOWL") || machine.state.phase !== "READY") return;
-    if ((currentInnings(s)?.field ?? "balanced") === preset) return;
+    const cur = currentInnings(s);
+    const custom = preset === "custom" ? spots : undefined;
+    if (preset === "custom" && !custom) return;
+    if ((cur?.field ?? "balanced") === preset && (cur?.fieldSpots ?? []).join("|") === (custom ?? []).join("|")) return;
     leagueSfx.select();
-    void simple({ type: "FIELD", preset });
+    void simple(custom ? { type: "FIELD", preset: "custom", spots: custom } : { type: "FIELD", preset });
   }, [machine, simple]);
+
+  /** Dock "Custom": re-applies the last custom field, or opens the field editor when there isn't one yet. */
+  const customField = useCallback(() => {
+    const saved = savedCustomField();
+    if (saved) setField("custom", saved);
+    else setTab("field");
+  }, [setField]);
 
   /* ------------------------------------------------------------ skip / replay / pause / camera */
 
@@ -1007,7 +1042,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           const ii = ["1", "2", "3", "4"].indexOf(e.key);
           if (ii >= 0) {
             setIntent(BAT_INTENTS[ii]);
-            if (batPhaseOf(machine.state) === "incoming") void swing({ intent: BAT_INTENTS[ii] });
+            if (machine.state.phase === "BALL_IN_FLIGHT") void swing({ intent: BAT_INTENTS[ii] }); // run-up: just picks it
             return;
           }
         } else {
@@ -1043,7 +1078,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       }
       if (s.v >= 3 && (p.kind === "BOWL" || p.kind === "BOWLER") && phase === "READY" && k === "g") {
         const cur = currentInnings(s);
-        if (cur && cur.bowlingTeam === userTeam) setField(FIELD_PRESETS[(FIELD_PRESETS.indexOf(cur.field ?? "balanced") + 1) % FIELD_PRESETS.length]);
+        if (cur && cur.bowlingTeam === userTeam) setField(FIELD_PRESETS[((FIELD_PRESETS as readonly FieldPreset[]).indexOf(cur.field ?? "balanced") + 1) % FIELD_PRESETS.length]);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1516,6 +1551,11 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
       )}
     >
       <EventBanner b={banner} />
+      {slowServer && busy && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm" role="status">
+          <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/80 border-t-transparent" aria-hidden />Waiting for the league server…
+        </div>
+      )}
       {pending?.kind === "BAT" && batPhase === "incoming" && guide && <TimingGuide releaseAt={guide.releaseAt} arriveAt={guide.arriveAt} />}
       {pending?.kind === "BAT" && batPhase === "incoming" && LENGTH_CUE.includes(difficulty) && pending.delivery.extra !== "wd" && <LengthCue d={pending.delivery} />}
       {toolbar}
@@ -1594,7 +1634,7 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           {dockHead("You're bowling", bowlerP?.name, <>To<br /><b className="text-[12px] text-fg">{nextIn ? initialsName(nextIn) : initialsName(striker?.name)}</b> <span>{nextIn ? "" : `${striker?.bat}HB`}</span></>)}
           {plan && pending.lengths
             ? <BowlControlsV3 spin={!!bowlerP && isSpin(bowlerP)} lengths={pending.lengths} paces={pending.paces ?? []} variations={pending.variations ?? ["none"]} pick={plan} hand={striker?.bat ?? "R"} bouncerUsed={pending.bouncerUsed} freeHit={pending.freeHit} metering={metering} sent={bowlSent || busy} onPick={(x) => setBowlPick((b) => ({ ...b, ...x }))} onStart={startBowl} onLock={(a) => void lockBowl(a)}
-                field={v3 && inn && inn.bowlingTeam === userTeam ? { preset: fieldNow(inn, st.config.overs).preset, onSet: setField, disabled: busy || bowlSent || inputsLocked } : undefined} />
+                field={v3 && inn && inn.bowlingTeam === userTeam ? { preset: fieldNow(inn, st.config.overs).preset, onSet: setField, onCustom: customField, disabled: busy || bowlSent || inputsLocked } : undefined} />
             : <BowlControls options={pending.options} delivery={delivery} line={line} hand={striker?.bat ?? "R"} bouncerUsed={pending.bouncerUsed} freeHit={pending.freeHit} metering={metering} sent={bowlSent || busy} onDelivery={setDelivery} onLine={setLine} onStart={startBowl} onLock={(a) => void lockBowl(a)} />}
         </>
       ) : reviewPending && dl.phase === "READY" ? (

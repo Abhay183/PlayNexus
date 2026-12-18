@@ -34,6 +34,8 @@ export interface StageHandle {
   /** Players / kits / field for the next ball (3D) and the 2D camera end + colours. */
   setContext(ctx: MatchContext | null, view2d: { view: "bat" | "bowl"; hand: "L" | "R"; colors: Colors2D }): void;
   face(d: Delivery): Promise<StageTiming>;
+  /** Live release / arrival times of the ball being faced as drawn (3D; null in 2D or when no ball is live). */
+  clock(): StageTiming | null;
   swing(shot: Shot, dir: Direction): void;
   resolve(e: BallEvent, o?: PlayOpts): Promise<void>;
   play(e: BallEvent, o?: PlayOpts): Promise<void>;
@@ -302,6 +304,7 @@ export const MatchStage = forwardRef<StageHandle, Props>(function MatchStage(pro
       p.reset();
       return Promise.resolve(p.bowl(d));
     },
+    clock: () => (s3.current && ctxRef.current.ctx ? s3.current.deliveryClock() : null),
     swing(shot, dir) { s3.current?.swing(shot, dir); s2.current?.swing(shot, dir); },
     resolve(e, o = {}) {
       const s = s3.current;

@@ -10,7 +10,7 @@
  */
 import { commentaryLine } from "./commentary";
 import { conditionEffect, conditionsFor, isConditions } from "./conditions";
-import { aiField, effectiveOut, FIELD_PRESETS, fieldEffect } from "./field";
+import { aiField, effectiveOut, FIELD_PRESETS, fieldEffect, validateCustomField } from "./field";
 import { applyFielding, nearestFielder, placeFielders, type FieldingCtx, type FielderSpot } from "./fielding";
 import {
   aiBowlPlan, aiOutcome, deliveryEffect, deliveryOptions, dismissalKind, executeDelivery, INPUT_LINES, PACE_DELIVERIES,
@@ -29,7 +29,7 @@ import {
   MAX_SUPER_OVERS, feasibleXI, phaseOf, pickKeeper, pickLeaders, suggestXI, SUPER_OVER_BATTERS, TIMING_CLAMP_MS, validateLeaders, validateXI, validOvers,
 } from "./rules";
 import type {
-  ActionResult, BallDraft, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldingPlay, FieldPreset, Footwork, InningsState, LegacyBowlInput,
+  ActionResult, BallDraft, BallEvent, BallMode, BatInput, BowlInput, BowlPlan, Delivery, DeliveryKind, Difficulty, FieldChange, FieldingPlay, FieldPreset, Footwork, InningsState, LegacyBowlInput,
   MatchAction, MatchConfig, MatchResult, MatchState, Player, Ratings, ReviewTruth, RunCall, TeamResultLine, TossCall, Wicket,
 } from "./types";
 
@@ -191,7 +191,10 @@ export function parseAction(raw: unknown): MatchAction | null {
         if (a.viceCaptain !== undefined) xi.viceCaptain = a.viceCaptain as string;
         return xi;
       }
-    case "FIELD": return FIELD_PRESETS.includes(a.preset as FieldPreset) ? { type: "FIELD", preset: a.preset as FieldPreset } : null;
+    case "FIELD": {
+      if (a.preset === "custom") { const v = validateCustomField(a.spots); return v.ok ? { type: "FIELD", preset: "custom", spots: v.spots } : null; }
+      return (FIELD_PRESETS as readonly string[]).includes(a.preset as string) ? { type: "FIELD", preset: a.preset as FieldPreset } : null;
+    }
     case "BOWLER": return typeof a.playerId === "string" && a.playerId.length < 64 ? { type: "BOWLER", playerId: a.playerId } : null;
     case "BAT": { const i = parseBatInput(a.input); return i ? { type: "BAT", input: i } : null; }
     case "BOWL": { const i = parseBowlInput(a.input); return i ? { type: "BOWL", input: i } : null; }
@@ -247,7 +250,12 @@ export function applyAction(state: MatchState, rawAction: MatchAction): ActionRe
       if (st.v < 3) return { ok: false, error: "Field settings need a newer match engine" };
       const inn = st.innings[st.innings.length - 1];
       if (!inn || st.phase !== "PLAY" || !pend || (pend.kind !== "BOWLER" && pend.kind !== "BOWL") || inn.bowlingTeam !== user) return { ok: false, error: "You can only set the field while your side is bowling" };
-      setField(st, inn, action.preset, "USER");
+      if (action.preset === "custom") {
+        const v = validateCustomField(action.spots);
+        if (!v.ok) return { ok: false, error: v.error };
+        setField(st, inn, "custom", "USER", v.spots);
+      } else if (!(FIELD_PRESETS as readonly string[]).includes(action.preset)) return { ok: false, error: "Unknown field setting" };
+      else setField(st, inn, action.preset, "USER");
       break;
     }
     case "BOWLER": {
@@ -448,12 +456,17 @@ function aiFieldFor(st: MatchState, inn: InningsState): FieldPreset {
   });
 }
 
-/** Sets the field (v3) and logs the change; a no-op when the preset is unchanged. */
-function setField(st: MatchState, inn: InningsState, preset: FieldPreset, by: "USER" | "AI") {
-  if (inn.field === preset) return;
+/** Sets the field (v3) and logs the change; a no-op when the field is unchanged. Custom fields carry their spots. */
+function setField(st: MatchState, inn: InningsState, preset: FieldPreset, by: "USER" | "AI", spots?: string[]) {
+  const custom = preset === "custom" && spots ? spots : undefined;
+  if (inn.field === preset && (inn.fieldSpots ?? []).join("|") === (custom ?? []).join("|")) return;
   inn.field = preset;
+  if (custom) inn.fieldSpots = [...custom];
+  else delete inn.fieldSpots;
   const over = Math.floor(inn.legal / 6);
-  (inn.fieldLog ??= []).push({ n: inn.deliveries, from: inn.legal, preset, out: effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0), by });
+  const change: FieldChange = { n: inn.deliveries, from: inn.legal, preset, out: effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0, custom), by };
+  if (custom) change.spots = [...custom];
+  (inn.fieldLog ??= []).push(change);
 }
 
 /** Conditions of a v3 match (always present from createMatch). */
@@ -661,7 +674,7 @@ function computeBall(st: MatchState, inn: InningsState, mode: BallMode, input: B
   const bi = mode === "USER_BAT" ? (input as BatInput) : null;
   return {
     mode, input, delivery: d, runs, extras, wicket, freeHit, freeHitSaved, region, timingQuality: tq, contact, shot: shotPlayed,
-    field: inn.field ?? null, fielding, review: null, appeal: null, foot: bi ? bi.foot ?? "stay" : null, run: bi ? bi.run ?? "normal" : null, pushed, declined,
+    field: inn.field ?? null, ...(inn.field === "custom" && inn.fieldSpots ? { fieldSpots: [...inn.fieldSpots] } : {}), fielding, review: null, appeal: null, foot: bi ? bi.foot ?? "stay" : null, run: bi ? bi.run ?? "normal" : null, pushed, declined,
   };
 }
 
@@ -747,6 +760,7 @@ function applyBall(st: MatchState, inn: InningsState, b: BallDraft): BallEvent {
     score: [inn.runs, inn.wickets],
   };
   if (st.v >= 3 && b.field) ev.field = b.field;
+  if (st.v >= 3 && b.fieldSpots) ev.fieldSpots = b.fieldSpots;
   if (st.v >= 4) ev.fielding = fielding;
   if (st.v >= 5) {
     ev.review = b.review;
@@ -887,7 +901,7 @@ function outcomeV3(st: MatchState, inn: InningsState, mode: BallMode, input: Bat
   } else ({ plan, d } = aiDeliveryV3(st, inn));
   const ce = conditionEffect(c, x.spin, d.kind, condIdx, inn.legal, inn.maxOvers);
   const preset = inn.field ?? "balanced";
-  const fx = fieldEffect(preset, effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0), x.spin);
+  const fx = fieldEffect(preset, effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0, inn.fieldSpots), x.spin, inn.fieldSpots);
 
   let runs = 0;
   let extras: BallEvent["extras"] = null;
@@ -1038,9 +1052,9 @@ function fieldingCtx(st: MatchState, inn: InningsState, bowlerId: string): Field
   const xi = st.xi[inn.bowlingTeam];
   const rating = (id: string) => ratingsFor(st, P(st, id)).field;
   const preset = inn.field ?? "balanced";
-  const out = effectiveOut(preset, Math.floor(inn.legal / 6), inn.maxOvers, inn.superOver > 0);
+  const out = effectiveOut(preset, Math.floor(inn.legal / 6), inn.maxOvers, inn.superOver > 0, inn.fieldSpots);
   const fielders = xi.players.filter((id) => id !== xi.keeper && id !== bowlerId).map((id) => ({ id, field: rating(id) }));
-  return { spots: placeFielders(fielders, preset, out), keeper: xi.keeper, bowler: bowlerId, rating };
+  return { spots: placeFielders(fielders, preset, out, inn.fieldSpots), keeper: xi.keeper, bowler: bowlerId, rating };
 }
 
 /**
@@ -1048,13 +1062,13 @@ function fieldingCtx(st: MatchState, inn: InningsState, bowlerId: string): Field
  * on their spots in right-hander coordinates (mirror x for a left-handed striker). Keeper and bowler are not included.
  * Same placement the v4 fielding layer used, so `ev.fielding.fielder` is always one of these (or the keeper / bowler).
  */
-export function ballFielders(st: MatchState, inningsIndex: number, ev: Pick<BallEvent, "bowler" | "over" | "field">): FielderSpot[] {
+export function ballFielders(st: MatchState, inningsIndex: number, ev: Pick<BallEvent, "bowler" | "over" | "field" | "fieldSpots">): FielderSpot[] {
   const inn = st.innings[inningsIndex];
   const xi = st.xi[inn.bowlingTeam];
   const preset = ev.field ?? "balanced";
-  const out = effectiveOut(preset, ev.over, inn.maxOvers, inn.superOver > 0);
+  const out = effectiveOut(preset, ev.over, inn.maxOvers, inn.superOver > 0, ev.fieldSpots);
   const fielders = xi.players.filter((id) => id !== xi.keeper && id !== ev.bowler).map((id) => ({ id, field: ratingsFor(st, P(st, id)).field }));
-  return placeFielders(fielders, preset, out);
+  return placeFielders(fielders, preset, out, ev.fieldSpots);
 }
 
 /* ------------------------------ innings transitions & result ------------------------------ */

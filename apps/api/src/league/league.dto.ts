@@ -63,7 +63,9 @@ export class ActMetaDto {
 }
 
 export class FieldDto extends ActMetaDto {
-  @IsIn(FIELD_PRESETS as unknown as string[]) preset: (typeof FIELD_PRESETS)[number];
+  @IsIn([...FIELD_PRESETS, "custom"]) preset: (typeof FIELD_PRESETS)[number] | "custom";
+  /** Custom fields: the nine spots (the engine checks names, duplicates and the fielding restrictions). */
+  @IsOptional() @IsArray() @ArrayMinSize(9) @ArrayMaxSize(9) @IsString({ each: true }) @Length(1, 32, { each: true }) spots?: string[];
 }
 
 export class TossDto extends ActMetaDto {

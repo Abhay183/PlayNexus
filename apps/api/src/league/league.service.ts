@@ -56,6 +56,31 @@ export type SeasonCore = Omit<LeagueSeason, "stats" | "awards">;
 /** A user's match row with its season's core columns (what ownMatch loads). */
 type OwnedMatch = LeagueMatch & { season: SeasonCore };
 
+/**
+ * The row each user match had right after this process last wrote it. A ball then needs no read round trip: the
+ * write is still guarded by `version`, so if anything else changed the row in the meantime (another instance, an
+ * admin edit) the UPDATE misses, the entry is dropped and the request falls back to a fresh read. Short TTL and
+ * explicit invalidation (season abandoned) keep season-level status checks honest.
+ */
+const MATCH_CACHE_TTL_MS = 2 * 60_000;
+const MATCH_CACHE_MAX = 500;
+const matchCache = new Map<string, { at: number; userId: string; m: OwnedMatch }>();
+function cachedMatch(userId: string, id: string): OwnedMatch | null {
+  const e = matchCache.get(id);
+  if (!e) return null;
+  if (e.userId !== userId || Date.now() - e.at > MATCH_CACHE_TTL_MS) { matchCache.delete(id); return null; }
+  return e.m;
+}
+function rememberMatch(userId: string, m: OwnedMatch) {
+  matchCache.delete(m.id);
+  if (matchCache.size >= MATCH_CACHE_MAX) { const oldest = matchCache.keys().next().value; if (oldest !== undefined) matchCache.delete(oldest); }
+  matchCache.set(m.id, { at: Date.now(), userId, m });
+}
+/** Drops every cached match of a season (its status changed). */
+export function forgetSeasonMatches(seasonId: string) {
+  for (const [k, e] of matchCache) if (e.m.seasonId === seasonId) matchCache.delete(k);
+}
+
 /** Prisma "record to update not found" – a conditional single-row update whose WHERE didn't match. */
 const notFound = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025";
 
@@ -219,6 +244,7 @@ export class LeagueService {
     const s = await this.ownSeason(userId, id);
     if (s.status !== "ACTIVE") throw new ConflictException("Only active seasons can be abandoned");
     await this.prisma.leagueSeason.update({ where: { id }, data: { status: "ABANDONED", completedAt: new Date() } });
+    forgetSeasonMatches(id);
     return { ok: true };
   }
 
@@ -552,7 +578,12 @@ export class LeagueService {
    */
   private async actOnce(userId: string, matchId: string, build: (st: MatchState) => MatchAction[] | { error: string }, meta: ActMeta) {
     // seq 0 = the client saw a match that has not started: read the fixture list in the same round trip.
-    const { m, fixtures } = await this.ownMatch(userId, matchId, meta.seq === 0);
+    // Mid-match, the row this process just wrote is reused (see matchCache) unless the client has seen a newer one.
+    const hit = meta.seq !== 0 ? cachedMatch(userId, matchId) : null;
+    const fresh = hit && (meta.seq === undefined || meta.seq === hit.version) ? null : await this.ownMatch(userId, matchId, meta.seq === 0);
+    if (!fresh && !hit) throw new NotFoundException("Match not found");
+    const m = fresh ? fresh.m : hit!;
+    const fixtures = fresh ? fresh.fixtures : null;
     if (!m.isUserMatch) throw new BadRequestException("This match is simulated");
     // Idempotency first: a retry of an already-applied action (even the one that ended the match, or within the
     // per-ball interval) gets the stored response.
@@ -609,6 +640,7 @@ export class LeagueService {
         select: { id: true },
       });
     } catch (e) {
+      matchCache.delete(m.id);
       if (!notFound(e)) throw e;
       // Lost the race (e.g. another API instance): if the winner was this very request, answer with its result.
       const { m: cur } = await this.ownMatch(userId, matchId);
@@ -623,6 +655,8 @@ export class LeagueService {
       lastBallAt: balls > 0 ? now : m.lastBallAt,
       ...(done ? { result: json(state.result) as Prisma.JsonValue, scorecard: json(scorecard) as Prisma.JsonValue, completedAt: now } : {}),
     };
+    if (done) matchCache.delete(m.id);
+    else rememberMatch(userId, written);
     if (done) {
       const xp = userBalls >= MIN_BALLS_FOR_XP
         ? this.progression.awardXp(userId, XP_MATCH + (state.result!.winner === m.season.teamId ? XP_MATCH_WIN_BONUS : 0), "LEAGUE_MATCH", m.id).catch((e) => this.log.warn(`XP failed: ${e}`))

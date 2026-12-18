@@ -24,6 +24,17 @@ export interface MatchDriver {
 /** Minimum spacing between user balls enforced by the server (anti-abuse). */
 export const MIN_BALL_INTERVAL_MS = 1200;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Longest wait for an action before the player gets a "try again". The request carries an idempotency key, so the
+ * retry can never apply a ball twice: if the first attempt did land, the server answers the retry with its result.
+ */
+export const ACTION_TIMEOUT_MS = 15_000;
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new DriverError("The league server is taking too long to answer. Your match is safe – try the ball again.", "server")), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
 const isBallAction = (a: MatchAction) => a.type === "BAT" || a.type === "BOWL";
 
 export class DriverError extends Error {
@@ -102,7 +113,7 @@ export class RemoteDriver implements MatchDriver {
       case "TOSS": return leagueApi.toss(id, action.call, m);
       case "DECIDE": return leagueApi.decide(id, action.choice, m);
       case "XI": return leagueApi.xi(id, action.players, action.keeper, action.captain, action.viceCaptain, m);
-      case "FIELD": return leagueApi.field(id, action.preset, m);
+      case "FIELD": return leagueApi.field(id, action.preset, m, action.spots);
       case "BOWLER": return leagueApi.bowler(id, action.playerId, m);
       case "BAT": case "BOWL": return leagueApi.ball(id, action.input, m);
       case "REVIEW": return leagueApi.review(id, action.take, m);
@@ -137,7 +148,7 @@ export class RemoteDriver implements MatchDriver {
     for (let attempt = 0; ; attempt++) {
       try {
         if (isBall) debugSubmission(`${action.type} seq=${this.seq} key=${key.slice(0, 8)}`);
-        const res = await this.call(action, meta);
+        const res = await withTimeout(this.call(action, meta), ACTION_TIMEOUT_MS);
         if (isBall) this.lastBallAt = Date.now();
         this.writePending(null);
         if (typeof res.match.seq === "number") this.seq = res.match.seq;

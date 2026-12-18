@@ -109,7 +109,7 @@ export type PaceBand = "slow" | "stock" | "quick";
 /** Spin variations (v3): stock turn, arm ball (goes straight on), wrong'un (wrist spinners only). Pace: "none". */
 export type Variation = "none" | "arm_ball" | "wrong_un";
 
-export type FieldPreset = "attacking" | "balanced" | "defensive" | "death" | "spin_trap";
+export type FieldPreset = "attacking" | "balanced" | "defensive" | "death" | "spin_trap" | "off_side" | "leg_side" | "saving_one" | "custom";
 
 export type Pitch = "flat" | "green" | "dry" | "slow";
 export type Weather = "clear" | "overcast" | "humid";
@@ -125,6 +125,8 @@ export interface FieldChange {
   n: number;
   from: number;
   preset: FieldPreset;
+  /** Custom fields: the nine spots (right-hander names, see field.ts SPOT_XY). */
+  spots?: string[];
   /** Fielders outside the 30-yard circle after the fielding-restriction clamp. */
   out: number;
   by: "USER" | "AI";
@@ -257,6 +259,8 @@ export interface BallEvent {
   score: [number, number];
   /** v3: field setting in force for this ball. */
   field?: FieldPreset;
+  /** Custom field in force for this ball: its nine spots (only when field = "custom"). */
+  fieldSpots?: string[];
   /** v4: fielding play on this ball (null = nothing notable). Absent on v1–v3 events. */
   fielding?: FieldingPlay | null;
   /** v5: third-umpire referral or DRS review on this ball (null = none). Absent on v1–v4 events. */
@@ -303,6 +307,8 @@ export interface InningsState {
   auto: boolean;
   /** v3: current field setting (preset as chosen; the restriction clamp is in fieldLog). */
   field?: FieldPreset;
+  /** Custom field's nine spots (only while field = "custom"). */
+  fieldSpots?: string[];
   /** v3: every field change in this innings, in order. */
   fieldLog?: FieldChange[];
   balls: BallEvent[];
@@ -353,7 +359,7 @@ export type MatchAction =
   | { type: "TOSS"; call: TossCall }
   | { type: "DECIDE"; choice: TossChoice }
   | { type: "XI"; players: string[]; keeper?: string; captain?: string; viceCaptain?: string }
-  | { type: "FIELD"; preset: FieldPreset }
+  | { type: "FIELD"; preset: FieldPreset; spots?: string[] }
   | { type: "BOWLER"; playerId: string }
   | { type: "BAT"; input: BatInput }
   | { type: "BOWL"; input: BowlInput }
@@ -423,6 +429,7 @@ export interface BallDraft {
   contact: number | null;
   shot: Shot | null;
   field: FieldPreset | null;
+  fieldSpots?: string[];
   fielding: FieldingPlay | null;
   review: Review | null;
   appeal: "lbw" | "caught" | null;

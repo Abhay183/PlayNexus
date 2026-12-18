@@ -26,7 +26,8 @@ export {
   type ConditionEffect,
 } from "./conditions";
 export {
-  FIELD_PRESETS, FIELD_LABELS, FIELD_NOTES, PRESET_OUT, SPOT_XY, maxOutfielders, effectiveOut, fieldEffect, aiField, fieldPositions, type FieldEffect, type FieldSpot,
+  FIELD_PRESETS, FIELD_LABELS, FIELD_NOTES, PRESET_OUT, SPOT_XY, maxOutfielders, effectiveOut, fieldEffect, aiField, fieldPositions, type FieldEffect, type FieldSpot, type NamedFieldPreset,
+  CUSTOM_SPOTS, CLOSE_SPOTS, MAX_DEEP, MAX_BEHIND_SQUARE_LEG, customEffect, fieldOut, isBehindSquareLeg, isDeepSpot, validateCustomField,
 } from "./field";
 export {
   LEGACY_SHOTS, SHOTS_V3, BOWL_LENGTHS, PACE_BANDS, VARIATIONS, SHOT_LABELS, FIXED_DIRECTION, BOWL_LENGTH_LABELS, PACE_BAND_LABELS, VARIATION_LABELS,

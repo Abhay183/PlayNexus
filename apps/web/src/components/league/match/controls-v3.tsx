@@ -5,16 +5,16 @@
  * Older (v1 / v2) matches keep the classic controls in controls.tsx.
  */
 import { useEffect, useState } from "react";
-import { CloudSun, Droplets, Moon, Sun } from "lucide-react";
+import { CloudSun, Droplets, Move, Moon, Sun } from "lucide-react";
 import {
   BAT_INTENTS, INTENT_LABELS, INTENT_NOTES, type BatIntent, type Delivery,
-  BOWL_LENGTH_LABELS, conditionsLabel, dewActive, FIELD_LABELS, FIELD_NOTES, FIELD_PRESETS, FIXED_DIRECTION, fieldPositions, maxOutfielders, PACE_BAND_LABELS,
-  PITCH_NOTES, PRESET_OUT, SHOT_LABELS, VARIATION_LABELS, WEATHER_NOTES,
+  BOWL_LENGTH_LABELS, conditionsLabel, CUSTOM_SPOTS, dewActive, FIELD_LABELS, FIELD_NOTES, FIELD_PRESETS, FIXED_DIRECTION, fieldOut, fieldPositions, isBehindSquareLeg,
+  isDeepSpot, MAX_BEHIND_SQUARE_LEG, MAX_DEEP, maxOutfielders, PACE_BAND_LABELS, PITCH_NOTES, SHOT_LABELS, SPOT_XY, validateCustomField, VARIATION_LABELS, WEATHER_NOTES,
   type BowlLength, type Conditions, type Direction, type FieldPreset, type Hand, type InputLine, type InningsState, type PaceBand, type Shot, type Variation,
 } from "@/league/engine";
 import { cn } from "@/lib/format";
 import { BatDock, directionOrder, DIR_SHORT, lineOrder, PHONE_BAR_HIDES, PhoneBar, SkillMeter, type BatPhase } from "./controls";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { collapseOnPhone, DockAction, GroupLabel, PickSummary, PlanSummary, Segmented } from "./match-ui";
 
 const seg = (on: boolean) => cn("rounded-md px-2 py-1.5 text-xs font-semibold transition-colors touch-manipulation disabled:opacity-40", on ? "bg-accent text-accent-ink" : "bg-bg-2 text-muted hover:text-fg");
@@ -131,11 +131,11 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
           // Portrait phones: while the ball is coming the four intent buttons in the phone bar ARE the swing buttons.
           className={incoming ? PHONE_BAR_HIDES : undefined}
         >
-          {incoming ? `SWING! · ${INTENT_LABELS[intent]}` : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
+          {incoming ? `SWING! · ${INTENT_LABELS[intent]}` : phase === "runup" ? <span className="text-base font-semibold">Bowler running in… · {INTENT_LABELS[intent]}</span> : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
         </DockAction>
       )}
       <p className="text-center text-[11px] leading-4 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
-        {wide ? "It's drifting wide – any shot, it won't count." : incoming ? "Read the length, then tap an intent (or Space) as the ball reaches the bat." : "Pick an intent now or wait for the ball – the stroke is chosen for the ball you get."}
+        {wide ? "It's drifting wide – any shot, it won't count." : incoming ? "Read the length, then tap an intent (or Space) as the ball reaches the bat." : phase === "runup" ? "Pick your intent now – once the ball is released, tap it (or Space) to swing." : "Pick an intent now or wait for the ball – the stroke is chosen for the ball you get."}
       </p>
     </div>
   );
@@ -216,7 +216,7 @@ export function BowlControlsV3({ spin, lengths, paces, variations, pick, hand, b
   spin: boolean; lengths: BowlLength[]; paces: PaceBand[]; variations: Variation[]; pick: BowlPick; hand: Hand; bouncerUsed: boolean; freeHit: boolean;
   metering: boolean; sent: boolean; onPick: (p: Partial<BowlPick>) => void; onStart: () => void; onLock: (accuracy: number) => void;
   /** Field preset row (v3): current preset, setter and whether it can be changed now. */
-  field?: { preset: FieldPreset; onSet: (p: FieldPreset) => void; disabled: boolean };
+  field?: { preset: FieldPreset; onSet: (p: FieldPreset) => void; onCustom: () => void; disabled: boolean };
 }) {
   const off = metering || sent;
   // Phones: the plan collapses to a one-line summary (the stage stays on screen); "Edit plan" opens the groups.
@@ -262,8 +262,8 @@ export function BowlControlsV3({ spin, lengths, paces, variations, pick, hand, b
       {field && (
         <div className={groups}>
           <GroupLabel keys="G">Field</GroupLabel>
-          <Segmented label="Field setting" value={field.preset} onChange={field.onSet} disabled={field.disabled || off} size="sm" cols="grid-cols-5"
-            options={FIELD_PRESETS.map((p) => ({ id: p, label: FIELD_SHORT[p], title: `${FIELD_LABELS[p]} – ${FIELD_NOTES[p]}` }))} />
+          <Segmented<FieldPreset> label="Field setting" value={field.preset} onChange={(p) => (p === "custom" ? field.onCustom() : field.onSet(p))} disabled={field.disabled || off} size="sm" cols="grid-cols-5"
+            options={[...FIELD_PRESETS, "custom" as const].map((p) => ({ id: p, label: FIELD_SHORT[p], title: `${FIELD_LABELS[p]} – ${FIELD_NOTES[p]}` }))} />
         </div>
       )}
       {metering ? <SkillMeter onLock={onLock} /> : (
@@ -276,61 +276,195 @@ export function BowlControlsV3({ spin, lengths, paces, variations, pick, hand, b
   );
 }
 
-const FIELD_SHORT: Record<FieldPreset, string> = { attacking: "Attack", balanced: "Balanced", defensive: "Defend", death: "Death", spin_trap: "Spin trap" };
+const FIELD_SHORT: Record<FieldPreset, string> = {
+  attacking: "Attack", balanced: "Balanced", defensive: "Defend", death: "Death", spin_trap: "Spin trap",
+  off_side: "Off 7–2", leg_side: "Leg side", saving_one: "Save 1", custom: "Custom",
+};
 
 /* ------------------------------------------------------------------ field */
 
+const CUSTOM_KEY = "pn.league.customField";
+
+/** The user's last applied custom field (this browser only), if it is still valid. */
+export function savedCustomField(): string[] | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_KEY);
+    const v = raw ? validateCustomField(JSON.parse(raw)) : null;
+    return v && v.ok ? v.spots : null;
+  } catch { return null; }
+}
+function rememberCustomField(spots: string[]) {
+  try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(spots)); } catch { /* not remembered */ }
+}
+
+/** Spot names of a field as set (before any restriction clamp). */
+function fieldNames(preset: FieldPreset, spots?: readonly string[] | null): string[] {
+  return fieldPositions(preset, 5, false, spots).map((s) => s.name);
+}
+
 /** Original top-down field diagram: boundary, 30-yard circle, pitch, fielders as dots (deep = cyan). */
-export function FieldDiagram({ preset, maxOut, leftHanded, size = 150 }: { preset: FieldPreset; maxOut: number; leftHanded: boolean; size?: number }) {
-  const spots = fieldPositions(preset, maxOut, leftHanded);
+export function FieldDiagram({ preset, spots: custom, maxOut, leftHanded, size = 150 }: { preset: FieldPreset; spots?: readonly string[] | null; maxOut: number; leftHanded: boolean; size?: number }) {
+  const spots = fieldPositions(preset, maxOut, leftHanded, custom);
   const R = 70, c = 75;
   const pt = (x: number, y: number) => [c + x * R, c + y * R] as const;
   return (
     <svg viewBox="0 0 150 150" width={size} height={size} role="img" aria-label={`${FIELD_LABELS[preset]} field: ${spots.filter((s) => s.deep).length} fielders on the boundary – ${spots.map((s) => s.name).join(", ")}`} className="shrink-0">
-      <circle cx={c} cy={c} r={R + 3} fill="#14532d" opacity={0.55} />
-      <circle cx={c} cy={c} r={R} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1.2} />
-      <circle cx={c} cy={c} r={R * 0.5} fill="none" stroke="#ffffff" strokeOpacity={0.3} strokeDasharray="3 3" />
-      <rect x={c - 3} y={c - 24} width={6} height={26} rx={1.5} fill="#d6c89a" opacity={0.8} />
-      <circle cx={c} cy={c + 4} r={3} fill="#FFB547" aria-hidden><title>Keeper</title></circle>
-      <circle cx={c} cy={c - 28} r={3} fill="#FFB547" aria-hidden><title>Bowler</title></circle>
-      {spots.map((s) => { const [x, y] = pt(s.x, s.y); return <circle key={s.name} cx={x} cy={y} r={3.4} fill={s.deep ? "#00D4FF" : "#ffffff"} stroke="#090B14" strokeWidth={0.8}><title>{s.name}{s.deep ? " (deep)" : ""}</title></circle>; })}
+      <FieldGround c={c} R={R} />
+      {spots.map((s, i) => { const [x, y] = pt(s.x, s.y); return <circle key={i} cx={x} cy={y} r={3.4} fill={s.deep ? "#00D4FF" : "#ffffff"} stroke="#090B14" strokeWidth={0.8}><title>{`${s.name}${s.deep ? " (deep)" : ""}`}</title></circle>; })}
     </svg>
   );
 }
 
-/** Current field for an innings: the preset and the clamp for the current over. */
+function FieldGround({ c, R }: { c: number; R: number }) {
+  const k = R / 70;
+  return (
+    <>
+      <circle cx={c} cy={c} r={R + 3 * k} fill="#14532d" opacity={0.55} />
+      <circle cx={c} cy={c} r={R} fill="none" stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1.2} />
+      <circle cx={c} cy={c} r={R * 0.6} fill="none" stroke="#ffffff" strokeOpacity={0.3} strokeDasharray="3 3" />
+      <rect x={c - 3 * k} y={c - 24 * k} width={6 * k} height={26 * k} rx={1.5 * k} fill="#d6c89a" opacity={0.8} />
+      <circle cx={c} cy={c + 4 * k} r={3 * k} fill="#FFB547"><title>Keeper</title></circle>
+      <circle cx={c} cy={c - 28 * k} r={3 * k} fill="#FFB547"><title>Bowler</title></circle>
+    </>
+  );
+}
+
+/** Current field for an innings: the setting and the clamp for the current over. */
 export function fieldNow(inn: InningsState, overs: number) {
   const over = Math.floor(inn.legal / 6);
   const maxOut = maxOutfielders(over, inn.superOver ? 1 : overs, inn.superOver > 0);
   const preset = inn.field ?? "balanced";
-  return { preset, maxOut, out: Math.min(PRESET_OUT[preset], maxOut), clamped: PRESET_OUT[preset] > maxOut };
+  const spots = preset === "custom" ? inn.fieldSpots ?? null : null;
+  const want = fieldOut(preset, spots);
+  return { preset, spots, maxOut, out: Math.min(want, maxOut), clamped: want > maxOut };
 }
 
+export type SetField = (preset: FieldPreset, spots?: string[]) => void;
+
 export function FieldPanel({ inn, overs, editable, busy, leftHanded, onSet }: {
-  inn: InningsState; overs: number; editable: boolean; busy: boolean; leftHanded: boolean; onSet: (p: FieldPreset) => void;
+  inn: InningsState; overs: number; editable: boolean; busy: boolean; leftHanded: boolean; onSet: SetField;
 }) {
   const f = fieldNow(inn, overs);
   const [open, setOpen] = useState(editable);
+  const [editing, setEditing] = useState<string[] | null>(null);
+  const startEdit = () => setEditing(f.preset === "custom" && f.spots ? [...f.spots] : savedCustomField() ?? fieldNames(f.preset));
   return (
     <div className="rounded-md border border-line bg-bg-2 p-2">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 text-left text-sm">
         <span><span className="text-muted">{editable ? "Your field" : "Their field"}:</span> <b>{FIELD_LABELS[f.preset]}</b> <span className="text-xs text-muted">· {f.out} out{f.clamped ? ` (restricted to ${f.maxOut})` : ""}</span></span>
-        <span className="text-[11px] text-muted">{open ? "Hide" : "Show"}{editable && <span className="hidden lg:inline"> · G cycles</span>}</span>
+        <span className="text-[11px] text-muted">{open ? "Hide" : "Show"}{editable && <span className="hidden lg:inline"> · G cycles presets</span>}</span>
       </button>
-      {open && (
+      {open && (editing && editable ? (
+        <FieldEditor
+          initial={editing} maxOut={f.maxOut} leftHanded={leftHanded} busy={busy}
+          onCancel={() => setEditing(null)}
+          onApply={(spots) => { rememberCustomField(spots); onSet("custom", spots); setEditing(null); }}
+        />
+      ) : (
         <div className="mt-2 flex flex-wrap items-start gap-3">
-          <FieldDiagram preset={f.preset} maxOut={f.maxOut} leftHanded={leftHanded} size={132} />
+          <FieldDiagram preset={f.preset} spots={f.spots} maxOut={f.maxOut} leftHanded={leftHanded} size={132} />
           <div className="min-w-0 flex-1 space-y-1.5">
             {editable && (
-              <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Field setting">
-                {FIELD_PRESETS.map((p) => <button key={p} role="radio" aria-checked={f.preset === p} disabled={busy} onClick={() => onSet(p)} className={seg(f.preset === p)}>{FIELD_LABELS[p]}</button>)}
-              </div>
+              <>
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Field setting">
+                  {FIELD_PRESETS.map((p) => <button key={p} type="button" role="radio" aria-checked={f.preset === p} disabled={busy} onClick={() => onSet(p)} title={FIELD_NOTES[p]} className={seg(f.preset === p)}>{FIELD_LABELS[p]}</button>)}
+                </div>
+                <button type="button" disabled={busy} onClick={startEdit} className={cn(seg(f.preset === "custom"), "inline-flex items-center gap-1.5")}>
+                  <Move className="h-3.5 w-3.5" aria-hidden />{f.preset === "custom" ? "Edit your field" : "Set your own field"}
+                </button>
+              </>
             )}
-            <p className="text-[11px] text-muted">{FIELD_NOTES[f.preset]}</p>
+            <p className="text-[11px] text-muted">{f.preset === "custom" && f.spots ? f.spots.join(", ") : FIELD_NOTES[f.preset]}</p>
             <p className="text-[11px] text-muted">{f.maxOut === 2 ? "Fielding restriction: max 2 outside the circle this over." : f.maxOut === 4 ? "Middle overs: max 4 outside the circle." : "Max 5 outside the circle."}{f.clamped && " Extra deep fielders come up into the ring."}</p>
           </div>
         </div>
-      )}
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Drag-free field editor: pick a fielder, then the spot to send them to. Every legal named position is a target;
+ * the rules (nine fielders, two behind square on the leg side, five out, this over's restriction) are checked live
+ * with the same engine function the server uses.
+ */
+function FieldEditor({ initial, maxOut, leftHanded, busy, onApply, onCancel }: {
+  initial: string[]; maxOut: number; leftHanded: boolean; busy: boolean; onApply: (spots: string[]) => void; onCancel: () => void;
+}) {
+  const [spots, setSpots] = useState<string[]>(initial);
+  const [sel, setSel] = useState<number | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const R = 132, c = 150;
+  const mx = leftHanded ? -1 : 1;
+  const pt = (name: string) => { const [x, y] = SPOT_XY[name]; return [c + mx * x * R, c + y * R] as const; };
+  const placed = fieldPositions("custom", maxOut, leftHanded, spots);
+  const taken = new Set(spots);
+  const v = validateCustomField(spots);
+  const deep = spots.filter(isDeepSpot).length, behind = spots.filter(isBehindSquareLeg).length;
+  const changed = spots.join("|") !== initial.join("|");
+
+  const pick = (i: number) => { setSel((s) => (s === i ? null : i)); setHint(null); };
+  const moveTo = (name: string) => {
+    if (sel === null) { setHint("Pick a fielder first, then the spot to move them to."); return; }
+    setSpots((cur) => cur.map((s, i) => (i === sel ? name : s)));
+    setHint(`${spots[sel]} → ${name}`);
+    setSel(null);
+  };
+  const load = (p: FieldPreset) => { setSpots(fieldNames(p)); setSel(null); setHint(`Loaded ${FIELD_LABELS[p].toLowerCase()} – move fielders from there.`); };
+  const key = (fn: () => void) => (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-start gap-3">
+        <svg viewBox="0 0 300 300" className="aspect-square w-full max-w-[300px] shrink-0 touch-manipulation select-none" role="group" aria-label="Field editor – pick a fielder, then a spot">
+          <FieldGround c={c} R={R} />
+          {CUSTOM_SPOTS.filter((n) => !taken.has(n)).map((n) => {
+            const [x, y] = pt(n);
+            const deepN = isDeepSpot(n);
+            return (
+              <g key={n} role="button" tabIndex={0} aria-label={`Move to ${n}`} onClick={() => moveTo(n)} onKeyDown={key(() => moveTo(n))} className="cursor-pointer outline-none [&:focus-visible>circle:last-of-type]:stroke-accent">
+                <circle cx={x} cy={y} r={11} fill="transparent" />
+                <circle cx={x} cy={y} r={sel !== null ? 5.5 : 4} fill="none" stroke={deepN ? "#00D4FF" : "#ffffff"} strokeOpacity={sel !== null ? 0.75 : 0.35} strokeWidth={1.2} strokeDasharray={deepN ? undefined : "2 2"} />
+                <title>{`${n}${deepN ? " (deep)" : ""}`}</title>
+              </g>
+            );
+          })}
+          {spots.map((n, i) => {
+            const [x, y] = pt(n);
+            const p = placed[i];
+            const up = isDeepSpot(n) && !p.deep;
+            const on = sel === i;
+            const right = x < 205;
+            return (
+              <g key={i} role="button" tabIndex={0} aria-pressed={on} aria-label={`Fielder at ${n}${up ? ", comes up to the ring this over" : ""}`} onClick={() => pick(i)} onKeyDown={key(() => pick(i))} className="cursor-pointer outline-none [&:focus-visible>circle:nth-of-type(2)]:stroke-accent">
+                <circle cx={x} cy={y} r={13} fill="transparent" />
+                <circle cx={x} cy={y} r={on ? 7.5 : 6} fill={isDeepSpot(n) ? "#00D4FF" : "#ffffff"} stroke={on ? "#FFB547" : "#090B14"} strokeWidth={on ? 2.5 : 1.2} strokeDasharray={up ? "2 1.5" : undefined} />
+                <text x={right ? x + 9 : x - 9} y={y + 3} textAnchor={right ? "start" : "end"} fontSize={9} fontWeight={600} fill="#ffffff" fillOpacity={on ? 1 : 0.8} style={{ paintOrder: "stroke" }} stroke="#0b2a17" strokeWidth={2.5}>{n}</text>
+              </g>
+            );
+          })}
+        </svg>
+        <div className="min-w-[14rem] flex-1 space-y-2 text-[11px]">
+          <p className="text-muted" aria-live="polite">{sel !== null ? <>Moving <b className="text-fg">{spots[sel]}</b> – pick an empty spot (dashed = ring, cyan = boundary).</> : hint ?? "Pick a fielder, then the spot to send them to."}</p>
+          <ul className="space-y-1">
+            <li className={cn(deep > MAX_DEEP ? "font-semibold text-warning" : "text-muted")}>Outside the circle: <b className="text-fg">{deep}</b> / {MAX_DEEP}{deep > maxOut && deep <= MAX_DEEP ? ` – only ${maxOut} this over, the rest come up (dashed)` : ""}</li>
+            <li className={cn(behind > MAX_BEHIND_SQUARE_LEG ? "font-semibold text-warning" : "text-muted")}>Behind square, leg side: <b className="text-fg">{behind}</b> / {MAX_BEHIND_SQUARE_LEG}</li>
+          </ul>
+          <label className="flex items-center gap-2 text-muted">
+            Start from
+            <select className="rounded-md border border-line bg-bg px-1.5 py-1 text-xs text-fg" value="" onChange={(e) => { if (e.target.value) load(e.target.value as FieldPreset); }}>
+              <option value="">a preset…</option>
+              {FIELD_PRESETS.map((p) => <option key={p} value={p}>{FIELD_LABELS[p]}</option>)}
+            </select>
+          </label>
+          {!v.ok && <p role="alert" className="font-semibold text-warning">{v.error}</p>}
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            <button type="button" disabled={busy || !v.ok} onClick={() => v.ok && onApply(v.spots)} className={cn(seg(true), "px-3")}>{changed ? "Set this field" : "Use this field"}</button>
+            <button type="button" disabled={!changed} onClick={() => { setSpots(initial); setSel(null); setHint(null); }} className={seg(false)}>Undo changes</button>
+            <button type="button" onClick={onCancel} className={seg(false)}>Cancel</button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

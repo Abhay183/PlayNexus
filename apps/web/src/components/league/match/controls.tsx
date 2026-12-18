@@ -30,7 +30,8 @@ export const PHONE_BAR_HIDES = "max-sm:portrait:hidden";
 export function directionOrder(hand: Hand): Direction[] {
   return hand === "R" ? ["leg", "straight", "off"] : ["off", "straight", "leg"];
 }
-export type BatPhase = "ready" | "incoming" | "sent";
+/** ready → runup (bowler running in: pick, don't swing) → incoming (ball released: swing) → sent. */
+export type BatPhase = "ready" | "runup" | "incoming" | "sent";
 
 /** One-word labels for the dock (the engine's SHOT_LABELS stay the long names used in text). */
 export const SHOT_SHORT: Record<Shot, string> = { defend: "Defend", ground: "Push", drive: "Drive", loft: "Loft", cut: "Cut", pull: "Pull", sweep: "Sweep" };
@@ -119,11 +120,11 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
           kbd={phase === "incoming" ? "Space" : undefined}
           className={phase === "incoming" ? PHONE_BAR_HIDES : undefined}
         >
-          {phase === "incoming" ? "SWING!" : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
+          {phase === "incoming" ? "SWING!" : phase === "runup" ? <span className="text-base font-semibold">Bowler running in…</span> : <span className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />Ball in play</span>}
         </DockAction>
       )}
       <p className="text-center text-[11px] leading-4 text-muted max-sm:hidden [@media(orientation:landscape)_and_(max-height:520px)]:hidden">
-        {wide ? "It's drifting wide – any shot, it won't count." : phase === "incoming" ? "Read it, change the shot if needed (1–7), and swing as it reaches the bat." : "You can still change the shot while the ball is coming."}
+        {wide ? "It's drifting wide – any shot, it won't count." : phase === "incoming" ? "Read it, change the shot if needed (1–7), and swing as it reaches the bat." : phase === "runup" ? "Get set – swing once the ball is released." : "You can still change the shot while the ball is coming."}
       </p>
     </div>
   );

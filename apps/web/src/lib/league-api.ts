@@ -226,7 +226,8 @@ export const leagueApi = {
   decide: (id: string, choice: "bat" | "bowl", m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/decide`, { json: { choice, ...m } }),
   xi: (id: string, players: string[], keeper?: string, captain?: string, viceCaptain?: string, m: ActMeta = {}) =>
     api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/xi`, { json: { players, ...(keeper ? { keeper } : {}), ...(captain ? { captain } : {}), ...(viceCaptain ? { viceCaptain } : {}), ...m } }),
-  field: (id: string, preset: FieldPreset, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/field`, { json: { preset, ...m } }),
+  field: (id: string, preset: FieldPreset, m: ActMeta = {}, spots?: string[]) =>
+    api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/field`, { json: { preset, ...(preset === "custom" && spots ? { spots } : {}), ...m } }),
   bowler: (id: string, playerId: string, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/bowler`, { json: { playerId, ...m } }),
   ball: (id: string, input: BatInput | BowlInput, m: ActMeta = {}) => api<ActionResponse>(`/league/matches/${encodeURIComponent(id)}/ball`, { json: { input, ...m } }),
   /** Engine v5: answer a pending REVIEW – take the review (DRS) or accept the on-field decision. */

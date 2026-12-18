@@ -136,7 +136,7 @@ export class LeagueController {
   @RequireAuth()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   field(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() dto: FieldDto) {
-    return this.league.act(u.id, parseId(id), () => [{ type: "FIELD", preset: dto.preset }], meta(dto));
+    return this.league.act(u.id, parseId(id), () => [dto.preset === "custom" ? { type: "FIELD", preset: "custom", spots: dto.spots ?? [] } : { type: "FIELD", preset: dto.preset }], meta(dto));
   }
 
   @Post("matches/:id/bowler")

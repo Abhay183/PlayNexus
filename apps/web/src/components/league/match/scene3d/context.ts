@@ -37,10 +37,11 @@ export function sceneContextFor(st: MatchState, inn: InningsState, ev?: BallEven
   if (!strikerId || !bowlerId || !xi) return null;
   const striker = idx.player(strikerId), bowler = idx.player(bowlerId);
   const preset = ev?.field ?? inn.field ?? "balanced";
+  const custom = ev ? ev.fieldSpots : inn.fieldSpots;
   const over = ev ? ev.over : Math.floor(inn.legal / 6);
-  const out = effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0);
+  const out = effectiveOut(preset, over, inn.maxOvers, inn.superOver > 0, custom);
   const lefty = striker?.bat === "L";
-  const spots = fieldPositions(preset, out, lefty);
+  const spots = fieldPositions(preset, out, lefty, custom);
   const fielderIds = xi.players.filter((id) => id !== bowlerId && id !== xi.keeper).slice(0, 9);
   // Engine v4 events: the fielders stand where the engine placed them for this ball (so the fielder it named for a
   // catch / save / drop is the one in that region). Right-hander coordinates → mirrored for a left-hander.
