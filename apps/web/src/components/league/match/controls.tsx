@@ -79,9 +79,12 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
   const dirs = directionOrder(hand);
   const hint = shots.find((s) => s.id === shot)?.hint;
   const sent = phase === "sent";
+  // Phones: direction, footwork / running and the mode switch fold into a one-line plan; "Edit plan" opens them.
+  const [edit, setEdit] = useState(false);
+  const more = collapseOnPhone(sent || !edit);
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5" data-testid="bat-dock-manual">
-      {modeToggle && <div className={collapseOnPhone(sent)}>{modeToggle}</div>}
+      {modeToggle && <div className={more}>{modeToggle}</div>}
       <PickSummary show={sent}>{longLabel} · {DIR_SHORT[fixedDirection ?? dir]}{summaryExtra ? ` · ${summaryExtra}` : ""}</PickSummary>
       <div className={collapseOnPhone(sent)}>
         <GroupLabel keys={shots.length === 7 ? "1–7" : "1–3"} phoneHidden>Shot</GroupLabel>
@@ -93,14 +96,17 @@ export function BatDock({ hand, shot, dir, phase, onShot, onDir, onFace, onSwing
           <b className="font-semibold text-fg">{longLabel}</b> · {hint}
         </p>
       </div>
-      <div className={collapseOnPhone(sent)}>
+      <div className={phase === "incoming" ? PHONE_BAR_HIDES : undefined}>
+        <PlanSummary show={!sent} open={edit} onToggle={() => setEdit((e) => !e)}>{fixedDirection ? `${DIR_SHORT[fixedDirection]} (fixed)` : `Aim ${DIR_SHORT[dir]}`}{summaryExtra ? ` · ${summaryExtra}` : ""}</PlanSummary>
+      </div>
+      <div className={more}>
         <GroupLabel keys="← ↑ →" phoneHidden={!fixedDirection}>{fixedDirection ? `Direction · fixed for this shot` : "Direction"}</GroupLabel>
         <Segmented
           label="Direction" value={fixedDirection ?? dir} onChange={onDir}
           options={dirs.map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ARROWS[i], disabled: !!fixedDirection && fixedDirection !== d }))}
         />
       </div>
-      {extra && <div className={cn(collapseOnPhone(sent), phase === "incoming" && PHONE_BAR_HIDES)}>{extra}</div>}
+      {extra && <div className={cn(more, phase === "incoming" && PHONE_BAR_HIDES)}>{extra}</div>}
       {phase === "incoming" && (
         <PhoneBar>
           {barExtra}

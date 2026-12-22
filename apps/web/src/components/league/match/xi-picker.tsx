@@ -26,9 +26,9 @@ export function Rating({ label, v }: { label: string; v: number }) {
 
 export function PlayerRow({ p, children, index, dragProps }: { p: Player; children?: React.ReactNode; index?: number; dragProps?: React.HTMLAttributes<HTMLLIElement> }) {
   return (
-    <li className="flex items-center gap-2 rounded-md border border-line bg-bg-2 px-2 py-2 sm:px-3" {...dragProps}>
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-md border border-line bg-bg-2 px-2 py-2 sm:px-3" {...dragProps}>
       {index !== undefined && <span className="flex w-7 shrink-0 items-center text-xs font-bold tabular-nums text-muted"><GripVertical className="hidden h-3.5 w-3.5 sm:block" aria-hidden />{index + 1}</span>}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-52">
         <div className="flex items-center gap-1.5 truncate text-sm font-semibold">
           {p.name}
           {p.overseas && <span className="rounded bg-info/15 px-1 text-[10px] font-bold text-info" title="Overseas player">OS</span>}
@@ -40,7 +40,7 @@ export function PlayerRow({ p, children, index, dragProps }: { p: Player; childr
           {p.bowl !== "none" && p.role !== "WK" && <Rating label="Bowl" v={bowlScore(p.r)} />}
         </div>
       </div>
-      {children}
+      {children && <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>}
     </li>
   );
 }
@@ -113,7 +113,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
         {checks.map((c) => <li key={c.text} className={cn("rounded-md border px-2.5 py-1 text-xs font-semibold", c.ok ? "border-success/30 bg-success/10 text-success" : "border-danger/30 bg-danger/10 text-danger")}>{c.ok ? "✓" : "✕"} {c.text}</li>)}
       </ul>
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <section aria-label="Batting order">
+        <section aria-label="Batting order" className="min-w-0">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Batting order</h3>
           <ol className="space-y-1.5">
             {ps.map((p, i) => (
@@ -127,7 +127,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
                   onDragOver: (e) => { e.preventDefault(); },
                   onDrop: (e) => { e.preventDefault(); if (drag !== null) move(drag, i); setDrag(null); },
                   onDragEnd: () => setDrag(null),
-                  className: cn("flex items-center gap-2 rounded-md border bg-bg-2 px-2 py-2 sm:px-3", drag === i ? "border-accent opacity-60" : "border-line"),
+                  className: cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-md border bg-bg-2 px-2 py-2 sm:px-3", drag === i ? "border-accent opacity-60" : "border-line"),
                 }}
               >
                 {p.role === "WK" && wks.length > 1 && (
@@ -149,7 +149,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
             ))}
           </ol>
         </section>
-        <section aria-label="Bench">
+        <section aria-label="Bench" className="min-w-0">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Bench ({bench.length})</h3>
           <ul className="space-y-1.5">
             {bench.map((p) => (
@@ -166,7 +166,7 @@ export function XIPicker({ teamId, busy, onSubmit, leaders = false }: {
           {vcTookOver && " Your usual captain isn't in this XI, so the vice-captain leads."} Leadership is shown on the scorecard; it doesn&apos;t change any ratings.
         </p>
       )}
-      <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-bg/90 p-3">
+      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-bg/90 p-3 shadow-[var(--shadow-float)] backdrop-blur lg:bottom-2 [@media(max-height:500px)]:static">
         <p className={cn("text-sm", error ? "text-danger" : "text-success")} role={error ? "alert" : "status"}>{error ?? "Team is valid – ready to play."}</p>
         <Button size="lg" disabled={!!error || busy || (leaders && (!captain || !viceCaptain))} loading={busy} onClick={() => effKeeper && onSubmit(xi, effKeeper, leaders ? captain : undefined, leaders ? viceCaptain : undefined)}>Confirm XI</Button>
       </div>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, BookOpen, Maximize, Minimize, Pause, Play, RotateCcw, Smartphone } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Maximize, Minimize, Pause, Play, RotateCcw, RotateCwSquare, Smartphone } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useGameViewer, useMe } from "@/lib/hooks";
 import { cn, difficultyLabel, formatNumber } from "@/lib/format";
@@ -38,6 +38,15 @@ type FsDocument = Document & { webkitFullscreenElement?: Element | null; webkitF
 type FsElement = HTMLElement & { webkitRequestFullscreen?: () => void };
 type LockableOrientation = ScreenOrientation & { lock?: (o: "landscape") => Promise<void>; unlock?: () => void };
 const fsElement = () => document.fullscreenElement ?? (document as FsDocument).webkitFullscreenElement ?? null;
+const TURN_KEY = "pn.game.turnView";
+/**
+ * Rotated full screen (see `turned`): the shell's inner layer is laid out landscape (viewport height × width) and
+ * turned 90°. It is an inner layer because browsers force `transform: none` on the element that is in full screen.
+ */
+const TURNED_STYLE = {
+  position: "absolute", top: 0, left: 0, width: "100dvh", height: "100vw", transform: "translateX(100vw) rotate(90deg)", transformOrigin: "top left",
+  paddingTop: 0, paddingBottom: 0, paddingLeft: "env(safe-area-inset-top)", paddingRight: "env(safe-area-inset-bottom)",
+} as const;
 const IMMERSIVE_CSS = `html[data-game-immersive],html[data-game-immersive] body{overflow:hidden!important;overscroll-behavior:none}
 html[data-game-immersive] body>:is(header,footer,nav,a[href="#main"]){display:none!important}`;
 
@@ -191,6 +200,27 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   }, [game.moduleKey, game.slug, game.title, game.thumbnailUrl, game.accentColor, setPhase, startSession, theme]);
 
   const wide = (meta?.aspect ?? 1) > 1 && !meta?.fluid;
+
+  /*
+   * Landscape games on a phone held upright: in full screen the whole launcher (toolbar, stage, touch controls,
+   * overlays) turns 90° so the game fills the screen with the phone held sideways – this works with the phone's
+   * rotation lock on and on iPhones, where pages can't lock the orientation. When the browser really turns to
+   * landscape the view is upright again. The player can switch it off (remembered on this device).
+   */
+  const [portrait, setPortrait] = useState(() => window.matchMedia("(orientation: portrait)").matches);
+  useEffect(() => {
+    const q = window.matchMedia("(orientation: portrait)");
+    const on = () => setPortrait(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const [turnPref, setTurnPref] = useState(() => { try { return localStorage.getItem(TURN_KEY) !== "0"; } catch { return true; } });
+  const canTurn = isTouch && !!meta && !meta.fluid && meta.aspect >= 1.4 && portrait;
+  const turned = canTurn && fullscreen && turnPref;
+  const toggleTurn = () => {
+    playSfx("click");
+    setTurnPref((v) => { try { localStorage.setItem(TURN_KEY, v ? "0" : "1"); } catch { /* not remembered */ } return !v; });
+  };
 
   const lockLandscape = useCallback(() => {
     if (!isTouch || !wide) return;
@@ -367,11 +397,12 @@ export function GameLauncher({ game }: { game: GameDetail }) {
   const live = phase === "playing";
 
   return (
-    <div ref={shellRef} data-fullscreen={fsMode} className={cn("theme-dark @container flex flex-col overflow-hidden bg-[#0c0d0f]",
+    <div ref={shellRef} data-fullscreen={fsMode} style={turned ? { padding: 0 } : undefined} className={cn("theme-dark @container flex flex-col overflow-hidden bg-[#0c0d0f]",
       fullscreen
         ? "fixed inset-0 z-[1000] h-dvh w-full pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
         : "relative rounded-2xl border border-line shadow-[var(--shadow-lift)]")}>
       {fsMode === "css" && <style>{IMMERSIVE_CSS}</style>}
+      <div data-stage-rotated={turned ? "" : undefined} style={turned ? TURNED_STYLE : undefined} className={turned ? "@container flex flex-col overflow-hidden" : "contents"}>
       {/* Toolbar */}
       <div className="relative z-40 flex items-center gap-1 border-b border-line bg-bg-2 px-1.5 py-1.5 sm:gap-2 sm:px-3 [@media(max-height:500px)]:py-1">
         <Link href={`/games/${game.slug}`} onClick={() => playSfx("click")} className={TBTN} data-tip-align="start" data-tip="Back to game page" aria-label="Exit game"><ArrowLeft size={18} strokeWidth={1.75} /></Link>
@@ -403,6 +434,12 @@ export function GameLauncher({ game }: { game: GameDetail }) {
           <button className={cn(TBTN, "max-[359px]:!hidden")} onClick={() => { playSfx("click"); if (phase === "ready") begin(); else replay(); }}
             disabled={phase === "loading" || phase === "error" || phase === "countdown"} data-tip="Restart (R)" aria-label="Restart"><RotateCcw size={17} strokeWidth={1.75} /></button>
           <SoundMenu />
+          {canTurn && fullscreen && (
+            <button className={cn(TBTN, turned && "!text-accent")} onClick={toggleTurn} aria-pressed={turned}
+              data-tip={turned ? "Upright view" : "Sideways view"} aria-label={turned ? "Show the game upright" : "Turn the game sideways to fill the screen"}>
+              <RotateCwSquare size={18} strokeWidth={1.75} />
+            </button>
+          )}
           <button className={cn(TBTN, "max-sm:!hidden")} onClick={() => { playSfx("click"); if (phaseRef.current === "playing") pause(); setShowHelp(true); }} data-tip="How to play" aria-label="How to play"><BookOpen size={18} strokeWidth={1.75} /></button>
           <button className={cn(TBTN, fullscreen && "!text-accent")} onClick={toggleFullscreen} data-tip-align="end" data-tip={fullscreen ? "Exit full screen (Esc)" : "Full screen"} aria-label={fullscreen ? "Exit full screen" : "Full screen"} aria-pressed={fullscreen}>
             {fullscreen ? <Minimize size={18} strokeWidth={1.75} /> : <Maximize size={18} strokeWidth={1.75} />}
@@ -417,7 +454,7 @@ export function GameLauncher({ game }: { game: GameDetail }) {
           <SidePanels stageRef={stageRef} aspect={aspect} game={game} score={score} best={best}
             difficulty={meta?.hasDifficulty ? difficultyLabel[difficulty] : "Standard"} />
         )}
-        {isTouch && live && wide && (
+        {isTouch && live && wide && !turned && (
           <p className="pointer-events-none absolute inset-x-0 top-3 z-20 mx-auto hidden w-max max-w-[90%] animate-[fade_.16s_ease-out_both,fadeout_.4s_ease-in_6s_forwards] items-center gap-2 rounded border border-line-strong bg-bg/90 px-3 py-2 text-sm portrait:flex">
             <Smartphone size={16} strokeWidth={1.75} className="rotate-90 text-accent" /> Turn your phone sideways for a bigger view
           </p>
@@ -449,6 +486,7 @@ export function GameLauncher({ game }: { game: GameDetail }) {
         {phase === "paused" && !showHelp && <PauseScreen game={game} score={score} elapsed={elapsed} onResume={resume} onRestart={replay} exitHref={`/games/${game.slug}`} />}
         {phase === "paused" && showHelp && <HelpLayer game={game} onClose={() => setShowHelp(false)} />}
         {phase === "over" && result && <GameOverScreen game={game} result={result} best={best} signedIn={!!me} confetti={confetti} onReplay={replay} />}
+      </div>
       </div>
     </div>
   );

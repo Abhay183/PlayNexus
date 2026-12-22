@@ -41,6 +41,23 @@ export interface CanvasGameSpec<S> {
 export const DPR_CAP: Record<GameQuality, number> = { high: 2, balanced: 1.5, performance: 1 };
 export const pixelRatioFor = (quality: GameQuality | undefined, deviceRatio: number) => Math.min(deviceRatio || 1, DPR_CAP[quality ?? "high"]);
 
+/**
+ * The launcher can turn the whole game view 90° clockwise (a landscape game on a phone held upright – see
+ * GameLauncher `turned`). Screen rectangles of turned elements are rotated, so sizes come from layout boxes and
+ * pointer positions are turned back here.
+ */
+export function isTurned(el: Element): boolean {
+  return !!el.closest("[data-stage-rotated]");
+}
+
+/** Client (screen) point → CSS px in `el`'s own, unturned box. */
+export function clientToLocal(el: HTMLElement, clientX: number, clientY: number): { x: number; y: number } {
+  const r = el.getBoundingClientRect();
+  if (!isTurned(el)) return { x: clientX - r.left, y: clientY - r.top };
+  // Turned 90° clockwise: the element's x axis runs down the screen, its y axis right-to-left.
+  return { x: clientY - r.top, y: r.right - clientX };
+}
+
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar"]);
 
 export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
@@ -85,7 +102,8 @@ export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
       let state: S = spec.init(api);
 
       const fit = () => {
-        const rect = ctx.container.getBoundingClientRect();
+        // Layout size (not the screen rectangle, which is rotated when the launcher turns the view).
+        const rect = { width: ctx.container.clientWidth, height: ctx.container.clientHeight };
         if (!rect.width || !rect.height) return;
         scale = Math.min(rect.width / spec.width, rect.height / spec.height);
         const cssW = Math.floor(spec.width * scale);
@@ -98,7 +116,7 @@ export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
         let room = rect.height;
         const pad = rect.height > rect.width ? ctx.container.closest("[data-game-stage]")?.querySelector<HTMLElement>("[data-touch-controls]") : null;
         if (pad) {
-          const padTop = pad.getBoundingClientRect().top - rect.top;
+          const padTop = pad.offsetTop - ctx.container.offsetTop;
           if (padTop > 0 && padTop - 8 >= cssH) room = padTop - 8;
         }
         canvas.style.marginTop = `${Math.max(0, Math.floor((room - cssH) / 2))}px`;
@@ -128,9 +146,9 @@ export function canvasGame<S>(spec: CanvasGameSpec<S>): GameModule {
       };
 
       const toVirtual = (e: PointerEvent) => {
-        const r = canvas.getBoundingClientRect();
-        pointer.x = ((e.clientX - r.left) / r.width) * spec.width;
-        pointer.y = ((e.clientY - r.top) / r.height) * spec.height;
+        const l = clientToLocal(canvas, e.clientX, e.clientY);
+        pointer.x = (l.x / Math.max(1, canvas.offsetWidth)) * spec.width;
+        pointer.y = (l.y / Math.max(1, canvas.offsetHeight)) * spec.height;
       };
 
       const onKeyDown = (e: KeyboardEvent) => {

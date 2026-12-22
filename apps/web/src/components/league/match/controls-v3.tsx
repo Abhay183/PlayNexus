@@ -74,6 +74,10 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
 }) {
   const incoming = phase === "incoming";
   const sent = phase === "sent";
+  // Phones: aim, footwork / running and the mode switch fold into a one-line plan (the stage stays on screen);
+  // "Edit plan" opens them. The four intents stay visible – they are the main choice.
+  const [edit, setEdit] = useState(false);
+  const more = collapseOnPhone(sent || !edit);
   // `phone`: the copy in the fixed phone bar (its own test ids so automation can target either).
   const intentGrid = (phone: boolean) => (
     <div role={incoming ? "group" : "radiogroup"} aria-label={incoming ? "Swing with an intent" : "Batting intent"} className="grid grid-cols-4 gap-1.5 rounded-md border border-line bg-bg/60 p-1">
@@ -104,7 +108,7 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
   );
   return (
     <div className="space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5" data-testid="bat-dock-auto">
-      <div className={collapseOnPhone(sent)}>{modeToggle}</div>
+      <div className={more}>{modeToggle}</div>
       <PickSummary show={sent}>{INTENT_LABELS[intent]} · {DIR_SHORT[dir]}{summaryExtra ? ` · ${summaryExtra}` : ""}</PickSummary>
       <div className={collapseOnPhone(sent)}>
         <GroupLabel keys={incoming ? "1–4 swing now" : "1–4"} phoneHidden>{incoming ? "Tap to swing" : "What do you want to do?"}</GroupLabel>
@@ -114,12 +118,15 @@ export function BatAutoControls({ hand, intent, dir, phase, wide, onIntent, onIn
           <b className="font-semibold text-fg">{INTENT_LABELS[intent]}</b> · {INTENT_NOTES[intent]}
         </p>
       </div>
-      <div className={collapseOnPhone(sent)}>
+      <div className={incoming ? PHONE_BAR_HIDES : undefined}>
+        <PlanSummary show={!sent} open={edit} onToggle={() => setEdit((e) => !e)}>Aim {DIR_SHORT[dir]}{summaryExtra ? ` · ${summaryExtra}` : ""} · Auto shot</PlanSummary>
+      </div>
+      <div className={more}>
         <GroupLabel keys="← ↑ →" phoneHidden>Aim (preferred side)</GroupLabel>
         <Segmented label="Preferred direction" value={dir} onChange={onDir} size="sm"
           options={directionOrder(hand).map((d, i) => ({ id: d, label: DIR_SHORT[d], kbd: ["←", "↑", "→"][i] }))} />
       </div>
-      {extra && <div className={cn(collapseOnPhone(sent), incoming && PHONE_BAR_HIDES)}>{extra}</div>}
+      {extra && <div className={cn(more, incoming && PHONE_BAR_HIDES)}>{extra}</div>}
       {phase === "ready" ? (
         <DockAction onClick={onFace} kbd="Space">Face the ball</DockAction>
       ) : (

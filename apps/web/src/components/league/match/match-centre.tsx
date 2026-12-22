@@ -66,7 +66,9 @@ type Interlude = { kind: "break" | "super"; from: number } | null;
 const CAM_LABEL: Record<MatchCamera, string> = { auto: "Director (auto)", broadcast: "Broadcast", bowler: "Bowler end", batter: "Batter close-up", ball: "Ball tracking", boundary: "Boundary", overview: "Overview (top-down)", side: "Side-on", spider: "Spider cam (aerial)" };
 const REPLAY_CAMS: { id: CameraMode | "auto"; label: string }[] = [{ id: "auto", label: "Director" }, { id: "broadcast", label: "Broadcast" }, { id: "batter", label: "Batter" }, { id: "ball", label: "Ball" }, { id: "wicket", label: "Stumps" }, { id: "side", label: "Side-on" }, { id: "spider", label: "Spider cam" }, { id: "overview", label: "Overview" }];
 const THEATRE_KEY = "pn:match-theatre";
-const IMM_OFFER_KEY = "pn:match-fullscreen-offered";
+/** Phones: "page" once the player has left the full-screen match layout (they keep the page view after that). */
+const PHONE_VIEW_KEY = "pn:match-phone-view";
+const isPhone = () => window.matchMedia("(max-width: 767px), (max-height: 520px)").matches && window.matchMedia("(pointer: coarse)").matches;
 /** Batting mode (engine v3+): "auto" (intent → best stroke for the ball, the default) or "manual" (exact stroke). */
 const BAT_MODE_KEY = "pn:match-bat-mode";
 /** The length cue on the stage is shown on these difficulties. */
@@ -160,7 +162,6 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const [theatre, setTheatre] = useState(false);
   const [imm, setImm] = useState(false);
   const [drawer, setDrawer] = useState(true);
-  const [immOffer, setImmOffer] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const stageBox = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
@@ -900,12 +901,12 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
   const exitImm = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     setImm(false);
+    if (isPhone()) try { localStorage.setItem(PHONE_VIEW_KEY, "page"); } catch { /* not remembered */ }
   }, []);
   const enterImm = useCallback(() => {
     setImm(true);
     setSettingsOpen(false);
-    setImmOffer(false);
-    try { localStorage.setItem(IMM_OFFER_KEY, "1"); } catch { /* not remembered */ }
+    try { localStorage.removeItem(PHONE_VIEW_KEY); } catch { /* not remembered */ }
     const el = rootRef.current;
     // Real full screen where the browser allows it (desktop, Android); otherwise the fixed full-viewport layer.
     if (el && document.fullscreenEnabled && !document.fullscreenElement) void el.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
@@ -942,19 +943,17 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     return () => { h.style.overflow = prev[0]; b.style.overflow = prev[1]; b.style.overscrollBehavior = prev[2]; requestAnimationFrame(() => window.scrollTo({ top: y })); };
   }, [imm]);
   useEffect(() => () => { if (document.fullscreenElement && document.fullscreenElement === rootRef.current) void document.exitFullscreen().catch(() => {}); }, []);
-  // Phones: offer full screen once when play starts (dismissible, remembered on this device).
+  // Phones: the match opens in the full-screen layout (stage on top, compact controls under the thumb) – a scrolling
+  // page can't show the stage and the controls together on a small screen. Leaving it is remembered on this device.
+  // This is the CSS layer only: the browser's own full screen needs a tap (the toolbar button).
   const playing = st?.phase === "PLAY";
   useEffect(() => {
     if (!playing) return;
-    let seen = true;
-    try { seen = localStorage.getItem(IMM_OFFER_KEY) === "1"; } catch { /* treat as seen */ }
+    let page = false;
+    try { page = localStorage.getItem(PHONE_VIEW_KEY) === "page"; } catch { /* default: full-screen layout */ }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- device check (matchMedia) after hydration
-    if (!seen && window.matchMedia("(max-width: 767px), (max-height: 520px)").matches && window.matchMedia("(pointer: coarse)").matches) setImmOffer(true);
+    if (!page && isPhone()) setImm(true);
   }, [playing]);
-  const dismissImmOffer = useCallback(() => {
-    setImmOffer(false);
-    try { localStorage.setItem(IMM_OFFER_KEY, "1"); } catch { /* not remembered */ }
-  }, []);
 
   const closeInterlude = useCallback(() => {
     stage.current?.endPresentation("exit");
@@ -1520,17 +1519,6 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
     </div>
   );
 
-  const immOfferCard = immOffer && !imm && !preLayout && (
-    <div className="absolute inset-x-3 top-16 z-30 flex justify-center" data-testid="fullscreen-offer">
-      <div className="pn-rise flex w-full max-w-sm items-center gap-2 rounded-md border border-white/10 bg-[#111111]/90 p-2 pl-3 text-sm text-white shadow-[var(--shadow-float)]">
-        <Maximize2 className="h-4 w-4 shrink-0 text-info" aria-hidden />
-        <span className="min-w-0 flex-1 font-semibold">Play in full screen?</span>
-        <Button size="sm" onClick={enterImm} className="h-11">Full screen</Button>
-        <Button size="sm" variant="ghost" onClick={dismissImmOffer} className="h-11">Not now</Button>
-      </div>
-    </div>
-  );
-
   const stageEl = (
     <MatchStage
       ref={stage}
@@ -1576,7 +1564,6 @@ export function MatchCentre({ driver, initial, meta, onStateChange, doneActions,
           onReview={() => void answerReview(true)} onAccept={() => void answerReview(false)} />
       )}
       {decision && <DecisionCard review={decision.review} event={decision.event} phase={decision.phase} batter={playerName(decision.review.batter)} team={decision.team} />}
-      {immOfferCard}
       {simming !== null && (
         <div className={cn("absolute z-30", simming.highlight ? "inset-x-0 top-16 flex justify-center px-3" : "inset-0 grid place-items-center bg-[#0b0b0b]/70")} role="status">
           <div className="pn-rise flex max-w-full items-center gap-3 rounded-md border border-white/10 bg-[#111111]/90 px-4 py-2.5 text-sm text-white shadow-[var(--shadow-float)]">
