@@ -4,6 +4,7 @@ import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/header";
 import { VerifyBanner } from "@/components/layout/verify-banner";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { ServerWakeNotice } from "@/components/layout/server-wake-notice";
 import { Footer } from "@/components/layout/footer";
 import { ToastProvider } from "@/components/ui/toast";
 import { siteUrl } from "@/lib/format";
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <main id="main" className="min-h-[60vh]">{children}</main>
             <Footer />
             <MobileNav />
+            <ServerWakeNotice />
           </ToastProvider>
         </Providers>
       </body>

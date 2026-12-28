@@ -26,6 +26,17 @@ function messageFrom(body: unknown, fallback: string): string {
   return fallback;
 }
 
+/* Browser only: how many requests have been waiting longer than SLOW_MS (the hosted API sleeps when idle and can take
+ * up to a minute to wake). ServerWakeNotice shows a "waking up" note while this is above 0, so a tap never looks ignored. */
+const SLOW_MS = 4000;
+let slowCount = 0;
+const slowListeners = new Set<() => void>();
+export const slowRequests = {
+  get: () => slowCount,
+  subscribe(fn: () => void) { slowListeners.add(fn); return () => { slowListeners.delete(fn); }; },
+};
+function bumpSlow(by: 1 | -1) { slowCount = Math.max(0, slowCount + by); for (const fn of slowListeners) fn(); }
+
 /**
  * `revalidate`/`tags` (server only) put the response in Next's shared data cache. Only use them for anonymous,
  * non-personalised reads – never together with a forwarded `cookie` header (see lib/server-api.ts).
@@ -39,15 +50,23 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   // Safety net: a request carrying the visitor's identity (or a mutation) is never put in the shared cache.
   const cacheable = revalidate !== undefined && (method === "GET" || method === "HEAD") && !h.has("cookie") && !h.has("authorization");
 
-  const res = await fetch(`${baseUrl()}/api${path}`, {
-    ...rest,
-    method,
-    headers: h,
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-    credentials: "include",
-    ...(isServer ? (cacheable ? { next: { revalidate, ...(tags ? { tags } : {}) } } : { cache: "no-store" as const }) : {}),
-  });
-  const text = await res.text();
+  let slow = false;
+  const timer = isServer ? undefined : setTimeout(() => { slow = true; bumpSlow(1); }, SLOW_MS);
+  let res: Response, text: string;
+  try {
+    res = await fetch(`${baseUrl()}/api${path}`, {
+      ...rest,
+      method,
+      headers: h,
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+      credentials: "include",
+      ...(isServer ? (cacheable ? { next: { revalidate, ...(tags ? { tags } : {}) } } : { cache: "no-store" as const }) : {}),
+    });
+    text = await res.text();
+  } finally {
+    clearTimeout(timer);
+    if (slow) bumpSlow(-1);
+  }
   const body = text ? safeJson(text) : null;
   if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.statusText || "Request failed"), body);
   return body as T;
