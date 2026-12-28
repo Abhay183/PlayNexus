@@ -9,7 +9,7 @@ import { cn } from "@/lib/format";
  * scroll-snap (touch). Children are the items; each should be a fixed-width element.
  */
 export function Rail({ id, title, subtitle, href, linkLabel = "See all", children }: {
-  id: string; title: string; subtitle?: string; href?: string; linkLabel?: string; children: ReactNode;
+  id: string; title: string; subtitle?: ReactNode; href?: string; linkLabel?: string; children: ReactNode;
 }) {
   const scroller = useRef<HTMLUListElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });

@@ -12,6 +12,7 @@ import { guideFor } from "@/lib/game-guides";
 import { GameThumb } from "@/components/games/game-card";
 import { toyClass } from "@/components/ui/game-card";
 import { GameDemo } from "@/components/games/game-demo";
+import { StickyPlayBar } from "@/components/games/sticky-play-bar";
 import { demoFor } from "@/lib/demo-videos";
 import { GameRail } from "@/components/games/game-rail";
 import { FavoriteToggle, ReportGame, ShareButton } from "@/components/games/game-actions";
@@ -113,6 +114,7 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
         </p>
       </header>
 
+      <StickyPlayBar watchId="game-actions" slug={g.slug} title={g.title} thumbnailUrl={g.thumbnailUrl} singlePlayer={g.singlePlayer} multiplayer={g.multiplayer} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-10">
         <div className="min-w-0">
           {demo ? <GameDemo demo={demo} slug={g.slug} title={g.title} /> : (
@@ -125,7 +127,7 @@ export default async function GameDetailPage({ params }: PageProps<"/games/[slug
           )}
 
           {/* Small screens: the buy box sits beside the page on desktop only, so its actions come here. */}
-          <div className="mt-4 grid grid-cols-2 gap-2 lg:hidden">
+          <div id="game-actions" className="mt-4 grid grid-cols-2 gap-2 lg:hidden">
             {g.singlePlayer && !demo && <LinkButton href={`/play/${g.slug}`} size="lg" className="col-span-2 w-full"><Play size={18} fill="currentColor" aria-hidden /> Play now</LinkButton>}
             {g.multiplayer && <LinkButton href={`/multiplayer?game=${g.slug}`} size="lg" className="col-span-2 w-full" variant={g.singlePlayer ? "secondary" : "primary"}><Users size={18} aria-hidden /> Play online</LinkButton>}
             <FavoriteToggle slug={g.slug} />

@@ -58,7 +58,9 @@ export function GameCard({ game, size = "md", meta, aspect }: { game: Game; size
     <div className={cn("group/fav relative min-w-0", size === "lg" ? "w-[280px] sm:w-[320px]" : "w-full")}>
       <BaseCard game={game} meta={line} aspect={aspect} />
       <FavoriteButton slug={game.slug} title={game.title}
-        className="absolute right-2.5 top-2.5 z-[3] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:aria-pressed:opacity-100 pointer-fine:group-hover/fav:opacity-100" />
+        className="absolute right-2 top-2 z-[3] pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:aria-pressed:opacity-100 pointer-fine:group-hover/fav:opacity-100
+          pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:border pointer-coarse:border-white/15 pointer-coarse:bg-black/50 pointer-coarse:shadow-none pointer-coarse:backdrop-blur-sm pointer-coarse:not-aria-pressed:text-white
+          before:absolute before:-inset-2 before:content-['']" />
     </div>
   );
 }

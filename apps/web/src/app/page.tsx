@@ -108,7 +108,7 @@ export default async function HomePage() {
       <TopCharts popular={home.mostPlayed} newest={home.recentlyAdded} rated={home.topRated} />
 
       {trending.length >= 4 && (
-        <Rail id="trending" title={home.trending.length >= 4 ? "Trending this week" : "Popular right now"} subtitle="Hover a game to watch it in action." href="/trending">
+        <Rail id="trending" title={home.trending.length >= 4 ? "Trending this week" : "Popular right now"} subtitle={<><span className="pointer-coarse:hidden">Hover a game to watch it in action.</span><span className="hidden pointer-coarse:inline">What everyone is playing right now.</span></>} href="/trending">
           {trending.map((g) => <li key={g.slug} className="snap-start"><Tile game={g} meta={tileMeta(g)} /></li>)}
         </Rail>
       )}

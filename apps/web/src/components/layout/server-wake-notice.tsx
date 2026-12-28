@@ -25,8 +25,8 @@ export function ServerWakeNotice() {
   if (slow === 0) return null;
   if (typeof document !== "undefined" && document.querySelector("[data-testid='match-centre']")) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[1100] flex justify-center px-3 lg:bottom-5" role="status" aria-live="polite" data-testid="server-wake">
-      <div className="animate-rise flex max-w-sm items-center gap-3 rounded-md border border-line-strong bg-bg-2/95 px-3.5 py-2.5 text-sm text-fg shadow-[var(--shadow-float)] backdrop-blur">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-1100 flex justify-center px-3 lg:bottom-5" role="status" aria-live="polite" data-testid="server-wake">
+      <div className="animate-rise flex max-w-sm items-center gap-3 rounded-md border border-line-strong bg-bg-2/95 px-3.5 py-2.5 text-sm text-fg shadow-(--shadow-float) backdrop-blur">
         <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" aria-hidden />
         <span className="min-w-0">
           <b className="block font-semibold">Waking up the game server…</b>

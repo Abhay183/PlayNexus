@@ -64,8 +64,9 @@ export function TeamCard({ team, selected, onSelect, disabled, compact }: { team
       <div className="flex items-center gap-3">
         <Crest teamId={team.id} size={compact ? 34 : 46} />
         <div className="min-w-0">
-          <div className="truncate font-display text-lg font-semibold leading-tight">{team.name}</div>
-          <div className="truncate text-xs italic text-muted">“{team.motto}”</div>
+          {/* Compact (phones): two-word names wrap instead of being cut off; the motto makes room for them. */}
+          <div className={cn("font-display font-semibold leading-tight", compact ? "line-clamp-2 text-[0.9375rem] sm:truncate sm:text-lg" : "truncate text-lg")}>{team.name}</div>
+          <div className={cn("truncate text-xs italic text-muted", compact && "max-sm:hidden")}>“{team.motto}”</div>
         </div>
       </div>
       {!compact && (

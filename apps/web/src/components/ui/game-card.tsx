@@ -52,7 +52,7 @@ export function GameCard({ game, meta, aspect = "16/10", className, titleAs: T =
           <span className="absolute left-2 top-2 z-[2] inline-flex items-center gap-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-xs font-semibold text-white backdrop-blur-sm"><span className="h-1.5 w-1.5 rounded-full bg-[#3ddc97]" aria-hidden />Online</span>
         )}
         <Link href={`/play/${game.slug}`} aria-label={`Play ${game.title}`}
-          className="absolute bottom-2.5 right-2.5 z-[3] grid h-10 w-10 place-items-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-lift)] opacity-0 transition-[opacity,transform] duration-200 ease-out translate-y-1 hover:bg-accent-hover focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 pointer-coarse:translate-y-0 pointer-coarse:opacity-100">
+          className="absolute bottom-2.5 right-2.5 z-[3] grid h-10 w-10 place-items-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-lift)] opacity-0 transition-[opacity,transform] duration-200 ease-out translate-y-1 hover:bg-accent-hover focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 pointer-coarse:hidden">
           <Play size={15} fill="currentColor" className="translate-x-px" aria-hidden />
         </Link>
       </div>

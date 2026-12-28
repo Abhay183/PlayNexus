@@ -120,7 +120,14 @@ export function Lobby() {
 
   return (
     <div className="pb-12">
-      {stats && (
+      {/* An empty lobby is a sentence, not three big zeros. */}
+      {stats && stats.playersOnline + stats.liveMatches + stats.openRooms === 0 && (
+        <p className="mb-8 flex items-start gap-2.5 border-y border-line py-4 text-sm text-muted" data-testid="lobby-quiet">
+          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-subtle" aria-hidden />
+          Quiet right now. Quick match pairs you with the next player who joins, or open a room and send a friend the code.
+        </p>
+      )}
+      {stats && stats.playersOnline + stats.liveMatches + stats.openRooms > 0 && (
         <StatGroup className="mb-8 grid-cols-3! border-y border-line py-5 [&_dt]:text-[0.6875rem] sm:[&_dt]:text-xs">
           <StatBlock label="Players online" value={stats.playersOnline} accent />
           <StatBlock label="Games being played" value={stats.liveMatches} />

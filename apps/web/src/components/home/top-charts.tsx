@@ -10,9 +10,9 @@ type ChartKey = "popular" | "new" | "rated";
 const LABELS: Record<ChartKey, string> = { popular: "Most played", new: "New releases", rated: "Top rated" };
 
 /** What the right-hand column says for each chart; every number is from the game record. */
-function stat(g: GameCard, chart: ChartKey) {
+function stat(g: GameCard, chart: ChartKey, sameDay: boolean) {
   if (chart === "rated" && g.rating != null) return <span className="inline-flex items-center gap-1 font-semibold text-fg"><Star size={13} fill="currentColor" className="text-sun" aria-hidden />{g.rating.toFixed(1)}<span className="font-normal text-subtle">({formatNumber(g.ratingCount)})</span></span>;
-  if (chart === "new") return <span>{timeAgo(g.createdAt)}</span>;
+  if (chart === "new") return sameDay ? null : <span>{timeAgo(g.createdAt)}</span>;
   return <span className="tabular-nums">{formatNumber(g.playCount)} {g.playCount === 1 ? "play" : "plays"}</span>;
 }
 
@@ -26,6 +26,9 @@ export function TopCharts({ popular, newest, rated }: { popular: GameCard[]; new
   const [chart, setChart] = useState<ChartKey>(keys[0] ?? "new");
   if (!keys.length) return null;
   const list = lists[chart];
+  // Games added together (a catalogue import) would all read "2m ago" – say nothing rather than repeat it.
+  const times = lists.new.map((g) => new Date(g.createdAt).getTime());
+  const sameDay = times.length > 0 && Math.max(...times) - Math.min(...times) < 86_400_000;
   return (
     <section aria-labelledby="charts" className="mb-16">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-3">
@@ -45,7 +48,7 @@ export function TopCharts({ popular, newest, rated }: { popular: GameCard[]; new
                 <span className="block truncate font-semibold transition-colors group-hover:text-accent">{g.title}</span>
                 <span className="block truncate text-[0.8125rem] text-muted">{g.category?.name ?? "Game"}{g.multiplayer ? " · Online" : ""}</span>
               </span>
-              <span className="shrink-0 text-[0.8125rem] text-muted">{stat(g, chart)}</span>
+              <span className="shrink-0 text-[0.8125rem] text-muted">{stat(g, chart, sameDay)}</span>
             </Link>
           </li>
         ))}
