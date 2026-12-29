@@ -5,10 +5,20 @@ import { api } from "./api";
 import { disconnectSocket } from "./socket";
 import type { Challenge, ChallengeSummary, Me } from "./types";
 
+/** Last answer of /auth/me on this device ("1" signed in, "0" not): lets the header render before the API replies. */
+export const SIGNED_IN_HINT = "pn.signedIn";
+export function signedInHint(): boolean | null {
+  try { const v = localStorage.getItem(SIGNED_IN_HINT); return v === "1" ? true : v === "0" ? false : null; } catch { return null; }
+}
+
 export function useMe() {
   return useQuery({
     queryKey: ["me"],
-    queryFn: () => api<Me | null>("/auth/me"),
+    queryFn: async () => {
+      const me = await api<Me | null>("/auth/me");
+      try { localStorage.setItem(SIGNED_IN_HINT, me ? "1" : "0"); } catch { /* not remembered */ }
+      return me;
+    },
     staleTime: 60_000,
   });
 }

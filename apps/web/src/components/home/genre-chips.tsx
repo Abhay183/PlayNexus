@@ -14,7 +14,7 @@ export function GenreChips({ tiles }: { tiles: GenreTile[] }) {
         {tiles.slice(0, 6).map((t) => (
           <li key={t.slug}>
             <Link href={`/categories/${t.slug}`}
-              className="group relative isolate block aspect-[5/3] overflow-hidden rounded-xl bg-[#0b0c10] ring-1 ring-inset ring-white/[0.06]"
+              className="group relative isolate block aspect-[5/3] overflow-hidden rounded-xl bg-[#0a0f1e] ring-1 ring-inset ring-white/[0.06]"
               style={{ backgroundColor: `${t.accent}55` }}>
               {t.art && (
                 // eslint-disable-next-line @next/next/no-img-element

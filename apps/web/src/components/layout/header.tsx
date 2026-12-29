@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Flame, Heart, LayoutDashboard, LogOut, Search, Settings, Shield, User } from "lucide-react";
-import { useMe, useLogout } from "@/lib/hooks";
+import { signedInHint, useMe, useLogout } from "@/lib/hooks";
 import { cn, formatNumber } from "@/lib/format";
 import { Logo } from "@/components/ui/logo";
 import { Avatar } from "@/components/ui/primitives";
@@ -153,6 +153,10 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
 export function Header() {
   const pathname = usePathname();
   const { data: me, isLoading } = useMe();
+  // undefined until mounted (server render keeps the placeholder); then true only for a device that was signed in.
+  const [hint, setHint] = useState<boolean | undefined>(undefined);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is browser-only; read after hydration
+  useEffect(() => { setHint(signedInHint() === true); }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchPath, setSearchPath] = useState(pathname);
   if (pathname !== searchPath) { setSearchPath(pathname); setSearchOpen(false); }
@@ -204,7 +208,9 @@ export function Header() {
             <Search size={19} strokeWidth={1.9} />
           </button>
           <ThemeToggle className={headerIconClass} />
-          {isLoading ? (
+          {/* While /auth/me is on its way (a sleeping API can take a minute), visitors who weren't signed in last time
+              get Log in / Sign up straight away; only a returning signed-in player sees the placeholder. */}
+          {isLoading && hint !== false ? (
             <div className="skeleton ml-1 h-9 w-24 rounded-lg" />
           ) : me ? (
             <>

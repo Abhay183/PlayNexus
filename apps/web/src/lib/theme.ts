@@ -35,7 +35,7 @@ function apply() {
   // Suppress transitions for one frame so the whole page recolours at once.
   html.classList.add("theme-switching");
   html.setAttribute("data-theme", t);
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "dark" ? "#0b0c10" : "#f5f5f2"));
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "dark" ? "#0a0f1e" : "#f5f6fa"));
   requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove("theme-switching")));
 }
 

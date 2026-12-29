@@ -1,14 +1,24 @@
 import Link from "next/link";
 
 /**
- * PlayNexus mark: a play shape cut from a rounded tile, with a small offset square for the "nexus" where
- * players meet. Coloured by tokens so it follows the light/dark theme. Pure SVG, original artwork.
+ * PlayNexus mark: a play triangle whose corners are nodes, with a fourth node linked off the tip – play, and the
+ * nexus where players connect. Fixed brand colours (floodlight gold, deep ink) so it reads the same in both
+ * themes; drawn for 16px and up. Original artwork; app/icon.svg and favicon.ico are the same drawing.
  */
+export const MARK_GOLD = "#FFC23D";
+export const MARK_INK = "#1C1300";
 export function LogoMark({ size = 30, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden className={className}>
-      <rect x="0" y="0" width="40" height="40" rx="10" className="fill-accent" />
-      <path d="M14 11.8c0-1.5 1.6-2.4 2.9-1.6l12.6 7.9c1.2.8 1.2 2.5 0 3.3l-12.6 7.9c-1.3.8-2.9-.1-2.9-1.6Z" className="fill-accent-ink" />
+      <rect width="40" height="40" rx="11" fill={MARK_GOLD} />
+      <g fill={MARK_INK} stroke={MARK_INK} strokeLinejoin="round" strokeLinecap="round" transform="translate(1.2 0.6)">
+        <path d="M12.5 11.5 L12.5 28.5 L27 20 Z" strokeWidth="3.6" />
+        <circle cx="12.5" cy="11.5" r="3.3" stroke="none" />
+        <circle cx="12.5" cy="28.5" r="3.3" stroke="none" />
+        <circle cx="27" cy="20" r="3.3" stroke="none" />
+        <path d="M27 20 L32.6 13.4" strokeWidth="2.2" fill="none" />
+        <circle cx="32.6" cy="13.4" r="2.5" stroke="none" />
+      </g>
     </svg>
   );
 }

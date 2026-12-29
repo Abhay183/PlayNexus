@@ -29,8 +29,8 @@ export function ServerWakeNotice() {
       <div className="animate-rise flex max-w-sm items-center gap-3 rounded-md border border-line-strong bg-bg-2/95 px-3.5 py-2.5 text-sm text-fg shadow-(--shadow-float) backdrop-blur">
         <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" aria-hidden />
         <span className="min-w-0">
-          <b className="block font-semibold">Waking up the game server…</b>
-          <span className="block text-xs text-muted">After a quiet spell this can take up to a minute. Your tap went through, no need to tap again.</span>
+          <b className="block font-semibold">Still working on it…</b>
+          <span className="block text-xs text-muted">The server is taking longer than usual. Your request is on its way, so there’s no need to tap again.</span>
         </span>
       </div>
     </div>

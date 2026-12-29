@@ -51,7 +51,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   const cacheable = revalidate !== undefined && (method === "GET" || method === "HEAD") && !h.has("cookie") && !h.has("authorization");
 
   let slow = false;
-  const timer = isServer ? undefined : setTimeout(() => { slow = true; bumpSlow(1); }, SLOW_MS);
+  // Only the visitor's own actions (mutations) raise the note; background reads already show their own placeholders.
+  const timer = isServer || method === "GET" || method === "HEAD" ? undefined : setTimeout(() => { slow = true; bumpSlow(1); }, SLOW_MS);
   let res: Response, text: string;
   try {
     res = await fetch(`${baseUrl()}/api${path}`, {
